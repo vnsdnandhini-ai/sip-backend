@@ -407,7 +407,11 @@ function submitAnalyticalData(event) {
 function signOut() {
   appState.session = null;
   saveState();
-  window.location.href = 'index.html';
+  try {
+    localStorage.removeItem('sip_session');
+    localStorage.removeItem('app_session');
+  } catch (e) {}
+  window.location.href = 'index.html?login=true';
 }
 function handleCsvUpload(event) {
   const file = event.target.files[0];
@@ -533,7 +537,7 @@ const selectors = {
 
 
 function initApp() {
-  if (selectors.loginForm) {
+  if (selectors.loginForm && !document.getElementById('authWrapper')) {
     selectors.loginForm.addEventListener('submit', handleLogin);
     if (document.getElementById('send-phone-otp')) {
       document.getElementById('send-phone-otp').addEventListener('click', () => sendOtp('phone'));
@@ -806,12 +810,27 @@ function loadState() {
       { id: generateId(), name: 'ICH Q10', description: '', status: 'Active' },
       { id: generateId(), name: 'SOP', description: '', status: 'Active' },
     ];
+    try {
+      const fallbackSession = window.localStorage.getItem('sip_session') || window.localStorage.getItem('app_session');
+      if (fallbackSession) {
+        appState.session = JSON.parse(fallbackSession);
+      }
+    } catch (e) {}
     saveState();
     return;
   }
 
   const state = JSON.parse(persisted);
   Object.assign(appState, state);
+
+  if (!appState.session) {
+    try {
+      const fallbackSession = window.localStorage.getItem('sip_session') || window.localStorage.getItem('app_session');
+      if (fallbackSession) {
+        appState.session = JSON.parse(fallbackSession);
+      }
+    } catch (e) {}
+  }
 }
 
 function saveState() {
@@ -1785,7 +1804,9 @@ function initializePlatform() {
   loadState();
   console.log('DEBUG - session at check:', appState.session);
   console.log('DEBUG - login-form exists:', !!document.getElementById('login-form'));
-  if (appState.session && document.getElementById('login-form')) {
+  const urlParams = (typeof window !== 'undefined' && window.location) ? new URLSearchParams(window.location.search) : null;
+  const isForceLogin = urlParams && (urlParams.has('login') || urlParams.has('relogin') || urlParams.has('logout'));
+  if (appState.session && document.getElementById('login-form') && !isForceLogin) {
     // On login page with session - redirect to dashboard
     window.location.href = 'dashboard.html';
   } else if (!appState.session && !document.getElementById('login-form')) {

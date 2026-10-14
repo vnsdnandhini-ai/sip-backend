@@ -3,80 +3,260 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Spectroscopic Intelligence Platform - Login</title>
+  <title>DeepSpectrum - Spectroscopic Intelligence Platform | Secure Login & Audit Entry</title>
+  <meta name="description" content="Cloud-Connected Spectroscopic Intelligence Platform for Pharmaceutical Process Analytical Technology (PAT), Batch Quality Assurance, and 21 CFR Part 11 Compliance." />
+  <link rel="icon" type="image/png" href="assets/deepspectrum-logo.png" />
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="css/login.css" />
 </head>
-<body>
-  <div id="login-screen" class="page page--active">
-    <div class="login-panel" style="max-width: 600px;">
-      <div class="brand-panel">
-        <div class="brand-mark">
-  <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M2 16 Q5 8, 8 16 T14 16 T20 16" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="20" cy="8" r="2.5" fill="#ffffff"/>
-  </svg>
-</div>
-        <h1>Spectroscopic Intelligence Platform</h1>
-        <p>User Identification & Audit Entry</p>
-      </div>
-      <form id="login-form" class="login-form" autocomplete="off">
-        <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-          <div class="form-group">
-            <label for="entry-name">Full Name</label>
-            <input id="entry-name" type="text" placeholder="Enter your full name" required />
-          </div>
-          <div class="form-group">
-            <label for="entry-location">Access Location</label>
-            <input id="entry-location" type="text" placeholder="e.g. Lab 1, Remote" required />
-          </div>
-        </div>
-        
-        <div class="form-group">
-          <label for="entry-purpose">Purpose of using the platform</label>
-          <input id="entry-purpose" type="text" placeholder="e.g. Routine Inspection, Batch Monitoring" required />
-        </div>
-        
-        <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-          <div class="form-group">
-            <label for="entry-phone">Phone Number</label>
-            <div style="display: flex; gap: 0.5rem;">
-              <input id="entry-phone" type="tel" placeholder="Enter phone number" required style="flex: 1;" />
-              <button type="button" id="send-phone-otp" class="button button--secondary" style="white-space: nowrap;">Send OTP</button>
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="entry-phone-otp">Phone OTP</label>
-            <input id="entry-phone-otp" type="text" placeholder="Enter OTP" required disabled />
-          </div>
-        </div>
+<body class="login-page-body">
 
-        <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-          <div class="form-group">
-            <label for="entry-email">Email Address</label>
-            <div style="display: flex; gap: 0.5rem;">
-              <input id="entry-email" type="email" placeholder="Enter email address" required style="flex: 1;" />
-              <button type="button" id="send-email-otp" class="button button--secondary" style="white-space: nowrap;">Send OTP</button>
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="entry-email-otp">Email OTP</label>
-            <input id="entry-email-otp" type="text" placeholder="Enter email OTP" required disabled />
-          </div>
-        </div>
-
-        <div class="form-actions" style="margin-top: 1.5rem;">
-          <button type="submit" class="button button--primary" style="width: 100%;">Verify & Access Platform</button>
-        </div>
-      </form>
+  <!-- Floating Toast / In-App Notification (Clean alternative to native alerts) -->
+  <div id="authToast" class="auth-toast-notification" role="status" aria-live="polite">
+    <div class="toast-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="20" height="20">
+        <path d="M20 6L9 17l-5-5"/>
+      </svg>
     </div>
+    <div class="toast-body">
+      <div class="toast-title" id="toastTitle">Notification</div>
+      <div class="toast-msg" id="toastMsg">System message</div>
+    </div>
+    <button type="button" id="toastAutofillBtn" class="toast-autofill-btn">Auto-Fill Code</button>
   </div>
 
+  <!-- Main Fullscreen Dual-Panel Auth Container -->
+  <main class="auth-wrapper" id="authWrapper">
+
+    <!-- Left Brand & Welcome Overlay Panel -->
+    <section class="auth-panel auth-overlay" aria-label="Brand & Welcome Information">
+
+      <!-- Brand Header -->
+      <header class="overlay-header">
+        <div class="overlay-logo-wrap">
+          <img src="assets/deepspectrum-logo.png" alt="DeepSpectrum Logo" class="overlay-logo-img" />
+        </div>
+        <div class="overlay-brand-text">
+          <span class="overlay-brand-name">DeepSpectrum</span>
+          <span class="overlay-brand-sub">Spectroscopic Intelligence Platform</span>
+        </div>
+      </header>
+
+      <!-- Center Dynamic Message -->
+      <div class="overlay-content">
+        <div class="overlay-badge">
+          <span class="pulse-dot"></span>
+          <span id="overlayBadgeText">PAT Operator Mode</span>
+        </div>
+        <h1 class="overlay-title" id="overlayTitle">Welcome Back!</h1>
+        <p class="overlay-desc" id="overlayDesc">
+          To keep connected with us please login with your personal info
+        </p>
+        <button type="button" class="btn-ghost" id="overlayActionBtn">AUDIT ENTRY</button>
+      </div>
+
+      <!-- Regulatory Compliance Footer -->
+      <footer class="overlay-footer">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/>
+        </svg>
+        <span>Quality Assurance &bull; ALCOA+ Audit Trail</span>
+      </footer>
+    </section>
+
+    <!-- Right Form & Verification Panel -->
+    <section class="auth-panel auth-form-panel" aria-label="Authentication and Audit Entry">
+      <div class="auth-form-inner">
+      
+      <!-- Top Navigation & Role Switcher -->
+      <div class="role-switcher-container">
+        <div class="role-switcher" role="tablist" aria-label="Select User Role">
+          <button type="button" class="role-tab-btn active" id="roleTabOperator" role="tab" aria-selected="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+            User / Operator
+          </button>
+          <button type="button" class="role-tab-btn" id="roleTabAdmin" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            Admin / QA Head
+          </button>
+        </div>
+
+        <div class="system-status-indicator" title="Cloud Telemetry Stream Ready">
+          <span class="status-dot"></span>
+          <span>System Online</span>
+        </div>
+      </div>
+
+      <!-- Form Heading -->
+      <div class="form-header">
+        <h2 id="formTitle">Sign In</h2>
+        <p id="formSubtitle">or verify with your email OTP to proceed:</p>
+      </div>
+
+      <!-- Interactive Form -->
+      <form id="login-form" autocomplete="off" onsubmit="return false;">
+
+        <!-- STEP 1: Email & OTP Verification -->
+        <div id="stepSignIn" class="auth-step-view active">
+          
+          <!-- Email Input Field -->
+          <div class="input-field-group">
+            <label for="entry-email">Corporate / Lab Email</label>
+            <div class="input-with-action">
+              <div class="input-icon-prefix">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect width="20" height="16" x="2" y="4" rx="2"/>
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+                </svg>
+              </div>
+              <input id="entry-email" type="email" class="app-input" placeholder="Enter your registered email address" required />
+              <button type="button" id="send-email-otp" class="inline-action-btn">Send OTP</button>
+            </div>
+          </div>
+
+          <!-- Email OTP Field -->
+          <div class="input-field-group">
+            <label for="entry-email-otp">Verification OTP Code</label>
+            <div class="input-with-icon">
+              <div class="input-icon-prefix">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 2l-2 2m-1.5 1.5L16 7l-1.5-1.5M19 5l-2.5 2.5"/>
+                  <circle cx="8" cy="15" r="5"/>
+                  <path d="m11.5 11.5 6-6"/>
+                </svg>
+              </div>
+              <input id="entry-email-otp" type="text" class="app-input" placeholder="Enter 6-digit OTP sent to your mail" maxlength="6" disabled required />
+            </div>
+          </div>
+
+          <!-- Compatibility Hidden Fields -->
+          <input type="hidden" id="entry-phone" value="9876543210" />
+          <input type="hidden" id="entry-phone-otp" value="123456" />
+
+          <!-- Step 1 Submit Button -->
+          <button type="button" id="proceedToAuditBtn" class="btn-primary-action" style="margin-top: 20px;">
+            VERIFY &amp; PROCEED TO AUDIT &rarr;
+          </button>
+
+          <!-- Demo 1-Click Quick Testing Presets -->
+          <div class="demo-preset-bar">
+            <span class="demo-preset-label">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+              </svg>
+              Quick Test:
+            </span>
+            <div class="demo-preset-buttons">
+              <button type="button" id="demoOperatorBtn" class="btn-demo-preset" title="Fill Operator Demo Credentials">
+                ⚡ Operator
+              </button>
+              <button type="button" id="demoAdminBtn" class="btn-demo-preset" title="Fill Admin Demo Credentials">
+                🛡️ Admin / QA
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- STEP 2: Audit Manifest & Operational Context Entry -->
+        <div id="stepAudit" class="auth-step-view">
+          
+          <!-- Full Name -->
+          <div class="input-field-group">
+            <label for="entry-name">Personnel Full Name</label>
+            <div class="input-with-icon">
+              <div class="input-icon-prefix">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                  <circle cx="12" cy="7" r="4"/>
+                </svg>
+              </div>
+              <input id="entry-name" type="text" class="app-input" placeholder="Enter your full legal name" required />
+            </div>
+          </div>
+
+          <!-- Two-Column: Location & Shift -->
+          <div class="form-grid-2">
+            <div class="input-field-group">
+              <label for="entry-location">Access Location</label>
+              <div class="input-with-icon">
+                <div class="input-icon-prefix">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                    <circle cx="12" cy="10" r="3"/>
+                  </svg>
+                </div>
+                <input id="entry-location" type="text" class="app-input" placeholder="Enter access location" required />
+              </div>
+              <div class="chips-wrapper">
+                <button type="button" class="quick-chip" data-target="entry-location" data-value="QC Analytical Lab A">QC Lab A</button>
+                <button type="button" class="quick-chip" data-target="entry-location" data-value="Cleanroom Suite 2">Cleanroom 2</button>
+                <button type="button" class="quick-chip" data-target="entry-location" data-value="Pilot Formulation Bay">Pilot Bay</button>
+              </div>
+            </div>
+
+            <div class="input-field-group">
+              <label for="entry-shift">Operational Shift</label>
+              <select id="entry-shift" class="app-input" style="padding-left: 14px;">
+                <option value="Shift A (06:00 - 14:00)">Shift A (06:00 - 14:00)</option>
+                <option value="Shift B (14:00 - 22:00)">Shift B (14:00 - 22:00)</option>
+                <option value="Night Shift (22:00 - 06:00)">Night Shift (22:00 - 06:00)</option>
+                <option value="General Shift" selected>General Shift (Day)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Purpose of Platform Use -->
+          <div class="input-field-group" style="margin-top: 6px;">
+            <label for="entry-purpose">Purpose of Access</label>
+            <div class="input-with-icon">
+              <div class="input-icon-prefix">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"/>
+                  <circle cx="12" cy="12" r="6"/>
+                  <circle cx="12" cy="12" r="2"/>
+                </svg>
+              </div>
+              <input id="entry-purpose" type="text" class="app-input" placeholder="Enter purpose of access" required />
+            </div>
+            <div class="chips-wrapper">
+              <button type="button" class="quick-chip" data-target="entry-purpose" data-value="Routine Process Analytical Technology (PAT) Monitoring">Routine PAT</button>
+              <button type="button" class="quick-chip" data-target="entry-purpose" data-value="Batch Release Quality Assurance &amp; Chemometrics">Batch QA</button>
+              <button type="button" class="quick-chip" data-target="entry-purpose" data-value="NIR Spectral Model Calibration &amp; Verification">NIR Calibration</button>
+            </div>
+          </div>
+
+          <!-- FDA 21 CFR Part 11 Electronic Signature Attestation -->
+          <div class="compliance-attest-box">
+            <input type="checkbox" id="compliance-attest" checked />
+            <label for="compliance-attest" class="compliance-attest-text">
+              <strong>FDA 21 CFR Part 11 Attestation:</strong> I certify that I am authorized to access this platform and all analytical sessions and data modifications will be recorded in the immutable cGMP audit trail.
+            </label>
+          </div>
+
+          <!-- Submit Audit & Enter Platform -->
+          <button type="button" id="submitAuditBtn" class="btn-primary-action" style="margin-top: 18px;">
+            AUTHORIZE &amp; ENTER PLATFORM &rarr;
+          </button>
+
+          <button type="button" id="backToSignInLink" class="secondary-link-btn">
+            &larr; Change Email / Back to Verification
+          </button>
+        </div>
+
+      </form>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Core App & Login Scripts -->
   <script src="js/app.js"></script>
+  <script src="js/login.js"></script>
 </body>
 </html>
-
-
-
-
-
