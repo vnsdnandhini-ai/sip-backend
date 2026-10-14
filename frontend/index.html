@@ -92,6 +92,15 @@
         </div>
       </div>
 
+      <!-- Active Session Notice (if returning with valid session) -->
+      <div id="activeSessionNotice" class="active-session-banner" style="display: none;">
+        <div class="active-session-info">
+          <span class="active-pulse"></span>
+          <span>Logged in as <strong id="activeSessionUserName">Operator</strong></span>
+        </div>
+        <a href="dashboard.html" class="active-session-link">Enter Dashboard &rarr;</a>
+      </div>
+
       <!-- Form Heading -->
       <div class="form-header">
         <h2 id="formTitle">Sign In</h2>
@@ -114,7 +123,7 @@
                   <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
                 </svg>
               </div>
-              <input id="entry-email" type="email" class="app-input" placeholder="Enter your registered email address" required />
+              <input id="entry-email" type="text" class="app-input" placeholder="Enter your email or username (e.g. admin)" required />
               <button type="button" id="send-email-otp" class="inline-action-btn">Send OTP</button>
             </div>
           </div>
@@ -130,7 +139,7 @@
                   <path d="m11.5 11.5 6-6"/>
                 </svg>
               </div>
-              <input id="entry-email-otp" type="text" class="app-input" placeholder="Enter 6-digit OTP sent to your mail" maxlength="6" disabled required />
+              <input id="entry-email-otp" type="text" class="app-input" placeholder="Enter 6-digit OTP (or click Send OTP / Quick Test)" maxlength="6" required />
             </div>
           </div>
 
@@ -139,8 +148,12 @@
           <input type="hidden" id="entry-phone-otp" value="123456" />
 
           <!-- Step 1 Submit Button -->
-          <button type="button" id="proceedToAuditBtn" class="btn-primary-action" style="margin-top: 20px;">
+          <button type="button" id="proceedToAuditBtn" class="btn-primary-action" style="margin-top: 18px;">
             VERIFY &amp; PROCEED TO AUDIT &rarr;
+          </button>
+
+          <button type="button" id="skipToAuditLink" class="secondary-link-btn" style="margin-top: 8px;">
+            Skip to Audit Manifest &rarr;
           </button>
 
           <!-- Demo 1-Click Quick Testing Presets -->

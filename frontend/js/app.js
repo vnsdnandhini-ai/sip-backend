@@ -405,14 +405,26 @@ function submitAnalyticalData(event) {
   alert('Manual data entry is not yet connected to the backend. Please use sensor ingestion or contact the developer to enable this feature.');
 }
 function signOut() {
-  appState.session = null;
-  saveState();
   try {
+    if (window.appState) {
+      window.appState.session = null;
+    }
+    const persisted = localStorage.getItem('sipState');
+    if (persisted) {
+      try {
+        const stateObj = JSON.parse(persisted);
+        delete stateObj.session;
+        localStorage.setItem('sipState', JSON.stringify(stateObj));
+      } catch (e) {}
+    }
     localStorage.removeItem('sip_session');
     localStorage.removeItem('app_session');
+    sessionStorage.removeItem('auditStepCompleted');
+    sessionStorage.clear();
   } catch (e) {}
   window.location.href = 'index.html?login=true';
 }
+window.signOut = signOut;
 function handleCsvUpload(event) {
   const file = event.target.files[0];
   if (!file) return;
@@ -1804,33 +1816,17 @@ function initializePlatform() {
   loadState();
   console.log('DEBUG - session at check:', appState.session);
   console.log('DEBUG - login-form exists:', !!document.getElementById('login-form'));
-  const urlParams = (typeof window !== 'undefined' && window.location) ? new URLSearchParams(window.location.search) : null;
-  const isForceLogin = urlParams && (urlParams.has('login') || urlParams.has('relogin') || urlParams.has('logout'));
-  if (appState.session && document.getElementById('login-form') && !isForceLogin) {
-    // On login page with session - redirect to dashboard
-    window.location.href = 'dashboard.html';
-  } else if (!appState.session && !document.getElementById('login-form')) {
-    // On module page without session - redirect to login
+
+  // If on a protected internal page without an active session, redirect to login
+  if (!appState.session && !document.getElementById('login-form')) {
     window.location.href = 'index.html';
-  } else {
-    // Normal initialization
-    fetchLiveAnalyticalData().then(async (liveData) => {
-      const currentFile = window.location.pathname.split('/').pop() || 'dashboard.html';
-      const skipRedirectPages = ['onboarding.html', 'index.html'];
-      if (!skipRedirectPages.includes(currentFile)) {
-        try {
-          const state = liveData || await getOrFetchState();
-          if (state && (!state.projects || state.projects.length === 0)) {
-            window.location.href = 'onboarding.html';
-            return;
-          }
-        } catch (err) {
-          console.error('Setup check failed:', err);
-        }
-      }
-      initApp();
-    });
+    return;
   }
+
+  // Normal initialization
+  fetchLiveAnalyticalData().then(async (liveData) => {
+    initApp();
+  });
 }
 function getDateRangeFromPreset(preset, customStart, customEnd) {
   const now = new Date();

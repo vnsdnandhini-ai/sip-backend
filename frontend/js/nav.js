@@ -141,10 +141,32 @@
   // Sign out button
   const signOutBtn = document.getElementById('signOutButton');
   if (signOutBtn) {
-    signOutBtn.addEventListener('click', () => {
-      localStorage.removeItem('sipState');
-      sessionStorage.removeItem('auditStepCompleted');
-      window.location.href = 'index.html';
+    signOutBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      try {
+        if (typeof window.signOut === 'function') {
+          window.signOut();
+          return;
+        }
+        if (window.appState) {
+          window.appState.session = null;
+        }
+        const persisted = localStorage.getItem('sipState');
+        if (persisted) {
+          try {
+            const stateObj = JSON.parse(persisted);
+            delete stateObj.session;
+            localStorage.setItem('sipState', JSON.stringify(stateObj));
+          } catch (err) {}
+        }
+        localStorage.removeItem('sip_session');
+        localStorage.removeItem('app_session');
+        sessionStorage.removeItem('auditStepCompleted');
+        sessionStorage.clear();
+      } catch (err) {
+        console.error('Sign out error:', err);
+      }
+      window.location.href = 'index.html?login=true';
     });
   }
 })();
