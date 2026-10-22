@@ -95,9 +95,14 @@ Because the ports are completely isolated, you can run both Version 1 and Versio
 
 ---
 
-## 5. Database & Multi-Version Guidance
+## 5. Database & Schema Isolation (Active in Version 2)
 
-- Both versions currently point to the same Supabase PostgreSQL database.
-- If Version 2 introduces breaking schema changes (e.g., altering existing columns or dropping tables), consider:
-  1. Adding new columns with `DEFAULT NULL` or new tables (e.g. `v2_analytics`, `v2_models`), or
-  2. Setting a separate database schema / database URL in `sip-platform-v2/backend/.env`.
+- **Isolated Schema `v2`**: Version 2 connects to a dedicated `v2` schema in Supabase (`DB_SCHEMA=v2` configured in `backend/.env`).
+- **Clean Slate for Version 2 (0 Predefined Readings)**:
+  - `v2.analytical_data` (0 sensor readings)
+  - `v2.compliance_results` (0 compliance logs)
+  - `v2.reports` (0 reports)
+  - `v2.dispensing_logs` (0 dispensing records)
+- **Automatic Fallback to Core Master Data**: Common configurations (users, devices, parameters, checkout conditions, regulatory rules, and workflows) automatically resolve to `public` schema via `search_path=v2,public`.
+- **Version 1 Protection**: All 401 historical readings and 468 compliance evaluations in `public` schema remain 100% intact and untouched for Version 1 demo runs.
+

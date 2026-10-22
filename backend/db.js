@@ -14,11 +14,14 @@ require('dotenv').config(); // fallback to cwd
 
 const DEFAULT_DATABASE_URL = 'postgresql://postgres.givlialqbpjlfmmnnugx:5uyQOvJrPMP2R9Ye@aws-1-ap-south-1.pooler.supabase.com:6543/postgres';
 
+const DB_SCHEMA = process.env.DB_SCHEMA || 'v2';
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL || DEFAULT_DATABASE_URL,
   ssl: { rejectUnauthorized: false }, // required for Supabase connections
   max: 20,
   idleTimeoutMillis: 30000,
+  options: `-c search_path=${DB_SCHEMA},public`,
 });
 
 pool.on('error', (err) => {

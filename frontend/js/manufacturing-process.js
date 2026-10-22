@@ -1,4 +1,4 @@
-var BACKEND_URL = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : (typeof window !== 'undefined' && window.location ? `${window.location.protocol}//${window.location.hostname}:3000` : 'http://127.0.0.1:3000');
+var BACKEND_URL = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : (typeof window !== 'undefined' && window.location ? `${window.location.protocol}//${window.location.hostname}:3001` : 'http://127.0.0.1:3001');
 if (typeof window !== 'undefined') {
   window.BACKEND_URL = BACKEND_URL;
 }

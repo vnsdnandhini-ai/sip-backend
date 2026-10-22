@@ -13,7 +13,7 @@
  * - Stage 8: 360° AI High-Speed Optical Vision Camera & In-Line HPLC
  */
 
-const SERVER_BASE = process.env.SERVER_URL ? process.env.SERVER_URL.replace('/api/sensor-data', '') : 'http://localhost:3000';
+const SERVER_BASE = process.env.SERVER_URL ? process.env.SERVER_URL.replace('/api/sensor-data', '') : 'http://localhost:3001';
 const SEND_INTERVAL_MS = parseInt(process.env.INTERVAL_MS || '10000', 10); // every 10 seconds
 
 function randomInRange(min, max, decimals = 2) {

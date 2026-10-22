@@ -307,6 +307,8 @@ async function fetchLiveAnalyticalData(force = false) {
         };
       });
       appState.analyticalData = liveFormatted.reverse();
+    } else {
+      appState.analyticalData = [];
     }
     return liveData;
   } catch (err) {
