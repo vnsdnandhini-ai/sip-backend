@@ -298,7 +298,7 @@ const FALLBACK_DEVICES = [
   }
 ];
 
-let sensorsCache = FALLBACK_DEVICES.slice();
+let sensorsCache = [];
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', async () => {
@@ -378,9 +378,8 @@ async function loadSensors() {
       }
     }
 
-    // 4. Fallback to hardcoded verified devices
-    if (!devices || devices.length === 0) {
-      devices = FALLBACK_DEVICES.slice();
+    if (!devices) {
+      devices = [];
     }
 
     // Merge with any custom registered devices from localStorage:
@@ -399,8 +398,8 @@ async function loadSensors() {
     sensorsCache = devices;
   } catch (err) {
     console.warn('Network error loading sensors, using offline instrument registry:', err);
-    if (!sensorsCache || sensorsCache.length === 0) {
-      sensorsCache = FALLBACK_DEVICES.slice();
+    if (!sensorsCache) {
+      sensorsCache = [];
     }
     const custom = getCustomDevicesFromLocalStorage();
     if (custom && custom.length > 0) {

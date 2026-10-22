@@ -224,36 +224,7 @@ async function fetchDeviations() {
     cachedDeviations = data.deviations || [];
   } catch (e) {
     console.warn('Using local deviation store:', e);
-    cachedDeviations = [
-      {
-        id: 'dev-001',
-        deviation_number: 'DEV-2026-089',
-        batch_id: 'LOT-PCM-2026-01',
-        stage_name: 'Granulation',
-        title: 'Transient Torque Surge in High-Shear Impeller',
-        classification: 'MINOR',
-        deviation_type: 'OOT',
-        root_cause_category: 'Machine',
-        capa_action: 'Cleaned liquid binder delivery nozzle and verified spray pattern reproducibility.',
-        assigned_qa: 'Dr. S. K. Narayanan (QA Head)',
-        status: 'CLOSED',
-        created_at: new Date(Date.now() - 172800000).toISOString()
-      },
-      {
-        id: 'dev-002',
-        deviation_number: 'DEV-2026-092',
-        batch_id: 'LOT-PCM-2026-01',
-        stage_name: 'Final Blending',
-        title: 'Stratified Lubrication Blend RSD Borderline Warning',
-        classification: 'MAJOR',
-        deviation_type: 'OOS',
-        root_cause_category: 'Method',
-        capa_action: 'Extended mixing stopped. Stratified 10-point core blend re-sampled per USP <905>.',
-        assigned_qa: 'K. Meenakshi (Lead QA Auditor)',
-        status: 'OPEN',
-        created_at: new Date(Date.now() - 14400000).toISOString()
-      }
-    ];
+    cachedDeviations = [];
   }
 
   const openCount = cachedDeviations.filter(d => d.status !== 'CLOSED').length;
@@ -306,7 +277,7 @@ function openLogDeviationModal() {
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
         <div class="form-group">
           <label>Batch / Lot Number</label>
-          <input type="text" id="devBatchId" value="LOT-PCM-2026-01" required />
+          <input type="text" id="devBatchId" placeholder="e.g. LOT-2026-01" required />
         </div>
         <div class="form-group">
           <label>Process Stage</label>

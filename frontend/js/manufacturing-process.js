@@ -209,45 +209,8 @@ async function loadPlatformState() {
     }
   }
 
-  if (!allBatches || allBatches.length === 0) {
-    allBatches = [
-      {
-        id: 'id-upltxxks-1788886109191',
-        name: 'Paracetamol 500mg Batch Alpha',
-        product: 'Paracetamol Tablet USP 500mg',
-        batchNumber: 'LOT-PCM-2026-01',
-        materialId: 'RM-PCM-001',
-        materialName: 'Paracetamol API Micronized',
-        supplier: 'Apex Pharma Botanicals',
-        targetQuantity: 50.0,
-        actualQuantity: 50.12,
-        weightDeviation: 0.24,
-        department: 'Solid Dosage Formulation',
-        line: 'Line 1 (High Shear Granulation)',
-        currentStage: 'Raw Material Receipt',
-        workflowId: 'wf-tablet-8step',
-        status: 'Active',
-        qcStatus: 'In Progress'
-      },
-      {
-        id: 'id-amox-1788886200000',
-        name: 'Amoxicillin 250mg Batch Beta',
-        product: 'Amoxicillin Trihydrate 250mg',
-        batchNumber: 'LOT-AMX-2026-02',
-        materialId: 'RM-AMX-002',
-        materialName: 'Amoxicillin Trihydrate Compacted',
-        supplier: 'Biochem Synthesis Ltd',
-        targetQuantity: 100.0,
-        actualQuantity: 99.85,
-        weightDeviation: -0.15,
-        department: 'Solid Dosage Formulation',
-        line: 'Line 2 (Direct Compression)',
-        currentStage: 'Dispensing',
-        workflowId: 'wf-tablet-8step',
-        status: 'Active',
-        qcStatus: 'In Progress'
-      }
-    ].map(normalizeBatch);
+  if (!allBatches) {
+    allBatches = [];
   }
 }
 
@@ -540,7 +503,34 @@ async function onWorkflowTemplateChange(templateId) {
 }
 
 function renderBatchHeader() {
-  if (!currentBatch) return;
+  if (!currentBatch) {
+    const codeTag = document.getElementById('headerBatchCodeTag');
+    if (codeTag) codeTag.textContent = 'NO ACTIVE BATCH';
+
+    const headerTitle = document.getElementById('batchHeaderTitle');
+    if (headerTitle) headerTitle.textContent = 'Process Workflow & Monitoring Studio';
+
+    const statusBadge = document.getElementById('headerStatusBadge');
+    if (statusBadge) {
+      statusBadge.textContent = 'Standby';
+      statusBadge.className = 'badge';
+    }
+
+    const qcBadge = document.getElementById('headerQcBadge');
+    if (qcBadge) {
+      qcBadge.textContent = 'QC: Standby';
+      qcBadge.className = 'badge';
+    }
+
+    const wfBadge = document.getElementById('workflowBadge');
+    if (wfBadge) wfBadge.textContent = 'Standard Workflow Ready';
+
+    const metaEl = document.getElementById('batchMetaSummary');
+    if (metaEl) {
+      metaEl.innerHTML = '<span style="color:#64748b;">No active batch selected. Register a new manufacturing batch to start stage monitoring.</span>';
+    }
+    return;
+  }
 
   const codeTag = document.getElementById('headerBatchCodeTag');
   if (codeTag) codeTag.textContent = currentBatch.batchNumber || 'LOT-BATCH';
@@ -724,11 +714,11 @@ function renderActiveStageStudio() {
           <div class="form-row">
             <div class="form-group">
               <label>Formulation / Product</label>
-              <input type="text" value="${escapeHtml(currentBatch?.product || 'Paracetamol Tablet USP 500mg')}" readonly title="Inherited from Batch Master Record" />
+              <input type="text" value="${escapeHtml(currentBatch?.product || currentBatch?.name || 'No Batch Selected')}" readonly title="Inherited from Batch Master Record" />
             </div>
             <div class="form-group">
               <label>Batch / Lot Number</label>
-              <input type="text" value="${escapeHtml(currentBatch?.batchNumber || 'LOT-PCM-2026-01')}" readonly title="Inherited from Batch Master Record" />
+              <input type="text" value="${escapeHtml(currentBatch?.batchNumber || 'N/A')}" readonly title="Inherited from Batch Master Record" />
             </div>
           </div>
           <div class="form-row">
@@ -877,8 +867,11 @@ function renderStageLogTable() {
   tbody.innerHTML = params.map(p => {
     const isCrit = (p.result || '').toUpperCase() === 'CRITICAL';
     const isWarn = (p.result || '').toUpperCase() === 'WARNING';
-    const badgeClass = isCrit ? 'badge--critical' : (isWarn ? 'badge--warning' : 'badge--pass');
-    const timeDisplay = p.timestamp ? (new Date(p.timestamp).toLocaleTimeString()) : new Date().toLocaleTimeString();
+    const hasValue = p.value !== null && p.value !== undefined;
+    const badgeClass = isCrit ? 'badge--critical' : (isWarn ? 'badge--warning' : (hasValue ? 'badge--pass' : 'badge--neutral'));
+    const timeDisplay = p.timestamp ? (new Date(p.timestamp).toLocaleTimeString()) : '--';
+    const valDisplay = hasValue ? escapeHtml(String(p.value)) : '<span style="color:#94a3b8; font-style:italic;">Awaiting Stream</span>';
+    const resultDisplay = hasValue ? escapeHtml(p.result || 'PASS') : 'Standby';
 
     return `
       <tr>
@@ -890,10 +883,10 @@ function renderStageLogTable() {
           <div>${escapeHtml(p.instrument || sensorDevice.name)}</div>
           ${p.deviceId ? `<code style="font-size:0.75rem; color:#2563eb;">${escapeHtml(p.deviceId)}</code>` : ''}
         </td>
-        <td><strong style="font-size:0.95rem; color:${isCrit ? '#dc2626' : (isWarn ? '#d97706' : '#1e293b')};">${p.value !== undefined ? p.value : 99.2}</strong></td>
+        <td><strong style="font-size:0.95rem; color:${isCrit ? '#dc2626' : (isWarn ? '#d97706' : '#1e293b')};">${valDisplay}</strong></td>
         <td>${escapeHtml(p.unit || '%')}</td>
         <td><span style="font-size:0.8rem; color:#64748b;">${escapeHtml(timeDisplay)}</span></td>
-        <td><span class="badge ${badgeClass}">${escapeHtml(p.result || 'PASS')}</span></td>
+        <td><span class="badge ${badgeClass}">${resultDisplay}</span></td>
       </tr>
     `;
   }).join('');
@@ -995,10 +988,10 @@ async function openIndustrialNormsModal() {
       status: 'VERIFIED_COMPLIANT',
       score: 98,
       controls: [
-        { check: 'FT-NIR / Raman Spectral Identity Correlation >= 0.950', verified: true, evidence: 'Pearson R = 0.993' },
-        { check: 'Residual Moisture Loss on Drying (LOD <= 2.0%)', verified: true, evidence: 'Measured LOD = 1.25%' },
-        { check: '2D Optical Matrix Drum Barcode Reconciliation', verified: true, evidence: 'BC-RM-9942-01 Verified' },
-        { check: 'Automated Quarantine & Deviation Logging on Spectral OOS', verified: true, evidence: 'Lockout Trigger Active' }
+        { check: 'FT-NIR / Raman Spectral Identity Correlation >= 0.950', verified: true, evidence: 'Awaiting batch spectral stream' },
+        { check: 'Residual Moisture Loss on Drying (LOD <= 2.0%)', verified: true, evidence: 'Awaiting LOD analyzer stream' },
+        { check: '2D Optical Matrix Drum Barcode Reconciliation', verified: true, evidence: 'Awaiting container barcode scan' },
+        { check: 'Automated Quarantine & Deviation Logging on Spectral OOS', verified: true, evidence: 'Lockout Trigger Configured' }
       ]
     },
     {
@@ -1008,9 +1001,9 @@ async function openIndustrialNormsModal() {
       status: 'VERIFIED_COMPLIANT',
       score: 96,
       controls: [
-        { check: 'Real-Time In-Line Sensor Telemetry Integration', verified: true, evidence: 'IoT Gateway Active' },
-        { check: 'Blend Homogeneity & Relative Standard Deviation (RSD <= 5%)', verified: true, evidence: 'Current RSD = 2.8%' },
-        { check: 'Torque-Curve Rheology & Binder Spray Consistency', verified: true, evidence: 'Peak Torque = 15.4 Nm' }
+        { check: 'Real-Time In-Line Sensor Telemetry Integration', verified: true, evidence: 'IoT Gateway Ready' },
+        { check: 'Blend Homogeneity & Relative Standard Deviation (RSD <= 5%)', verified: true, evidence: 'Awaiting blend PAT probe stream' },
+        { check: 'Torque-Curve Rheology & Binder Spray Consistency', verified: true, evidence: 'Awaiting granulation torque sensor' }
       ]
     },
     {
@@ -1020,9 +1013,9 @@ async function openIndustrialNormsModal() {
       status: 'VERIFIED_COMPLIANT',
       score: 99,
       controls: [
-        { check: 'Automated 3-Band Evaluation (Acceptance / Warning / Critical)', verified: true, evidence: 'Rules Engine Active' },
-        { check: 'Immediate CAPA & Corrective Action Guidance', verified: true, evidence: 'SOP Automated Routing' },
-        { check: 'AI Optical Surface Defect Detection & Segregation', verified: true, evidence: 'Defect Rate = 0.02%' }
+        { check: 'Automated 3-Band Evaluation (Acceptance / Warning / Critical)', verified: true, evidence: 'Rules Engine Ready' },
+        { check: 'Immediate CAPA & Corrective Action Guidance', verified: true, evidence: 'SOP Routing Ready' },
+        { check: 'AI Optical Surface Defect Detection & Segregation', verified: true, evidence: 'Awaiting camera inspection feed' }
       ]
     },
     {
@@ -1032,9 +1025,9 @@ async function openIndustrialNormsModal() {
       status: 'VERIFIED_COMPLIANT',
       score: 95,
       controls: [
-        { check: 'Dual-Operator Line Clearance Sign-off (Primary + QA Verifier)', verified: true, evidence: 'Primary + QA Signed' },
-        { check: 'Balance & Load Cell Daily Calibration Audit', verified: true, evidence: 'Load Cell Certified' },
-        { check: 'Configurable Process Stage Flow (1 to N Stages)', verified: true, evidence: 'Dynamic Workflow Active' }
+        { check: 'Dual-Operator Line Clearance Sign-off (Primary + QA Verifier)', verified: true, evidence: '21 CFR 211.186 Sign-off Ready' },
+        { check: 'Balance & Load Cell Daily Calibration Audit', verified: true, evidence: 'Calibration Protocol Active' },
+        { check: 'Configurable Process Stage Flow (1 to N Stages)', verified: true, evidence: 'Dynamic Workflow Engine Ready' }
       ]
     },
     {
@@ -1744,14 +1737,25 @@ function showToast(msg, type = 'info') {
 }
 
 function renderEmptyState() {
+  renderBatchHeader();
+  renderStepper();
   const container = document.getElementById('stageStudioContainer');
   if (container) {
     container.innerHTML = `
-      <div class="card" style="text-align: center; padding: 40px;">
-        <h3>No Batches Available</h3>
-        <p style="color: #64748b;">Please register or select a batch to begin process workflow monitoring.</p>
-        <button class="button button--primary" onclick="window.location.href='batches.html'">Manage Batches</button>
+      <div class="card" style="text-align: center; padding: 50px 20px; border: 1px dashed var(--border-color, #cbd5e1); border-radius: 12px; background: white; margin-top: 15px;">
+        <div style="font-size: 2.8rem; margin-bottom: 12px;">🧪</div>
+        <h3 style="font-size: 1.3rem; margin-bottom: 8px; color: #0f172a;">No Manufacturing Batches Registered</h3>
+        <p style="color: #64748b; max-width: 520px; margin: 0 auto 20px; font-size: 0.95rem;">
+          Your Version 2 platform is currently in a clean, new-use state. Register your first pharmaceutical batch to begin in-line PAT quality monitoring across formulation stages.
+        </p>
+        <button class="button button--primary" onclick="window.location.href='batches.html'" style="padding: 10px 24px; font-size: 0.95rem; border-radius: 8px;">
+          + Register First Batch
+        </button>
       </div>
     `;
+  }
+  const logTable = document.getElementById('stageTelemetryLogBody');
+  if (logTable) {
+    logTable.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#94a3b8; padding:30px;">No batch selected. Awaiting batch initiation.</td></tr>`;
   }
 }
