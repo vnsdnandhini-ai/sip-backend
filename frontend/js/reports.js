@@ -120,14 +120,41 @@ async function showAuditReport() {
     const entries = state.auditTrail || [];
 
     const rows = entries.length
-      ? entries.map((e) => `
-          <tr>
-            <td style="white-space:nowrap;font-family:monospace;font-size:0.85rem;color:#475569;">${e.timestamp ? new Date(e.timestamp).toLocaleString() : '-'}</td>
-            <td style="font-weight:500;color:#1e293b;">${e.activity || '-'}</td>
-            <td><span class="badge" style="background:#e0e7ff;color:#3730a3;font-size:0.8rem;padding:3px 8px;border-radius:6px;">${e.module || 'QMS Core'}</span></td>
-            <td><strong>${e.user || 'System QA'}</strong></td>
-          </tr>
-        `).join('')
+      ? entries.map((e) => {
+          let timeHtml = '-';
+          if (e.timestamp) {
+            try {
+              const d = new Date(e.timestamp);
+              if (!isNaN(d.getTime())) {
+                const year = d.getFullYear();
+                const month = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                const hours = String(d.getHours()).padStart(2, '0');
+                const mins = String(d.getMinutes()).padStart(2, '0');
+                const secs = String(d.getSeconds()).padStart(2, '0');
+                timeHtml = `
+                  <div class="audit-time-container">
+                    <span class="audit-date-badge">${year}-${month}-${day}</span>
+                    <span style="opacity:0.35;">|</span>
+                    <span class="audit-time-badge">${hours}:${mins}:${secs}</span>
+                  </div>
+                `;
+              } else {
+                timeHtml = `<span class="audit-time-container">${e.timestamp}</span>`;
+              }
+            } catch (err) {
+              timeHtml = `<span class="audit-time-container">${e.timestamp}</span>`;
+            }
+          }
+          return `
+            <tr>
+              <td class="audit-col-timestamp">${timeHtml}</td>
+              <td style="font-weight:500;color:#1e293b;">${e.activity || '-'}</td>
+              <td><span class="badge" style="background:#e0e7ff;color:#3730a3;font-size:0.8rem;padding:3px 8px;border-radius:6px;">${e.module || 'QMS Core'}</span></td>
+              <td><strong>${e.user || 'System QA'}</strong></td>
+            </tr>
+          `;
+        }).join('')
       : `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:24px;">No audit records found.</td></tr>`;
 
     panel.innerHTML = `
@@ -147,7 +174,7 @@ async function showAuditReport() {
           <table class="data-table">
             <thead>
               <tr>
-                <th style="position:sticky;top:0;background:#f8fafc;z-index:2;">Timestamp</th>
+                <th class="audit-col-timestamp" style="position:sticky;top:0;background:#f8fafc;z-index:2;">Timestamp</th>
                 <th style="position:sticky;top:0;background:#f8fafc;z-index:2;">Activity & Audit Details</th>
                 <th style="position:sticky;top:0;background:#f8fafc;z-index:2;">Module</th>
                 <th style="position:sticky;top:0;background:#f8fafc;z-index:2;">Verified User</th>

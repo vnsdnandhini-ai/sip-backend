@@ -1,3 +1,4 @@
 {
-  "storeOnlyAnomalies": false
+  "storeOnlyAnomalies": false,
+  "adminPassword": "SIP2026"
 }

@@ -38,7 +38,10 @@ async function getFullState(forceRefresh = false) {
       auditTrail,
       reports,
       dispensingLogs,
-      workflows
+      workflows,
+      maintenanceEquipment,
+      maintenanceSchedules,
+      maintenanceHistory
     ] = await Promise.all([
       pool.query('SELECT id, username, role FROM users'),
       pool.query('SELECT * FROM projects ORDER BY created_at DESC'),
@@ -57,7 +60,10 @@ async function getFullState(forceRefresh = false) {
       pool.query('SELECT * FROM audit_trail ORDER BY created_at DESC LIMIT 200'),
       pool.query('SELECT * FROM reports ORDER BY created_at DESC LIMIT 10'),
       pool.query('SELECT * FROM dispensing_logs ORDER BY timestamp DESC LIMIT 100').catch(() => ({ rows: [] })),
-      pool.query('SELECT * FROM process_workflows ORDER BY created_at ASC').catch(() => ({ rows: [] }))
+      pool.query('SELECT * FROM process_workflows ORDER BY created_at ASC').catch(() => ({ rows: [] })),
+      pool.query('SELECT * FROM maintenance_equipment ORDER BY equipment_tag ASC').catch(() => ({ rows: [] })),
+      pool.query('SELECT * FROM maintenance_schedules ORDER BY next_due_date ASC').catch(() => ({ rows: [] })),
+      pool.query('SELECT * FROM maintenance_history ORDER BY completed_at DESC LIMIT 50').catch(() => ({ rows: [] }))
     ]);
 
   const mappedBatches = projects.rows.map((p) => ({
@@ -194,6 +200,67 @@ async function getFullState(forceRefresh = false) {
       stages: typeof w.stages === 'string' ? JSON.parse(w.stages) : (w.stages || []),
       createdAt: w.created_at,
     })),
+    maintenanceEquipment: (maintenanceEquipment.rows || []).map(e => ({
+      id: e.id,
+      equipmentTag: e.equipment_tag,
+      equipmentName: e.equipment_name,
+      category: e.category,
+      model: e.model,
+      serialNumber: e.serial_number,
+      manufacturer: e.manufacturer,
+      stageAssigned: e.stage_assigned,
+      location: e.location,
+      criticality: e.criticality,
+      operationalStatus: e.operational_status,
+      installationDate: e.installation_date,
+      runtimeHours: parseFloat(e.runtime_hours || 0),
+      lastMaintenanceDate: e.last_maintenance_date,
+      nextMaintenanceDue: e.next_maintenance_due,
+      maintenanceIntervalDays: e.maintenance_interval_days,
+      responsibleEngineer: e.responsible_engineer,
+      notes: e.notes
+    })),
+    maintenanceSchedules: (maintenanceSchedules.rows || []).map(s => ({
+      id: s.id,
+      equipmentId: s.equipment_id,
+      equipmentTag: s.equipment_tag,
+      equipmentName: s.equipment_name,
+      title: s.title,
+      taskType: s.task_type,
+      frequencyType: s.frequency_type,
+      intervalDays: s.interval_days,
+      sopReference: s.sop_reference,
+      checklistItems: typeof s.checklist_items === 'string' ? JSON.parse(s.checklist_items) : (s.checklist_items || []),
+      priority: s.priority,
+      estimatedDurationMin: s.estimated_duration_min,
+      assignedRole: s.assigned_role,
+      assignedPerson: s.assigned_person,
+      lastCompletedDate: s.last_completed_date,
+      nextDueDate: s.next_due_date,
+      status: s.status
+    })),
+    maintenanceHistory: (maintenanceHistory.rows || []).map(h => ({
+      id: h.id,
+      workOrderNumber: h.work_order_number,
+      scheduleId: h.schedule_id,
+      equipmentId: h.equipment_id,
+      equipmentTag: h.equipment_tag,
+      equipmentName: h.equipment_name,
+      taskTitle: h.task_title,
+      maintenanceType: h.maintenance_type,
+      performedBy: h.performed_by,
+      technicianId: h.technician_id,
+      qaWitness: h.qa_witness,
+      completedAt: h.completed_at,
+      downtimeMinutes: h.downtime_minutes,
+      findings: h.findings,
+      actionTaken: h.action_taken,
+      partsReplaced: typeof h.parts_replaced === 'string' ? JSON.parse(h.parts_replaced) : (h.parts_replaced || []),
+      resultStatus: h.result_status,
+      recalibrationStandard: h.recalibration_standard,
+      digitalSignatureHash: h.digital_signature_hash,
+      signerIdentity: h.signer_identity
+    }))
   };
 
   cachedState = state;

@@ -42,6 +42,7 @@
       'gallery': 'Image Gallery',
       'compliance': 'Compliance Engine',
       'cgmp': 'cGMP & Industrial Standards',
+      'maintenance': 'Maintenance Scheduler',
       'reports': 'Quality Reports',
       'audit': 'Audit Log',
       'settings': 'Settings',
@@ -85,6 +86,7 @@
         'gallery': 'imagegallery.html',
         'compliance': 'compliance.html',
         'cgmp': 'cgmp-standards.html',
+        'maintenance': 'maintenance.html',
         'reports': 'reports.html',
         'settings': 'settings.html',
         'audit': 'audit.html',
@@ -130,6 +132,7 @@
     'process-monitoring': 'process-monitoring',
     'compliance': 'compliance',
     'cgmp-standards': 'cgmp',
+    'maintenance': 'maintenance',
     'reports': 'reports',
     'settings': 'settings',
     'audit': 'audit'

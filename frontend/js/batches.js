@@ -187,7 +187,7 @@ function statusBadge(status) {
 }
 
 function stageBadge(stage) {
-  return `<span style="background:rgba(99,102,241,0.12);color:#4f46e5;border:1px solid rgba(99,102,241,0.25);padding:3px 10px;border-radius:999px;font-weight:600;font-size:0.8rem;white-space:nowrap;">📍 ${stage || 'Raw Material Receipt'}</span>`;
+  return `<span style="background:rgba(99,102,241,0.12);color:#4f46e5;border:1px solid rgba(99,102,241,0.25);padding:3px 10px;border-radius:999px;font-weight:600;font-size:0.8rem;white-space:nowrap;">${stage || 'Raw Material Receipt'}</span>`;
 }
 
 function renderBatchRows(batches) {

@@ -94,6 +94,42 @@ async function refreshDashboard() {
         });
       }
     }
+
+    // Maintenance & PM Scheduler summary
+    const maintSchedules = state.maintenanceSchedules || [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let overdueMaint = 0;
+    let dueSoonMaint = 0;
+
+    maintSchedules.forEach(s => {
+      if (s.status !== 'PAUSED' && s.nextDueDate) {
+        const d = new Date(s.nextDueDate);
+        d.setHours(0, 0, 0, 0);
+        const diffDays = Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        if (diffDays < 0) overdueMaint++;
+        else if (diffDays <= 7) dueSoonMaint++;
+      }
+    });
+
+    const dashOverdueEl = document.getElementById('dashOverdueCount');
+    const dashDueSoonEl = document.getElementById('dashDueSoonCount');
+    const dashBadgeEl = document.getElementById('dashMaintBadge');
+
+    if (dashOverdueEl) dashOverdueEl.textContent = overdueMaint;
+    if (dashDueSoonEl) dashDueSoonEl.textContent = dueSoonMaint;
+    if (dashBadgeEl) {
+      if (overdueMaint > 0) {
+        dashBadgeEl.textContent = `${overdueMaint} Overdue`;
+        dashBadgeEl.className = 'badge badge--critical';
+      } else if (dueSoonMaint > 0) {
+        dashBadgeEl.textContent = `${dueSoonMaint} Due Soon`;
+        dashBadgeEl.className = 'badge badge--warning';
+      } else {
+        dashBadgeEl.textContent = 'All Operational';
+        dashBadgeEl.className = 'badge badge--pass';
+      }
+    }
   } catch (err) {
     console.error('Failed to load dashboard data:', err);
   }

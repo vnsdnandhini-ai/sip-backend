@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maintenance Scheduler - Spectroscopic Intelligence Platform</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="logo">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2 16 Q5 8, 8 16 T14 16 T20 16" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="20" cy="8" r="2.5" fill="#ffffff"/>
+          </svg>
+        </div>
+        <div class="brand-text">Spectroscopic Intelligence</div>
+      </div>
+      <nav class="nav-menu" id="navMenu">
+        <button class="nav-link" data-page="dashboard">Dashboard</button>
+        <button class="nav-link" data-page="audit">Audit Log</button>
+        <button class="nav-link" data-page="sensors">Sensor Data Entry</button>
+        <button class="nav-link" data-page="batches">Medicine & Batch Type</button>
+        <div class="nav-collapsible" id="navRegulationsGroup">
+          <button type="button" class="nav-link nav-link--parent" id="navRegulationsToggle" aria-expanded="false">
+            <span>Regulations & Standards</span>
+            <svg class="chevron-icon" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div class="nav-submenu" id="navRegulationsSubmenu">
+            <button class="nav-link nav-link--sub" data-page="rules">Regulatory Rules</button>
+            <button class="nav-link nav-link--sub" data-page="cgmp">cGMP Standards</button>
+          </div>
+        </div>
+        <button class="nav-link" data-page="workflow">Process Workflow</button>
+        <div class="nav-collapsible" id="navParametersGroup">
+          <button type="button" class="nav-link nav-link--parent" id="navParametersToggle" aria-expanded="false">
+            <span>Parameter & Checkout Conditions</span>
+            <svg class="chevron-icon" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div class="nav-submenu" id="navParametersSubmenu">
+            <button class="nav-link nav-link--sub" data-page="parameters">Process Parameters</button>
+            <button class="nav-link nav-link--sub" data-page="checkout">Checkout Conditions</button>
+          </div>
+        </div>
+        <button class="nav-link" data-page="process-monitoring">Live Monitoring</button>
+        <button class="nav-link" data-page="compliance">Compliance Engine</button>
+        <button class="nav-link active" data-page="maintenance">Maintenance Scheduler</button>
+        <button class="nav-link" data-page="reports">Quality Reports</button>
+        <button class="nav-link" data-page="settings">Settings</button>
+      </nav>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h2 id="pageTitle">Maintenance Scheduler</h2>
+          <div class="topbar-breadcrumb">Cloud-Connected Pharmaceutical QMS</div>
+        </div>
+        <div class="topbar-right">
+          <div class="search-wrapper">
+            <input id="globalSearch" type="search" placeholder="Search..." />
+          </div>
+          <button class="button button--secondary" id="signOutButton">Sign Out</button>
+        </div>
+      </header>
+
+      <section class="content-section">
+        <div class="section-header">
+          <div>
+            <h3>Maintenance Scheduler</h3>
+            <p>Equipment management, preventive maintenance scheduling, due-date tracking, and history.</p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="button button--secondary" id="checkAlertsBtn" onclick="triggerAlertCheck()" title="Check upcoming due dates and dispatch 3-day advance email alerts to assigned specialists">Scan 3-Day Alerts</button>
+            <button class="button button--secondary" onclick="openEquipmentForm()">+ Add Equipment</button>
+            <button class="button button--primary" onclick="openScheduleForm()">+ Schedule Maintenance</button>
+          </div>
+        </div>
+
+        <!-- Metric Cards -->
+        <div class="grid grid--4cards" style="margin-bottom: 20px;">
+          <article class="card card--metric card--clickable" id="kpiCardTotalEquipment" onclick="filterByCard('total_equipment')" title="Click to view all equipment devices">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div class="card-title" style="margin-bottom:0;">Total Equipment</div>
+              <span class="badge" style="font-size:0.7rem;padding:2px 6px;background:#f1f5f9;color:#64748b;">View &rarr;</span>
+            </div>
+            <div class="card-value" id="kpiTotalEquipment" style="margin-top:8px;">0</div>
+            <div style="font-size:0.75rem;color:#64748b;margin-top:4px;" id="kpiTotalEquipmentSub">Registered PAT Machines</div>
+          </article>
+          <article class="card card--metric card--clickable" id="kpiCardOverdue" onclick="filterByCard('overdue')" title="Click to view overdue equipment devices">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div class="card-title" style="margin-bottom:0;">Overdue Tasks</div>
+              <span class="badge" style="font-size:0.7rem;padding:2px 6px;background:#fee2e2;color:#b91c1c;">Inspect &rarr;</span>
+            </div>
+            <div class="card-value" style="color: #ef4444;margin-top:8px;" id="kpiOverdueCount">0</div>
+            <div style="font-size:0.75rem;color:#ef4444;margin-top:4px;">Requires Immediate Action</div>
+          </article>
+          <article class="card card--metric card--clickable" id="kpiCardDueSoon" onclick="filterByCard('due_soon')" title="Click to view equipment due within 7 days">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div class="card-title" style="margin-bottom:0;">Due Soon (7 Days)</div>
+              <span class="badge" style="font-size:0.7rem;padding:2px 6px;background:#fef3c7;color:#92400e;">Inspect &rarr;</span>
+            </div>
+            <div class="card-value" style="color: #f59e0b;margin-top:8px;" id="kpiDueSoonCount">0</div>
+            <div style="font-size:0.75rem;color:#f59e0b;margin-top:4px;">Upcoming Maintenance</div>
+          </article>
+          <article class="card card--metric card--clickable" id="kpiCardCompleted" onclick="filterByCard('completed')" title="Click to view completed equipment records">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div class="card-title" style="margin-bottom:0;">Completed Records</div>
+              <span class="badge" style="font-size:0.7rem;padding:2px 6px;background:#d1fae5;color:#047857;">History &rarr;</span>
+            </div>
+            <div class="card-value" id="kpiCompletedCount" style="margin-top:8px;">0</div>
+            <div style="font-size:0.75rem;color:#10b981;margin-top:4px;">Verified Sign-offs</div>
+          </article>
+        </div>
+
+        <!-- Tabs (Simple & Clean) -->
+        <div class="filter-buttons" style="margin-bottom: 20px;">
+          <button class="filter-button active" id="tabSchedulesBtn" onclick="switchMaintTab('schedules')">Preventive Schedules</button>
+          <button class="filter-button" id="tabEquipmentBtn" onclick="switchMaintTab('equipment')">Equipment Inventory</button>
+          <button class="filter-button" id="tabHistoryBtn" onclick="switchMaintTab('history')">Maintenance History</button>
+        </div>
+
+        <!-- 1. Schedules Table View -->
+        <div id="viewSchedules" class="data-table-wrapper">
+          <table class="data-table" id="schedulesTable">
+            <thead>
+              <tr>
+                <th>Equipment</th>
+                <th>Task / Routine</th>
+                <th>Process Stage</th>
+                <th>Frequency</th>
+                <th>Next Due Date</th>
+                <th>Status</th>
+                <th>Assigned To</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="schedulesTableBody">
+              <tr><td colspan="8" style="text-align:center;padding:24px;color:#64748b;">Loading preventive maintenance schedules...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 2. Equipment Table View -->
+        <div id="viewEquipment" class="data-table-wrapper hidden">
+          <table class="data-table" id="equipmentTable">
+            <thead>
+              <tr>
+                <th>Tag / ID</th>
+                <th>Equipment Name</th>
+                <th>Stage &amp; Location</th>
+                <th>Category</th>
+                <th>Model</th>
+                <th>Status</th>
+                <th>Next Due</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="equipmentTableBody">
+              <tr><td colspan="8" style="text-align:center;padding:24px;color:#64748b;">Loading equipment registry...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 3. History Table View -->
+        <div id="viewHistory" class="data-table-wrapper hidden">
+          <table class="data-table" id="historyTable">
+            <thead>
+              <tr>
+                <th>Work Order #</th>
+                <th>Equipment</th>
+                <th>Routine Completed</th>
+                <th>Type</th>
+                <th>Completed By</th>
+                <th>Date</th>
+                <th>Result</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody">
+              <tr><td colspan="8" style="text-align:center;padding:24px;color:#64748b;">Loading maintenance history...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Workflow Step Navigator Footer -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
+          <button class="button button--secondary" onclick="window.location.href='dashboard.html'">
+            &larr; Return to Dashboard
+          </button>
+          <button class="button button--primary" onclick="window.location.href='compliance.html'">
+            Proceed to Compliance Engine &rarr;
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="modalBackdrop" class="modal-backdrop hidden" onclick="closeModal()"></div>
+  <div id="modalPanel" class="modal hidden"></div>
+
+  <script src="js/app.js"></script>
+  <script src="js/maintenance.js?v=2.2"></script>
+  <script src="js/nav.js"></script>
+</body>
+</html>

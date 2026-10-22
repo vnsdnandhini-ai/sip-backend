@@ -51,6 +51,7 @@
           </div>
           <button class="nav-link" data-page="process-monitoring">Live Monitoring</button>
           <button class="nav-link" data-page="compliance">Compliance Engine</button>
+          <button class="nav-link" data-page="maintenance">Maintenance Scheduler</button>
           <button class="nav-link" data-page="reports">Quality Reports</button>
           <button class="nav-link" data-page="settings">Settings</button>
         </nav>
@@ -95,7 +96,7 @@
             <div class="card-value" id="metricDeviations">0</div>
           </article>
         </div>
-        <div class="grid grid--cards">
+        <div class="grid grid--2cols">
           <article class="card card--chart">
             <div class="card-header">Critical Line Alerts</div>
             <div class="card-note" id="criticalAlerts">No critical alerts at the moment.</div>
@@ -104,33 +105,69 @@
             <div class="card-header">Recent Batch Quality Reports</div>
             <ul class="report-list" id="dashboardReports"></ul>
           </article>
+        </div>
 
+        <div class="grid grid--2cols" style="margin-top: 1.2rem;">
+          <!-- Card 1: AI Vision Inspection QA -->
           <article class="card card--actions">
-            <div class="card-header">AI Vision Inspection Settings</div>
-            <div class="card-note" style="margin-bottom: 12px;">Real-time botanical raw material leaf & powder defect model.</div>
-            
-            <div style="display:flex; flex-direction:column; gap: 10px;">
-                <label style="display:flex; align-items:center; gap: 8px; font-weight:600; font-size:0.88rem;">
-                    <input type="checkbox" id="aiEnableToggle" checked> Enable AI Vision Quality Classifier
-                </label>
-                
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                  <div>
-                      <label style="font-size:0.8rem; color:#64748b;">Tolerance Threshold</label><br/>
-                      <input type="text" id="aiConfidenceThreshold" value="4.0% Defect Limit" readonly style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; font-size:0.85rem; background:#f8fafc;">
-                  </div>
-                  <div>
-                      <label style="font-size:0.8rem; color:#64748b;">Model Status</label><br/>
-                      <input type="text" value="Active (Precision ExG)" readonly style="width: 100%; padding: 6px; border: 1px solid #86efac; border-radius: 6px; font-size:0.85rem; color:#15803d; font-weight:600; background:#f0fdf4;">
-                  </div>
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+              <span>AI Vision Inspection QA</span>
+              <span class="badge badge--pass" style="font-size:0.75rem;">Model Active</span>
+            </div>
+            <div class="card-note" style="margin-bottom: 14px;">Real-time botanical raw material leaf &amp; powder defect detection.</div>
+
+            <div style="display:flex; flex-direction:column; gap: 12px;">
+              <label style="display:inline-flex; align-items:center; gap: 10px; cursor:pointer; font-weight:600; font-size:0.88rem; color:#1e293b;">
+                <input type="checkbox" id="aiEnableToggle" checked style="width:18px; height:18px; accent-color:#0284c7; cursor:pointer;" />
+                <span>Enable Automated Quality Classifier</span>
+              </label>
+
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px;">
+                  <div style="font-size:0.72rem; color:#64748b; font-weight:600; text-transform:uppercase; letter-spacing:0.03em;">Tolerance Limit</div>
+                  <div style="font-size:0.95rem; font-weight:700; color:#0f172a; margin-top:3px;" id="aiConfidenceThreshold">4.0% Defect Limit</div>
                 </div>
-                
-                <div style="margin-top:4px; display:flex; gap:8px;">
-                  <button class="button button--primary" onclick="window.location.href='imagegallery.html'" style="flex:1; font-size:0.85rem; padding:8px 12px;">Open Image Gallery QA →</button>
+                <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:10px 12px;">
+                  <div style="font-size:0.72rem; color:#15803d; font-weight:600; text-transform:uppercase; letter-spacing:0.03em;">Classifier Model</div>
+                  <div style="font-size:0.95rem; font-weight:700; color:#166534; margin-top:3px;">Precision ExG v2.4</div>
                 </div>
+              </div>
+
+              <button class="button button--primary" onclick="window.location.href='imagegallery.html'" style="width:100%; font-size:0.85rem; padding:10px 14px; font-weight:600; margin-top:2px;">
+                Open Image Gallery QA &rarr;
+              </button>
             </div>
           </article>
 
+          <!-- Card 2: Equipment Maintenance & PM -->
+          <article class="card card--actions">
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Equipment Maintenance &amp; PM</span>
+              <span class="badge badge--pass" id="dashMaintBadge">Ready</span>
+            </div>
+            <div class="card-note" style="margin-bottom: 14px;">Preventive maintenance, due-date tracking &amp; 21 CFR Part 11 sign-off.</div>
+
+            <div style="display:flex; flex-direction:column; gap: 12px;">
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:10px 12px;">
+                  <div style="font-size:0.72rem; color:#991b1b; font-weight:600; text-transform:uppercase; letter-spacing:0.03em;">Overdue PM Tasks</div>
+                  <div style="font-size:1.4rem; font-weight:800; color:#dc2626; margin-top:2px;" id="dashOverdueCount">0</div>
+                </div>
+                <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 12px;">
+                  <div style="font-size:0.72rem; color:#92400e; font-weight:600; text-transform:uppercase; letter-spacing:0.03em;">Due &le; 7 Days</div>
+                  <div style="font-size:1.4rem; font-weight:800; color:#d97706; margin-top:2px;" id="dashDueSoonCount">0</div>
+                </div>
+              </div>
+
+              <div style="font-size:0.8rem; color:#64748b; line-height:1.4;">
+                Continuous calibration tracking active for all 9 PAT spectrometer and granulator units.
+              </div>
+
+              <button class="button button--primary" onclick="window.location.href='maintenance.html'" style="width:100%; font-size:0.85rem; padding:10px 14px; font-weight:600;">
+                Open Maintenance Scheduler &rarr;
+              </button>
+            </div>
+          </article>
         </div>
       </section>
     </main>

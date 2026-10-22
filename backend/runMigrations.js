@@ -525,6 +525,181 @@ async function runMigrations() {
       `);
     }
 
+    // 6. Maintenance Scheduler Module (Equipment Management, PM Schedules, Due-Date Tracking & History)
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS maintenance_equipment (
+        id VARCHAR(255) PRIMARY KEY,
+        equipment_tag VARCHAR(100) UNIQUE NOT NULL,
+        equipment_name VARCHAR(255) NOT NULL,
+        category VARCHAR(100) DEFAULT 'NIR / PAT Spectroscopy',
+        model VARCHAR(255),
+        serial_number VARCHAR(100),
+        manufacturer VARCHAR(255),
+        stage_assigned VARCHAR(255) DEFAULT 'Raw Material Receipt',
+        location VARCHAR(255),
+        criticality VARCHAR(50) DEFAULT 'CRITICAL',
+        operational_status VARCHAR(50) DEFAULT 'OPERATIONAL',
+        installation_date DATE,
+        runtime_hours NUMERIC DEFAULT 0,
+        last_maintenance_date DATE,
+        next_maintenance_due DATE,
+        maintenance_interval_days INTEGER DEFAULT 30,
+        responsible_engineer VARCHAR(255),
+        notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS maintenance_schedules (
+        id VARCHAR(255) PRIMARY KEY,
+        equipment_id VARCHAR(255),
+        equipment_tag VARCHAR(100) NOT NULL,
+        equipment_name VARCHAR(255),
+        title VARCHAR(255) NOT NULL,
+        task_type VARCHAR(50) DEFAULT 'PREVENTIVE',
+        frequency_type VARCHAR(50) DEFAULT 'MONTHLY',
+        interval_days INTEGER DEFAULT 30,
+        sop_reference VARCHAR(100),
+        checklist_items JSONB,
+        priority VARCHAR(50) DEFAULT 'HIGH',
+        estimated_duration_min INTEGER DEFAULT 60,
+        assigned_role VARCHAR(100),
+        assigned_person VARCHAR(255),
+        assigned_email VARCHAR(255),
+        alert_sent_due_date DATE,
+        alert_sent_at TIMESTAMPTZ,
+        last_completed_date DATE,
+        next_due_date DATE NOT NULL,
+        status VARCHAR(50) DEFAULT 'ACTIVE',
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
+    await safeAlter(`
+      ALTER TABLE maintenance_schedules ADD COLUMN IF NOT EXISTS assigned_email VARCHAR(255);
+      ALTER TABLE maintenance_schedules ADD COLUMN IF NOT EXISTS alert_sent_due_date DATE;
+      ALTER TABLE maintenance_schedules ADD COLUMN IF NOT EXISTS alert_sent_at TIMESTAMPTZ;
+    `);
+
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS maintenance_history (
+        id VARCHAR(255) PRIMARY KEY,
+        work_order_number VARCHAR(100) UNIQUE NOT NULL,
+        schedule_id VARCHAR(255),
+        equipment_id VARCHAR(255) NOT NULL,
+        equipment_tag VARCHAR(100) NOT NULL,
+        equipment_name VARCHAR(255),
+        task_title VARCHAR(255) NOT NULL,
+        maintenance_type VARCHAR(50) NOT NULL,
+        performed_by VARCHAR(255) NOT NULL,
+        technician_id VARCHAR(100),
+        qa_witness VARCHAR(255),
+        start_time TIMESTAMPTZ,
+        completed_at TIMESTAMPTZ DEFAULT now(),
+        downtime_minutes INTEGER DEFAULT 45,
+        findings TEXT,
+        action_taken TEXT NOT NULL,
+        parts_replaced JSONB,
+        result_status VARCHAR(50) DEFAULT 'PASSED',
+        recalibration_standard VARCHAR(255),
+        next_due_date DATE,
+        digital_signature_hash VARCHAR(255),
+        signer_identity VARCHAR(255),
+        signature_intent VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
+    // Seed initial Maintenance Equipment
+    const existingMaintEq = await pool.query('SELECT count(*) FROM maintenance_equipment');
+    if (parseInt(existingMaintEq.rows[0].count, 10) === 0) {
+      console.log('Seeding initial maintenance equipment registry...');
+      await pool.query(`
+        INSERT INTO maintenance_equipment 
+        (id, equipment_tag, equipment_name, category, model, serial_number, manufacturer, stage_assigned, location, criticality, operational_status, installation_date, runtime_hours, last_maintenance_date, next_maintenance_due, maintenance_interval_days, responsible_engineer, notes)
+        VALUES 
+        ('meq-01', 'PAT-NIR-01', 'InGaAs FT-NIR Fiber Spectrometer', 'NIR / PAT Spectroscopy', 'Brimrose Luminar 5030 InGaAs Core', 'SN-NIR-8821', 'Brimrose Corp', 'Raw Material Receipt', 'Sampling Room ISO 7 / Suite A', 'CRITICAL', 'OPERATIONAL', '2024-03-15', 1420, '2026-09-15', '2026-10-15', 30, 'R. Venkatesh (Senior Instrumentation Tech)', 'Primary raw material identification and chemical verification unit.'),
+        ('meq-07', 'PRS-TAB-07', 'Rotary Tablet Press Force & Depth Transducer Station', 'Compression & Tableting', 'Korsch XL 100 Pro Rotary', 'SN-PRS-5520', 'Korsch AG', 'Compression', 'Compression Suite ISO 7 / Suite E', 'CRITICAL', 'IN_MAINTENANCE', '2023-09-12', 6420, '2026-10-01', '2026-10-18', 14, 'K. Selvam (Lead Mechanical Specialist)', 'High-speed rotary press with multi-tooling stations and piezoelectric load cells.'),
+        ('meq-02', 'BAL-WT-02', 'Certified Dual-Range Analytical Balance', 'Analytical & Weighing', 'Mettler Toledo XPE205', 'SN-BAL-4410', 'Mettler Toledo', 'Dispensing', 'Dispensing Suite ISO 7 / Suite B', 'CRITICAL', 'OPERATIONAL', '2024-01-10', 2180, '2026-10-02', '2026-10-22', 14, 'M. Anitha (QA Officer)', 'High-precision active pharmaceutical ingredient dispensing balance.')
+        ON CONFLICT DO NOTHING;
+      `);
+    }
+
+    // Seed initial Preventive Maintenance Schedules
+    const existingMaintSched = await pool.query('SELECT count(*) FROM maintenance_schedules');
+    if (parseInt(existingMaintSched.rows[0].count, 10) === 0) {
+      console.log('Seeding initial preventive maintenance schedules...');
+      await pool.query(`
+        INSERT INTO maintenance_schedules 
+        (id, equipment_id, equipment_tag, equipment_name, title, task_type, frequency_type, interval_days, sop_reference, checklist_items, priority, estimated_duration_min, assigned_role, assigned_person, assigned_email, last_completed_date, next_due_date, status)
+        VALUES 
+        (
+          'sch-07', 'meq-01', 'PAT-NIR-01', 'InGaAs FT-NIR Fiber Spectrometer', 
+          'Monthly Polystyrene Wavelength Standard Calibration & Photometric Drift Verification', 
+          'CALIBRATION', 'MONTHLY', 30, 'SOP-PAT-014', 
+          '[{"task":"Verify spectrometer detector cooler temperature (-20°C ± 0.5°C)","done":false},{"task":"Acquire NIST traceable Polystyrene SRM 1921b reference spectrum","done":false},{"task":"Verify peak wavelength accuracy within ± 1 nm per USP <1119>","done":false},{"task":"Run 100% reflectance baseline drift test over 15 minutes","done":false}]', 
+          'CRITICAL', 45, 'Instrumentation Specialist', 'R. Venkatesh (Senior Instrumentation Tech)', 'vnsdnandhini@gmail.com',
+          '2026-09-15', '2026-10-15', 'ACTIVE'
+        ),
+        (
+          'sch-02', 'meq-07', 'PRS-TAB-07', 'Rotary Tablet Press Force & Depth Transducer Station', 
+          'Bi-Weekly Punch & Die Clearance, Cam Track Lubrication & Load Cell Verification', 
+          'PREVENTIVE', 'BI_WEEKLY', 14, 'SOP-EQ-072', 
+          '[{"task":"Inspect upper and lower punch tips for pitting, burrs or wear","done":false},{"task":"Verify die bore diameter with calibrated plug gauge","done":false},{"task":"Lubricate main compression roller bearings with food-grade H1 grease","done":false},{"task":"Perform 10kN static load cell verification against reference transducer","done":false},{"task":"Test emergency stop and safety interlock response (< 0.2s)","done":false}]', 
+          'HIGH', 90, 'Lead Mechanical Specialist', 'K. Selvam (Lead Mechanical Specialist)', 'vnsdnandhini@gmail.com',
+          '2026-10-01', '2026-10-18', 'ACTIVE'
+        ),
+        (
+          'sch-03', 'meq-02', 'BAL-WT-02', 'Certified Dual-Range Analytical Balance', 
+          'Fortnightly Linearity, Repeatability & Corner Load Eccentricity Verification', 
+          'CALIBRATION', 'BI_WEEKLY', 14, 'SOP-QC-015', 
+          '[{"task":"Verify balance level bubble and adjust leveling feet if needed","done":false},{"task":"Run automatic internal motorized calibration routine","done":false},{"task":"Perform 5-point linearity test using Class E2 certified weights (10g, 50g, 100g, 150g, 200g)","done":false},{"task":"Conduct 4-corner eccentricity test with 100g standard weight","done":false},{"task":"Record environmental temperature and relative humidity in logbook","done":false}]', 
+          'HIGH', 30, 'Quality Control Officer', 'M. Anitha (QA Officer)', 'vnsdnandhini@gmail.com',
+          '2026-10-02', '2026-10-24', 'ACTIVE'
+        )
+        ON CONFLICT DO NOTHING;
+      `);
+    }
+
+    // Seed initial Maintenance Execution History
+    const existingMaintHist = await pool.query('SELECT count(*) FROM maintenance_history');
+    if (parseInt(existingMaintHist.rows[0].count, 10) === 0) {
+      console.log('Seeding initial maintenance history records...');
+      await pool.query(`
+        INSERT INTO maintenance_history 
+        (id, work_order_number, schedule_id, equipment_id, equipment_tag, equipment_name, task_title, maintenance_type, performed_by, technician_id, qa_witness, start_time, completed_at, downtime_minutes, findings, action_taken, parts_replaced, result_status, recalibration_standard, next_due_date, digital_signature_hash, signer_identity, signature_intent)
+        VALUES 
+        (
+          'mhist-01', 'WO-PM-2026-088', 'sch-07', 'meq-01', 'PAT-NIR-01', 'InGaAs FT-NIR Fiber Spectrometer', 
+          'Tungsten-Halogen Source Bulb Replacement & Wavelength Linearity Calibration', 
+          'PREVENTIVE', 'R. Venkatesh', 'EMP-INS-204', 'Dr. S. K. Narayanan (QA Head)', 
+          now() - interval '10 days' - interval '1 hour', now() - interval '10 days', 50, 
+          'Primary halogen bulb radiant intensity decreased to 74% of nominal operating rating. Minor baseline noise noted between 1100-1300nm.', 
+          'Installed brand-new pre-aligned high-stability tungsten halogen reference bulb. Re-centered fiber launch optics. Ran 100% reflectance baseline and NIST Polystyrene standard test.', 
+          '[{"partName": "Pre-Aligned Tungsten Halogen Bulb", "partNumber": "THB-8201-AL", "qty": 1}]', 
+          'PASSED', 'NIST SRM 1921b Traceable Polystyrene Standard', '2026-10-15', 
+          '8f4a2b1c09938d774e12e76f5b9d214682a884e9c13b288923a10bc302194d2e', 'R. Venkatesh (Senior Instrumentation Tech)', 
+          'I certify that preventive maintenance and wavelength calibration have been executed per cGMP SOP-PAT-014 and 21 CFR Part 11 requirements.'
+        ),
+        (
+          'mhist-02', 'WO-PM-2026-081', 'sch-05', 'meq-05', 'FBD-DRY-05', 'Fluidized Bed Dryer Telemetry & Thermal Unit', 
+          'Class A RTD Temperature Sensor 3-Point Calibration & Differential Pressure Span Verification', 
+          'CALIBRATION', 'V. Rajesh', 'EMP-GMP-101', 'K. Meenakshi (Lead QA Auditor)', 
+          now() - interval '22 days' - interval '2 hours', now() - interval '22 days', 75, 
+          'Inlet air PT100 RTD sensor showed slight +0.35°C positive deviation at 60°C operating temperature. Differential pressure transmitter zero was stable.', 
+          'Re-zeroed RTD loop transmitter and performed 3-point calibration against dry-block NIST traceable reference thermometer at 40°C, 60°C, and 80°C. Residual error < 0.05°C.', 
+          '[]', 
+          'PASSED', 'Fluke 9142 Field Metrology Well Calibrator (Traceable ID: NIST-FLK-881)', '2026-11-04', 
+          '4d91c78e63b4f1025a7719ce40e8992ba871239f156d68b92476d08127394aa5', 'V. Rajesh (Senior Process Chemist)', 
+          'I verify that temperature telemetry calibration was performed and validated per SOP-EQ-054 specifications.'
+        )
+        ON CONFLICT DO NOTHING;
+      `);
+    }
+
     console.log('Schema check & workflow seeding complete.');
   } catch (err) {
     console.error('Migration failed:', err);

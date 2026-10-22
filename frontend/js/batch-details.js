@@ -244,7 +244,7 @@ function renderRawMaterialStage(container) {
           <div style="padding: 30px; text-align: center; color: var(--muted); background: var(--surface-alt); border-radius: 8px;">
             No raw material inspection image uploaded yet for this batch.
             <div style="margin-top: 10px;">
-              <button class="button button--primary" onclick="triggerQuickImageUpload('Raw Material Receipt')">📷 Capture / Upload Raw Material Image</button>
+              <button class="button button--primary" onclick="triggerQuickImageUpload('Raw Material Receipt')">Capture / Upload Raw Material Image</button>
             </div>
           </div>
         `}
@@ -642,7 +642,7 @@ function renderCompressionStage(container) {
         <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 12px;">
           Inspects for surface chips, cracks, edge breaks, capping, and particle contamination.
         </p>
-        <button class="button button--primary" style="width: 100%;" onclick="triggerQuickImageUpload('Compression')">📷 Capture / Inspect Tablet Batch Image</button>
+        <button class="button button--primary" style="width: 100%;" onclick="triggerQuickImageUpload('Compression')">Capture / Inspect Tablet Batch Image</button>
       </div>
 
     </div>
@@ -703,8 +703,8 @@ function renderFinalQcStage(container) {
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 10px;">
-          <button class="button button--primary" style="padding: 12px;" onclick="approveBatchRelease()">✓ Approve & Sign-Off Batch Release</button>
-          <button class="button button--secondary" style="padding: 12px;" onclick="generateCurrentBatchReport()">📄 Generate SHA-256 Tamper-Proof Dossier</button>
+          <button class="button button--primary" style="padding: 12px;" onclick="approveBatchRelease()">Approve & Sign-Off Batch Release</button>
+          <button class="button button--secondary" style="padding: 12px;" onclick="generateCurrentBatchReport()">Generate SHA-256 Tamper-Proof Dossier</button>
         </div>
       </div>
 

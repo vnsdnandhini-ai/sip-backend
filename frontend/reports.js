@@ -56,7 +56,34 @@ async function showAuditReport() {
     const entries = (state.auditTrail || []).slice(0, 10);
 
     const rows = entries.length
-      ? entries.map((e) => `<tr><td>${e.timestamp || '-'}</td><td>${e.activity || '-'}</td><td>${e.module || '-'}</td><td>${e.user || '-'}</td></tr>`).join('')
+      ? entries.map((e) => {
+          let timeHtml = '-';
+          if (e.timestamp) {
+            try {
+              const d = new Date(e.timestamp);
+              if (!isNaN(d.getTime())) {
+                const year = d.getFullYear();
+                const month = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                const hours = String(d.getHours()).padStart(2, '0');
+                const mins = String(d.getMinutes()).padStart(2, '0');
+                const secs = String(d.getSeconds()).padStart(2, '0');
+                timeHtml = `
+                  <div class="audit-time-container">
+                    <span class="audit-date-badge">${year}-${month}-${day}</span>
+                    <span style="opacity:0.35;">|</span>
+                    <span class="audit-time-badge">${hours}:${mins}:${secs}</span>
+                  </div>
+                `;
+              } else {
+                timeHtml = `<span class="audit-time-container">${e.timestamp}</span>`;
+              }
+            } catch (err) {
+              timeHtml = `<span class="audit-time-container">${e.timestamp}</span>`;
+            }
+          }
+          return `<tr><td class="audit-col-timestamp">${timeHtml}</td><td style="font-weight:500;">${e.activity || '-'}</td><td><span class="badge" style="background:#e0e7ff;color:#3730a3;font-size:0.8rem;padding:3px 8px;border-radius:6px;">${e.module || '-'}</span></td><td><strong>${e.user || '-'}</strong></td></tr>`;
+        }).join('')
       : `<tr><td colspan="4" style="text-align:center;color:#94a3b8;">No audit entries yet.</td></tr>`;
 
     panel.innerHTML = `
@@ -64,7 +91,7 @@ async function showAuditReport() {
         <h4>Audit Trail (last 10 entries)</h4>
         <div class="data-table-wrapper">
           <table class="data-table">
-            <thead><tr><th>Timestamp</th><th>Activity</th><th>Module</th><th>User</th></tr></thead>
+            <thead><tr><th class="audit-col-timestamp">Timestamp</th><th>Activity</th><th>Module</th><th>User</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
