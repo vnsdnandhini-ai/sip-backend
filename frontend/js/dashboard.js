@@ -1,6 +1,6 @@
 var BACKEND_URL = (typeof window !== 'undefined' && window.BACKEND_URL)
   ? window.BACKEND_URL
-  : (typeof getBackendUrl === 'function' ? getBackendUrl() : 'http://localhost:3000');
+  : (typeof getBackendUrl === 'function' ? getBackendUrl() : 'http://localhost:3001');
 if (typeof window !== 'undefined') {
   window.BACKEND_URL = BACKEND_URL;
 }
@@ -12,7 +12,7 @@ async function refreshDashboard() {
   try {
     const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL)
       ? BACKEND_URL
-      : ((typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3000');
+      : ((typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3001');
 
     let state;
     if (typeof window !== 'undefined' && typeof window.getOrFetchState === 'function') {

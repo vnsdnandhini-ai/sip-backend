@@ -1,5 +1,5 @@
 // Spectroscopic Intelligence Platform - Segregated Image Gallery Controller (Clean Minimalist UI)
-var BACKEND_URL = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3000';
+var BACKEND_URL = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3001';
 window.BACKEND_URL = BACKEND_URL;
 
 // State variables

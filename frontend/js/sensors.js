@@ -18,10 +18,10 @@ function getSensorsBackend() {
       return (window.location && window.location.origin) ? window.location.origin : '';
     }
   }
-  if (typeof window !== 'undefined' && window.BACKEND_URL && !window.BACKEND_URL.includes('localhost:3000')) {
+  if (typeof window !== 'undefined' && window.BACKEND_URL && !window.BACKEND_URL.includes('localhost:3001')) {
     return window.BACKEND_URL;
   }
-  return (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3000';
+  return (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3001';
 }
 
 var BACKEND_URL = getSensorsBackend();

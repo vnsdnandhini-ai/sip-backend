@@ -3,7 +3,7 @@ function getBackendUrl() {
     const isNetlify = Boolean(window.location && window.location.hostname && window.location.hostname.includes('netlify.app'));
     const isHttps = Boolean(window.location && window.location.protocol === 'https:');
 
-    // On Netlify or any HTTPS deployment, NEVER return http://localhost:3000 and clear stale localStorage
+    // On Netlify or any HTTPS deployment, NEVER return http://localhost:3001 and clear stale localStorage
     if (isNetlify || isHttps) {
       if (window.localStorage) {
         const saved = window.localStorage.getItem('sip_backend_url');
@@ -26,11 +26,11 @@ function getBackendUrl() {
     const proto = isHttps ? 'https:' : 'http:';
     const host = (window.location && window.location.hostname) ? window.location.hostname : 'localhost';
     if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '' || host.startsWith('192.168.') || host.startsWith('10.') || host.startsWith('172.')) {
-      return `${proto}//${host || 'localhost'}:3000`;
+      return `${proto}//${host || 'localhost'}:3001`;
     }
-    return `${proto}//${host}:3000`;
+    return `${proto}//${host}:3001`;
   }
-  return 'http://localhost:3000';
+  return 'http://localhost:3001';
 }
 
 var BACKEND_URL = getBackendUrl();

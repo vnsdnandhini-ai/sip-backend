@@ -50,7 +50,7 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
         print(f"[HTTP] {format % args}")
 
 if __name__ == '__main__':
-    port = 8000
+    port = int(os.environ.get("PORT", 8001))
     server_address = ('', port)
     httpd = HTTPServer(server_address, CORSRequestHandler)
     print(f"[START] Serving SIP Frontend from: {frontend_path}")

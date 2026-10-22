@@ -1,5 +1,5 @@
 // Spectroscopic Intelligence Platform - Batch Quality Passport & 8-Stage Process Lifecycle Engine
-var BACKEND_URL = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3000';
+var BACKEND_URL = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3001';
 window.BACKEND_URL = BACKEND_URL;
 
 const pharmaStages = [

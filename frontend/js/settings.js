@@ -89,7 +89,7 @@ function initSettingsPage() {
   if (imageCacheLimitSelect && settings.imageCacheLimit) imageCacheLimitSelect.value = String(settings.imageCacheLimit);
 
   // Sync backend storage settings
-  fetch('http://localhost:3000/api/settings')
+  fetch('http://localhost:3001/api/settings')
     .then(res => res.json())
     .then(data => {
       if (storeOnlyAnomaliesSelect && data.storeOnlyAnomalies !== undefined) {
@@ -132,7 +132,7 @@ function initSettingsPage() {
 
       // Sync backend settings if server is available
       if (storeOnlyAnomaliesSelect) {
-        fetch('http://localhost:3000/api/settings', {
+        fetch('http://localhost:3001/api/settings', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ storeOnlyAnomalies: storeOnlyAnomaliesSelect.checked })

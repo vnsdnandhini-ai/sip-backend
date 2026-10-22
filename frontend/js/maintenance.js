@@ -12,7 +12,7 @@ async function loadMaintenanceData() {
   try {
     const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL)
       ? BACKEND_URL
-      : ((typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3000');
+      : ((typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3001');
 
     const [overviewRes, eqRes, schedRes, histRes] = await Promise.all([
       fetch(`${backend}/api/maintenance/overview`).then(r => r.json()).catch(() => null),
@@ -417,7 +417,7 @@ async function saveSchedule(id) {
     return;
   }
 
-  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3000';
+  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3001';
   const url = id ? `${backend}/api/maintenance/schedules/${id}` : `${backend}/api/maintenance/schedules`;
   const method = id ? 'PUT' : 'POST';
 
@@ -442,7 +442,7 @@ async function saveSchedule(id) {
 
 async function deleteSchedule(id) {
   if (!confirm('Are you sure you want to delete this maintenance schedule?')) return;
-  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3000';
+  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3001';
   try {
     const res = await fetch(`${backend}/api/maintenance/schedules/${id}`, { method: 'DELETE' });
     if (res.ok) await loadMaintenanceData();
@@ -525,7 +525,7 @@ async function executeMaintenance(sched) {
     qaWitness: 'Dr. S. K. Narayanan (QA Head)'
   };
 
-  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3000';
+  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3001';
 
   try {
     const res = await fetch(`${backend}/api/maintenance/execute`, {
@@ -651,7 +651,7 @@ async function saveEquipment(id) {
     return;
   }
 
-  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3000';
+  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3001';
   const url = id ? `${backend}/api/maintenance/equipment/${id}` : `${backend}/api/maintenance/equipment`;
   const method = id ? 'PUT' : 'POST';
 
@@ -676,7 +676,7 @@ async function saveEquipment(id) {
 
 async function deleteEquipment(id) {
   if (!confirm('Are you sure you want to delete this equipment? All linked maintenance schedules will also be removed.')) return;
-  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3000';
+  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3001';
   try {
     const res = await fetch(`${backend}/api/maintenance/equipment/${id}`, { method: 'DELETE' });
     if (res.ok) await loadMaintenanceData();
@@ -800,7 +800,7 @@ async function triggerAlertCheck() {
     btn.disabled = true;
     btn.innerHTML = 'Checking...';
   }
-  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3000';
+  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : 'http://localhost:3001';
   try {
     const res = await fetch(`${backend}/api/maintenance/check-alerts`, { method: 'POST' });
     const data = await res.json();
