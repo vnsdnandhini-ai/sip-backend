@@ -32,7 +32,7 @@ async function refreshDashboard() {
     metricsElement.textContent = batches.length;
 
     const activeDevices = (state.devices || []).filter((d) => d.status === 'active' || d.status === 'online').length;
-    const sessionCount = activeBatches > 0 ? activeBatches : (activeDevices > 0 ? activeDevices : 1);
+    const sessionCount = activeBatches > 0 ? activeBatches : activeDevices;
     const sessionsEl = document.getElementById('metricSessions');
     if (sessionsEl) sessionsEl.textContent = sessionCount;
 

@@ -824,7 +824,7 @@ function searchTable(tableId, data, fields, query) {
 }
 
 function loadState() {
-  const V2_CLEAN_KEY = 'sip_v2_clean_slate_v2_5';
+  const V2_CLEAN_KEY = 'sip_v2_clean_slate_v2_6';
   if (typeof window !== 'undefined' && window.localStorage && !window.localStorage.getItem(V2_CLEAN_KEY)) {
     const savedSession = window.localStorage.getItem('sip_session') || window.localStorage.getItem('app_session');
     window.localStorage.removeItem('sipState');
