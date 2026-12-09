@@ -1,12 +1,16 @@
-// Service Worker for Spectroscopic Intelligence Platform
-const CACHE_NAME = 'sip-cache-v1';
+// Service Worker for Spectroscopic Intelligence Platform (Version 2)
+const CACHE_NAME = 'sip-cache-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', (event) => {
