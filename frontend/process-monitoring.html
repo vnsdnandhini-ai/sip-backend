@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Live Monitoring | SIP</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=2.6" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <style>
     .pm-grid {
@@ -117,8 +117,21 @@
           <div class="card-header">Live Monitoring Modules</div>
           <div class="card-body">
             <p style="color: var(--text-light); margin-bottom: 24px;">Please select whether you want to monitor the Live Image Gallery or the Analytical Sensor Data.</p>
-            <div class="pm-grid">
+            <div class="pm-grid" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));">
               
+              <a href="live-camera.html" class="pm-card" style="border: 2px solid #2563eb; position:relative; overflow:hidden;">
+                <div style="position: absolute; top: 12px; right: 12px; background: #ef4444; color: white; font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; letter-spacing: 0.5px; display:flex; align-items:center; gap:4px;">
+                  <span style="width:6px; height:6px; background:#fff; border-radius:50%; display:inline-block;"></span>
+                  LIVE STREAM
+                </div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2">
+                  <path d="M23 7l-7 5 7 5V7z" fill="currentColor"/>
+                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+                </svg>
+                <h3>ESP32 Live Video Stream</h3>
+                <p>Real-time 20–25 FPS continuous conveyor video feed from ESP32-CAM with instant AI defect classification.</p>
+              </a>
+
               <a href="imagegallery.html" class="pm-card">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>

@@ -356,6 +356,179 @@ router.post('/reports/generate', async (req, res) => {
     }
   });
 
+  // --- Automated Image Inspection & Vision Quality Report ---
+  router.post('/reports/image-inspection', async (req, res) => {
+    const { title, generatedBy, batchId, dateRangeStart, dateRangeEnd } = req.body;
+
+    try {
+      let imageRows = [];
+      try {
+        let query = "SELECT * FROM analytical_data WHERE (data_type = 'image' OR image_path IS NOT NULL OR value LIKE '%/uploads/%')";
+        const params = [];
+        if (batchId) {
+          params.push(batchId);
+          query += ` AND (project_id = ${params.length} OR batch_id = ${params.length})`;
+        }
+        if (dateRangeStart) {
+          params.push(dateRangeStart);
+          query += ` AND received_at >= ${params.length}`;
+        }
+        if (dateRangeEnd) {
+          params.push(dateRangeEnd);
+          query += ` AND received_at <= ${params.length}`;
+        }
+        query += ' ORDER BY received_at DESC';
+        const result = await pool.query(query, params);
+        imageRows = result.rows || [];
+      } catch (dbErr) {
+        console.warn('DB query for images failed, attempting fallback to data.json:', dbErr.message);
+      }
+
+      // If DB returned nothing or failed, load from data.json or in-memory backup
+      if (!imageRows || imageRows.length === 0) {
+        try {
+          const fsMod = require('fs');
+          const pathMod = require('path');
+          const dataFilePath = pathMod.join(__dirname, 'data.json');
+          if (fsMod.existsSync(dataFilePath)) {
+            const rawData = JSON.parse(fsMod.readFileSync(dataFilePath, 'utf8'));
+            let dataList = (rawData.analyticalData || []).filter(
+              (d) => d.dataType === 'image' || (d.value && String(d.value).includes('/uploads/')) || (d.imagePath && String(d.imagePath).includes('/uploads/'))
+            );
+            if (batchId) {
+              const scoped = dataList.filter((d) => d.projectId === batchId || d.batchId === batchId);
+              if (scoped.length > 0) dataList = scoped;
+            }
+            imageRows = dataList;
+          }
+        } catch (fileErr) {
+          console.warn('Fallback file read failed:', fileErr.message);
+        }
+      }
+
+      function classifyImageQA(analysis) {
+        if (!analysis) return { isAnomalous: false, qaStatus: 'clean' };
+        const ai = analysis.ai || {};
+        if (analysis.isHealthy === true || ai.is_healthy === true) {
+          return { isAnomalous: false, qaStatus: 'clean' };
+        }
+        if (
+          analysis.isDefective === true ||
+          analysis.isContaminated === true ||
+          ai.is_defective === true ||
+          ai.visual_qa_result === 'CRITICAL' ||
+          ai.visual_qa_result === 'REJECT'
+        ) {
+          return { isAnomalous: true, qaStatus: 'contaminated' };
+        }
+        const defectPercent = analysis.defectPercent !== undefined
+          ? analysis.defectPercent
+          : (ai.defect_percentage !== undefined ? ai.defect_percentage : 0);
+        if (defectPercent >= 3.5) {
+          return { isAnomalous: true, qaStatus: 'contaminated' };
+        }
+        const cond = String(analysis.condition || ai.condition || '').toLowerCase();
+        if (
+          cond.includes('defective') ||
+          cond.includes('contaminant') ||
+          cond.includes('foreign object') ||
+          cond.includes('crack') ||
+          cond.includes('lesion')
+        ) {
+          return { isAnomalous: true, qaStatus: 'contaminated' };
+        }
+        return { isAnomalous: false, qaStatus: 'clean' };
+      }
+
+      const anomalousImages = [];
+      let normalCount = 0;
+      let anomalousCount = 0;
+      const defectBreakdown = {};
+      const severityBreakdown = { Critical: 0, High: 0, Moderate: 0, Minor: 0 };
+
+      imageRows.forEach((row) => {
+        let analysis = row.image_analysis || row.imageAnalysis;
+        if (typeof analysis === 'string') {
+          try { analysis = JSON.parse(analysis); } catch (e) { analysis = null; }
+        }
+        const ai = (analysis && analysis.ai) || {};
+        const { isAnomalous } = classifyImageQA(analysis);
+
+        const imgPath = row.image_path || row.imagePath || row.value;
+        const timestamp = row.received_at || row.receivedAt || row.device_timestamp || row.deviceTimestamp || new Date().toISOString();
+        const deviceId = row.device_id || row.deviceId || 'ESP32-CAM-01';
+        const defectType = (analysis && analysis.detectedDefect) || ai.detected_defect || row.defect_tags || row.defectTags || 'Unknown Defect';
+        const severity = (analysis && analysis.severityTier) || ai.severity_tier || 'Critical';
+        const defectPct = analysis && analysis.defectPercent !== undefined
+          ? analysis.defectPercent
+          : (ai.defect_percentage !== undefined ? ai.defect_percentage : 0);
+        const confidence = ai.confidence_score !== undefined ? ai.confidence_score : 99.0;
+        const breakdown = (analysis && analysis.anomalyBreakdown) || ai.anomaly_breakdown || { darkSpots: 0, brightSpots: 0, foreignObjects: 0 };
+        const pixelAnomalyMap = ai.pixel_anomaly_map || (imgPath ? imgPath.replace('.jpg', '_highlighted.jpg') : null);
+
+        if (isAnomalous) {
+          anomalousCount++;
+          defectBreakdown[defectType] = (defectBreakdown[defectType] || 0) + 1;
+          severityBreakdown[severity] = (severityBreakdown[severity] || 0) + 1;
+
+          anomalousImages.push({
+            id: row.id,
+            timestamp,
+            deviceId,
+            parameter: row.parameter || 'Conveyor Belt AI Inspection',
+            processStage: row.process_stage || row.processStage || 'In-Process Inspection',
+            batchId: row.project_id || row.projectId || row.batchId || null,
+            imagePath: imgPath,
+            pixelAnomalyMap,
+            detectedDefect: defectType,
+            severityTier: severity,
+            visualQaResult: (analysis && analysis.visualQaResult) || ai.visual_qa_result || 'CRITICAL',
+            defectPercentage: defectPct,
+            confidenceScore: confidence,
+            anomalyBreakdown: breakdown,
+            rawAnalysis: analysis,
+          });
+        } else {
+          normalCount++;
+        }
+      });
+
+      const totalAnalyzed = imageRows.length;
+      const anomalyPercentage = totalAnalyzed > 0
+        ? Number(((anomalousCount / totalAnalyzed) * 100).toFixed(2))
+        : 0;
+
+      const reportContent = {
+        title: title || 'Automated Image Inspection & Vision Quality Report',
+        reportType: 'image_inspection',
+        generatedBy: generatedBy || 'QA Vision Lead',
+        batchId: batchId || null,
+        generatedAt: new Date().toISOString(),
+        summary: {
+          totalAnalyzed,
+          normalCount,
+          anomalousCount,
+          anomalyPercentage,
+          defectBreakdown,
+          severityBreakdown,
+        },
+        anomalousImages,
+      };
+
+      const tamperProofReport = generateTamperProofReport(reportContent);
+
+      await pool.query(
+        'INSERT INTO reports (id, content, integrity) VALUES ($1,$2,$3)',
+        [tamperProofReport.id, JSON.stringify(tamperProofReport.content), JSON.stringify(tamperProofReport.integrity)]
+      ).catch((insertErr) => console.warn('Could not persist image report to DB, returning live report:', insertErr.message));
+
+      res.json(tamperProofReport);
+    } catch (err) {
+      console.error('Image inspection report generation error:', err);
+      res.status(500).json({ error: 'Failed to generate image inspection report' });
+    }
+  });
+
   router.get('/reports/:id/verify', async (req, res) => {
     try {
       const result = await pool.query('SELECT * FROM reports WHERE id=$1', [req.params.id]);

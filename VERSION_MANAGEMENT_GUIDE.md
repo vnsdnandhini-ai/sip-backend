@@ -95,14 +95,27 @@ Because the ports are completely isolated, you can run both Version 1 and Versio
 
 ---
 
-## 5. Database & Schema Isolation (Active in Version 2)
+## 5. Database & Instance Isolation (Dedicated Supabase Project for Version 2)
 
-- **Isolated Schema `v2`**: Version 2 connects to a dedicated `v2` schema in Supabase (`DB_SCHEMA=v2` configured in `backend/.env`).
-- **Clean Slate for Version 2 (0 Predefined Readings)**:
-  - `v2.analytical_data` (0 sensor readings)
-  - `v2.compliance_results` (0 compliance logs)
-  - `v2.reports` (0 reports)
-  - `v2.dispensing_logs` (0 dispensing records)
-- **Automatic Fallback to Core Master Data**: Common configurations (users, devices, parameters, checkout conditions, regulatory rules, and workflows) automatically resolve to `public` schema via `search_path=v2,public`.
-- **Version 1 Protection**: All 401 historical readings and 468 compliance evaluations in `public` schema remain 100% intact and untouched for Version 1 demo runs.
+- **Dedicated Supabase Project**: Version 2 connects to its own independent Supabase instance:
+  - **Project Ref**: `pkkybrufkepilpprcvph`
+  - **Project URL**: `https://pkkybrufkepilpprcvph.supabase.co`
+  - **Schema**: Standard `public` schema in the dedicated instance
+- **Complete Physical & Logical Isolation**:
+  - Version 1 (`Desktop\html practice`) remains connected to `givlialqbpjlfmmnnugx` with all its baseline data.
+  - Version 2 (`Desktop\sip-platform-v2`) connects exclusively to `pkkybrufkepilpprcvph`.
+  - Zero cross-contamination, separate API keys, and independent storage buckets.
+- **Initialized Master Records in Version 2**:
+  - `users` (Admin & QC operator accounts)
+  - `devices` (12 PAT spectrometers, high-speed vision camera, conveyor telemetry)
+  - `process_workflows` (Active 8-stage manufacturing pipelines)
+  - `regulatory_rules` (FDA 21 CFR Part 11, ICH Q8/Q9/Q10, cGMP rules)
+  - `maintenance_equipment` & `maintenance_schedules` (Active calibration & preventive tracking)
+- **Clean Slate for Telemetry & QC**:
+  - `analytical_data` (0 sensor readings — ready for fresh runs)
+  - `compliance_results` (0 logs — fresh evaluation pipeline)
+  - `reports` (0 reports)
+  - `dispensing_logs` (0 logs)
+- **Storage Bucket**:
+  - Dedicated public bucket `images` created on the new Supabase project for vision inspection captures and AI foliar defect analysis.
 

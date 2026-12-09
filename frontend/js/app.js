@@ -16,11 +16,10 @@ function getBackendUrl() {
 
     if (window.localStorage) {
       const saved = window.localStorage.getItem('sip_backend_url');
-      if (saved && !saved.includes('onrender.com')) {
-        return saved;
-      }
-      if (saved && saved.includes('onrender.com')) {
+      if (saved && (saved.includes(':3000') || saved.includes('onrender.com'))) {
         window.localStorage.removeItem('sip_backend_url');
+      } else if (saved) {
+        return saved;
       }
     }
     const proto = isHttps ? 'https:' : 'http:';
@@ -814,6 +813,22 @@ function searchTable(tableId, data, fields, query) {
 }
 
 function loadState() {
+  const V2_CLEAN_KEY = 'sip_v2_clean_slate_v2_5';
+  if (typeof window !== 'undefined' && window.localStorage && !window.localStorage.getItem(V2_CLEAN_KEY)) {
+    const savedSession = window.localStorage.getItem('sip_session') || window.localStorage.getItem('app_session');
+    window.localStorage.removeItem('sipState');
+    window.localStorage.removeItem('sipActiveBatchId');
+    window.localStorage.removeItem('sipCustomDevices');
+    window.localStorage.removeItem('sip_custom_devices');
+    window.localStorage.removeItem('sip_devices');
+    window.localStorage.removeItem('sipDevices');
+    window.localStorage.removeItem('sipActiveOperator');
+    window.localStorage.setItem(V2_CLEAN_KEY, 'true');
+    if (savedSession) {
+      try { appState.session = JSON.parse(savedSession); } catch(e){}
+    }
+  }
+
   const persisted = window.localStorage.getItem('sipState');
   if (!persisted) {
     appState.regulatoryRules = [
@@ -1144,14 +1159,21 @@ function showImagePopup(imageUrl, analysis, record = null) {
   const rightPanel = document.createElement('div');
   const isEmptyScene = ai.visual_qa_result === 'EMPTY' || (ai.detected_defect && (ai.detected_defect.toLowerCase().includes('noisy') || ai.detected_defect.toLowerCase().includes('no material')));
   
-  const isHealthySpecimen = !isEmptyScene && (Boolean(
+  const isDefectiveFlagged = Boolean(
+    analysis.isDefective === true ||
+    analysis.isHealthy === false ||
+    ai.is_defective === true ||
+    ai.is_healthy === false ||
+    ai.visual_qa_result === 'CRITICAL' ||
+    ai.visual_qa_result === 'WARNING' ||
+    (ai.detected_defect && !ai.detected_defect.toLowerCase().includes('none') && !ai.detected_defect.toLowerCase().includes('approved') && !ai.detected_defect.toLowerCase().includes('clear'))
+  );
+
+  const isHealthySpecimen = !isEmptyScene && !isDefectiveFlagged && (Boolean(
     analysis.isHealthy === true ||
     ai.is_healthy === true ||
     ai.visual_qa_result === 'PASS' ||
-    (analysis.defectPercent !== undefined && analysis.defectPercent < 3.5)
-  ) && !Boolean(
-    ai.visual_qa_result === 'CRITICAL' ||
-    (ai.detected_defect && !ai.detected_defect.toLowerCase().includes('none') && !ai.detected_defect.toLowerCase().includes('approved') && !ai.detected_defect.toLowerCase().includes('clear'))
+    (analysis.defectPercent !== undefined && analysis.defectPercent < 2.0)
   ));
 
   const defectDiagnosisText = isEmptyScene ? 'No Material Detected' : (isHealthySpecimen ? 'Clear / No Defects' : (ai.detected_defect || analysis.detectedDefect || 'Anomaly Detected'));
@@ -1172,13 +1194,13 @@ function showImagePopup(imageUrl, analysis, record = null) {
   const closeBtnHTML = '<button id="closePopupBtn" style="position:absolute;top:20px;right:20px;background:none;border:none;color:#94a3b8;cursor:pointer;transition:all 0.2s;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>';
 
   rightPanel.innerHTML = closeBtnHTML + `
-    <h2 style="font-size:1.4rem; font-weight:600; color:${titleColor}; margin:0 0 12px 0;">
+    <h2 id="modalDiagnosisTitle" style="font-size:1.4rem; font-weight:600; color:${titleColor}; margin:0 0 12px 0;">
       ${title}
     </h2>
-    <p style="font-size:1rem; color:#334155; margin:0 0 8px 0; font-weight:500;">
+    <p id="modalDiagnosisDefect" style="font-size:1rem; color:#334155; margin:0 0 8px 0; font-weight:500;">
       ${defectDiagnosisText}
     </p>
-    <p style="font-size:0.9rem; color:#64748b; margin:0; line-height:1.5;">
+    <p id="modalDiagnosisDesc" style="font-size:0.9rem; color:#64748b; margin:0; line-height:1.5;">
       ${descriptionText}
     </p>
   `;
@@ -1641,7 +1663,11 @@ function showImagePopup(imageUrl, analysis, record = null) {
         clientDefectClusters.sort((a, b) => b.size - a.size);
         const topClusters = clientDefectClusters.slice(0, 6);
 
-        if (topClusters.length > 0 && !isHealthySpecimen) {
+        const liveDefectPct = specimenPixels > 0 ? +((defectPixels / specimenPixels) * 100).toFixed(1) : 0;
+        const hasLiveDefects = topClusters.length > 0 || liveDefectPct >= 2.0 || defectPixels > 180;
+
+        if (hasLiveDefects) {
+          // Draw individual lesion bounding boxes with scientific cluster analytics
           topClusters.forEach((c, idx) => {
             dctx.lineWidth = Math.max(2, Math.floor(W / 260));
             dctx.strokeStyle = idx === 0 ? '#ef4444' : (idx === 1 ? '#f97316' : '#38bdf8');
@@ -1662,7 +1688,34 @@ function showImagePopup(imageUrl, analysis, record = null) {
             dctx.font = 'bold 11px sans-serif';
             dctx.fillText(labelText, c.x + 6, Math.max(15, c.y - 6));
           });
-        } else if (isHealthySpecimen) {
+
+          // Defect Detection Verification Stamp
+          dctx.lineWidth = 3;
+          dctx.strokeStyle = '#ef4444';
+          dctx.strokeRect(10, 10, W - 20, H - 20);
+
+          const bannerWidth = Math.min(440, W - 20);
+          dctx.fillStyle = 'rgba(239, 68, 68, 0.95)';
+          dctx.fillRect(10, 10, bannerWidth, 28);
+          dctx.fillStyle = '#ffffff';
+          dctx.font = 'bold 12px sans-serif';
+          dctx.fillText(`⚠️ DEFECT DETECTED (${liveDefectPct}% DLA · ${topClusters.length > 0 ? topClusters.length + ' CLUSTERS' : 'PATHOLOGY ALERT'})`, 18, 29);
+
+          // Synchronize Right Telemetry Panel
+          const titleEl = document.getElementById('modalDiagnosisTitle');
+          const defectEl = document.getElementById('modalDiagnosisDefect');
+          const descEl = document.getElementById('modalDiagnosisDesc');
+          if (titleEl) {
+            titleEl.textContent = 'Defect Detected';
+            titleEl.style.color = '#ef4444';
+          }
+          if (defectEl) {
+            defectEl.textContent = `Foliar Necrosis & Lesion Clusters (${liveDefectPct}% Area)`;
+          }
+          if (descEl) {
+            descEl.textContent = `Pathometry QA identified ${defectPixels.toLocaleString()} defective pixels with ${topClusters.length} confirmed lesion clusters. Specimen rejected.`;
+          }
+        } else {
           // Healthy leaf verification stamp
           dctx.lineWidth = 3;
           dctx.strokeStyle = '#10b981';
@@ -1673,6 +1726,21 @@ function showImagePopup(imageUrl, analysis, record = null) {
           dctx.fillStyle = '#ffffff';
           dctx.font = 'bold 12px sans-serif';
           dctx.fillText('✔ PRIME HEALTHY SPECIMEN (PASS / GRADE 0)', 18, 29);
+
+          // Synchronize Right Telemetry Panel
+          const titleEl = document.getElementById('modalDiagnosisTitle');
+          const defectEl = document.getElementById('modalDiagnosisDefect');
+          const descEl = document.getElementById('modalDiagnosisDesc');
+          if (titleEl) {
+            titleEl.textContent = 'Healthy';
+            titleEl.style.color = '#10b981';
+          }
+          if (defectEl) {
+            defectEl.textContent = `Clear / No Defects (${liveDefectPct}% Trace)`;
+          }
+          if (descEl) {
+            descEl.textContent = 'The item passed all visual checks and is ready to proceed.';
+          }
         }
       }
 

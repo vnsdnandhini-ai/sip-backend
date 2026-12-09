@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Reports - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=2.6" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
@@ -83,7 +83,7 @@
                 <span class="badge badge--pass">cGMP Quality Oversight</span>
               </div>
               <h2 class="reports-main-title">Pharmaceutical Quality & Compliance Reports</h2>
-              <p class="reports-meta-desc">Generate official Certificates of Analysis (CoA), In-Process Quality Controls (IPQC) telemetry, and 21 CFR Part 11 Electronic Audit Trails.</p>
+              
             </div>
             
             <div class="reports-actions-box">
@@ -101,19 +101,19 @@
           </div>
         </div>
 
-        <!-- 3-Card Interactive Report Selector -->
-        <div class="grid grid--3cards">
-          <div class="card card--report" id="cardBatchReport" style="cursor:pointer;">
-            <h4>Batch Manufacturing Report</h4>
-            <p>Comprehensive batch genealogy, operational stages, target vs actual yields, and release dispositions.</p>
+        <!-- 4-Card Interactive Report Selector -->
+        <div class="grid grid--4cards" id="reportCardsGrid">
+          <div class="card card--report" id="cardBatchReport" style="cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:110px;">
+            <h4 style="margin:0; text-align:center; justify-content:center; width:100%;">Batch Report</h4>
           </div>
-          <div class="card card--report" id="cardComplianceReport" style="cursor:pointer;">
-            <h4>cGMP Compliance Report</h4>
-            <p>Full IPQC acceptance criteria validation, automated spectroscopy identity match, and tolerance compliance.</p>
+          <div class="card card--report" id="cardComplianceReport" style="cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:110px;">
+            <h4 style="margin:0; text-align:center; justify-content:center; width:100%;">Compliance Report</h4>
           </div>
-          <div class="card card--report" id="cardAuditReport" style="cursor:pointer;">
-            <h4>Electronic Audit Trail</h4>
-            <p>Chronological 21 CFR Part 11 electronic records of operator approvals, line stage transitions, and sign-offs.</p>
+          <div class="card card--report" id="cardImageReport" style="cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:110px;">
+            <h4 style="margin:0; text-align:center; justify-content:center; width:100%;">Image Inspection Report</h4>
+          </div>
+          <div class="card card--report" id="cardAuditReport" style="cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:110px;">
+            <h4 style="margin:0; text-align:center; justify-content:center; width:100%;">Audit Trail</h4>
           </div>
         </div>
 
@@ -126,9 +126,9 @@
   <div id="modalBackdrop" class="modal-backdrop hidden"></div>
   <div id="modalPanel" class="modal hidden"></div>
 
-  <script src="js/app.js?v=2.2"></script>
-  <script src="js/reports.js?v=2.2"></script>
-  <script src="js/nav.js?v=2.2"></script>
+  <script src="js/app.js?v=2.5"></script>
+  <script src="js/reports.js?v=2.5"></script>
+  <script src="js/nav.js?v=2.5"></script>
 </body>
 </html>
 

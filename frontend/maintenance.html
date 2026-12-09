@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Maintenance Scheduler - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=2.6" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
@@ -92,7 +92,6 @@
               <span class="badge" style="font-size:0.7rem;padding:2px 6px;background:#f1f5f9;color:#64748b;">View &rarr;</span>
             </div>
             <div class="card-value" id="kpiTotalEquipment" style="margin-top:8px;">0</div>
-            <div style="font-size:0.75rem;color:#64748b;margin-top:4px;" id="kpiTotalEquipmentSub">Registered PAT Machines</div>
           </article>
           <article class="card card--metric card--clickable" id="kpiCardOverdue" onclick="filterByCard('overdue')" title="Click to view overdue equipment devices">
             <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -100,7 +99,6 @@
               <span class="badge" style="font-size:0.7rem;padding:2px 6px;background:#fee2e2;color:#b91c1c;">Inspect &rarr;</span>
             </div>
             <div class="card-value" style="color: #ef4444;margin-top:8px;" id="kpiOverdueCount">0</div>
-            <div style="font-size:0.75rem;color:#ef4444;margin-top:4px;">Requires Immediate Action</div>
           </article>
           <article class="card card--metric card--clickable" id="kpiCardDueSoon" onclick="filterByCard('due_soon')" title="Click to view equipment due within 7 days">
             <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -108,7 +106,6 @@
               <span class="badge" style="font-size:0.7rem;padding:2px 6px;background:#fef3c7;color:#92400e;">Inspect &rarr;</span>
             </div>
             <div class="card-value" style="color: #f59e0b;margin-top:8px;" id="kpiDueSoonCount">0</div>
-            <div style="font-size:0.75rem;color:#f59e0b;margin-top:4px;">Upcoming Maintenance</div>
           </article>
           <article class="card card--metric card--clickable" id="kpiCardCompleted" onclick="filterByCard('completed')" title="Click to view completed equipment records">
             <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -116,7 +113,6 @@
               <span class="badge" style="font-size:0.7rem;padding:2px 6px;background:#d1fae5;color:#047857;">History &rarr;</span>
             </div>
             <div class="card-value" id="kpiCompletedCount" style="margin-top:8px;">0</div>
-            <div style="font-size:0.75rem;color:#10b981;margin-top:4px;">Verified Sign-offs</div>
           </article>
         </div>
 

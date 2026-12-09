@@ -150,7 +150,7 @@
       if (currentStep === 1) {
         if (formTitle) formTitle.textContent = 'Sign In';
         if (overlayTitle) overlayTitle.textContent = 'Welcome Back!';
-        if (overlayDesc) overlayDesc.textContent = 'Authenticate to access real-time PAT spectroscopic monitoring, chemometric pipelines & automated batch QA.';
+        if (overlayDesc) overlayDesc.textContent = '';
       }
     }
   }
@@ -535,23 +535,27 @@
           localStorage.setItem('app_session', JSON.stringify(sessionData));
         } catch (e) {}
 
-        // Log audit event asynchronously
+        // Log audit event reliably before redirect
         try {
-          const backendUrl = typeof window.BACKEND_URL !== 'undefined' ? window.BACKEND_URL : '';
-          fetch(`${backendUrl}/api/audit`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              activity: 'System Administrator Direct Login [SIP2026] - Full Access Granted',
-              module: 'User Identification',
-              user: 'Administrator',
-            }),
-          }).catch(() => null);
+          const backendUrl = (typeof window.BACKEND_URL !== 'undefined' && window.BACKEND_URL)
+            ? window.BACKEND_URL
+            : `${window.location.protocol}//${window.location.hostname || 'localhost'}:3001`;
+          await Promise.race([
+            fetch(`${backendUrl}/api/audit`, {
+              method: 'POST',
+              keepalive: true,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                activity: 'System Administrator Direct Login [SIP2026] - Full Access Granted',
+                module: 'User Identification',
+                user: 'Administrator',
+              }),
+            }).catch(() => null),
+            new Promise((r) => setTimeout(r, 800))
+          ]);
         } catch(e) {}
 
-        setTimeout(() => {
-          window.location.href = 'dashboard.html';
-        }, 300);
+        window.location.href = 'dashboard.html';
         return;
       } else {
         showToast('Incorrect Password', 'Password does not match. Please enter the correct admin password.');
@@ -719,16 +723,22 @@
       // 2. Record immutable audit entry
       const auditActivity = `Secure Platform Entry [${currentRole}] - Purpose: ${purpose}, Location: ${location}, Shift: ${shift}`;
       try {
-        const backendUrl = typeof window.BACKEND_URL !== 'undefined' ? window.BACKEND_URL : '';
-        await fetch(`${backendUrl}/api/audit`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            activity: auditActivity,
-            module: 'User Identification',
-            user: name,
-          }),
-        }).catch(() => null);
+        const backendUrl = (typeof window.BACKEND_URL !== 'undefined' && window.BACKEND_URL)
+          ? window.BACKEND_URL
+          : `${window.location.protocol}//${window.location.hostname || 'localhost'}:3001`;
+        await Promise.race([
+          fetch(`${backendUrl}/api/audit`, {
+            method: 'POST',
+            keepalive: true,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              activity: auditActivity,
+              module: 'User Identification',
+              user: name,
+            }),
+          }).catch(() => null),
+          new Promise((r) => setTimeout(r, 800))
+        ]);
       } catch (e) {}
 
       showToast('Access Authorized', `Welcome ${name}! Entering platform...`);

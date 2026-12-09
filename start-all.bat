@@ -8,7 +8,7 @@ echo ========================================================
 echo.
 
 start "SIP Backend V2 (Port 3001)" cmd /k "cd /d %~dp0backend && set PORT=3001 && node server.js"
-timeout /t 2 /nobreak >nul
+ping 127.0.0.1 -n 2 >nul
 start "SIP Frontend V2 (Port 8001)" cmd /k "cd /d %~dp0 && python start-server.py"
 
 echo.

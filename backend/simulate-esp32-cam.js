@@ -1,6 +1,6 @@
 const axios = require('axios');
 
-const BACKEND_URL = 'http://localhost:3000';
+const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
 const DEVICE_ID = 'ESP32-CAM-01';
 
 // Base64 string for a simple 1x1 black pixel, just to simulate stream

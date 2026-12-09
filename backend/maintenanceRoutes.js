@@ -276,7 +276,10 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
 
       return alertsSent;
     } catch (err) {
-      console.error('Error in checkAndSendDueAlerts:', err);
+      // Graceful offline fallback: suppress repetitive DB connection timeouts when running offline/local
+      if (err.code !== 'ENOTFOUND' && !err.message?.includes('timeout') && !err.message?.includes('Connection terminated')) {
+        console.warn('Maintenance alerts notice (offline/local mode active):', err.message);
+      }
       return [];
     } finally {
       isAlertCheckRunning = false;

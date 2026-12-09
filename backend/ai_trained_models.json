@@ -1,0 +1,805 @@
+{
+  "activeProfile": "leaves",
+  "profiles": {
+    "leaves": {
+      "materialClass": "Botanical Leaves & Foliage",
+      "updatedAt": "2026-11-20T12:49:34.928Z",
+      "healthySamples": [
+        {
+          "id": "h-leaf-base-01",
+          "name": "Prime Green Tulsi Leaf Specimen",
+          "sampleType": "healthy",
+          "grade": 0,
+          "gradeLabel": "Grade 0 (Prime Healthy)",
+          "metrics": {
+            "r": 58,
+            "g": 122,
+            "b": 42,
+            "vari": 0.285,
+            "gli": 0.21,
+            "exg": 94,
+            "exr": -40.8,
+            "tgi": 44.2,
+            "bni": -0.155,
+            "defectPercent": 0
+          },
+          "thumbnail": "/assets/specimens/real_leaf_healthy.png",
+          "imagePath": ""
+        }
+      ],
+      "defectSamples": [
+        {
+          "id": "d-leaf-base-01",
+          "name": "Trace Foliar Chlorosis / Senescence",
+          "sampleType": "defective",
+          "grade": 1,
+          "gradeLabel": "Grade 1 (1.0 - 2.0% · Trace Tolerance)",
+          "defectCategory": "Foliar Chlorosis",
+          "metrics": {
+            "r": 92,
+            "g": 110,
+            "b": 38,
+            "vari": 0.11,
+            "gli": 0.095,
+            "exg": 48,
+            "exr": 18.8,
+            "tgi": 28.5,
+            "bni": 0.025,
+            "defectPercent": 1.8
+          },
+          "thumbnail": "/assets/specimens/photorealistic_leaf_defect.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-leaf-base-02",
+          "name": "Mild Early Lesion Onset",
+          "sampleType": "defective",
+          "grade": 2,
+          "gradeLabel": "Grade 2 (2.0 - 6.0% · Mild Lesion Onset)",
+          "defectCategory": "Pathological Lesions",
+          "metrics": {
+            "r": 104,
+            "g": 88,
+            "b": 46,
+            "vari": -0.065,
+            "gli": -0.04,
+            "exg": 22,
+            "exr": 57.6,
+            "tgi": 14.8,
+            "bni": 0.115,
+            "defectPercent": 4.8
+          },
+          "thumbnail": "/assets/specimens/real_leaf_defect.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-leaf-base-03",
+          "name": "Cercospora Foliar Necrosis & Rot",
+          "sampleType": "defective",
+          "grade": 3,
+          "gradeLabel": "Grade 3 (6.0 - 12.0% · Moderate Infection - Alert)",
+          "defectCategory": "Cercospora Necrosis",
+          "metrics": {
+            "r": 128,
+            "g": 72,
+            "b": 48,
+            "vari": -0.185,
+            "gli": -0.16,
+            "exg": -24,
+            "exr": 107.2,
+            "tgi": 2.5,
+            "bni": 0.185,
+            "defectPercent": 10.5
+          },
+          "thumbnail": "/assets/specimens/real_leaf_defect.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-leaf-base-04",
+          "name": "Severe Systemic Anthracnose / Blight",
+          "sampleType": "defective",
+          "grade": 4,
+          "gradeLabel": "Grade 4 (12.0 - 25.0% · Severe Necrosis - Reject)",
+          "defectCategory": "Severe Blight",
+          "metrics": {
+            "r": 145,
+            "g": 58,
+            "b": 42,
+            "vari": -0.32,
+            "gli": -0.28,
+            "exg": -68,
+            "exr": 145,
+            "tgi": -12,
+            "bni": 0.245,
+            "defectPercent": 21
+          },
+          "thumbnail": "/assets/specimens/real_leaf_defect.png",
+          "imagePath": ""
+        }
+      ],
+      "trainedModel": {
+        "healthyCentroid": {
+          "r": 58,
+          "g": 122,
+          "b": 42,
+          "vari": 0.285,
+          "gli": 0.21,
+          "exg": 94,
+          "bni": -0.155
+        },
+        "gradeCentroids": {
+          "1": {
+            "r": 92,
+            "g": 110,
+            "b": 38,
+            "vari": 0.11,
+            "defectPercent": 1.8,
+            "count": 1
+          },
+          "2": {
+            "r": 104,
+            "g": 88,
+            "b": 46,
+            "vari": -0.065,
+            "defectPercent": 4.8,
+            "count": 1
+          },
+          "3": {
+            "r": 128,
+            "g": 72,
+            "b": 48,
+            "vari": -0.185,
+            "defectPercent": 10.5,
+            "count": 1
+          },
+          "4": {
+            "r": 145,
+            "g": 58,
+            "b": 42,
+            "vari": -0.32,
+            "defectPercent": 21,
+            "count": 1
+          }
+        },
+        "gradeBoundaries": [
+          {
+            "grade": 0,
+            "label": "Grade 0 (Prime Healthy / Pure Specimen)",
+            "minDefect": 0,
+            "maxDefect": 1,
+            "maxColorDistance": 18,
+            "action": "Pass (Cleared for Process)"
+          },
+          {
+            "grade": 1,
+            "label": "Grade 1 (Trace Tolerable Onset)",
+            "minDefect": 1,
+            "maxDefect": 2,
+            "maxColorDistance": 32,
+            "action": "Pass with Advisory Note"
+          },
+          {
+            "grade": 2,
+            "label": "Grade 2 (Mild Pathological Lesions)",
+            "minDefect": 2,
+            "maxDefect": 6,
+            "maxColorDistance": 50,
+            "action": "Alert (Quality Audit Flag)"
+          },
+          {
+            "grade": 3,
+            "label": "Grade 3 (Moderate Foliar/Seed Infection)",
+            "minDefect": 6,
+            "maxDefect": 12,
+            "maxColorDistance": 78,
+            "action": "Reject / Divert to Sorter Bin"
+          },
+          {
+            "grade": 4,
+            "label": "Grade 4 (Severe Necrosis / Blight)",
+            "minDefect": 12,
+            "maxDefect": 25,
+            "maxColorDistance": 120,
+            "action": "Reject / Divert to Sorter Bin"
+          },
+          {
+            "grade": 5,
+            "label": "Grade 5 (Critical Systemic Blight / Contaminant)",
+            "minDefect": 25,
+            "maxDefect": 100,
+            "maxColorDistance": 999,
+            "action": "Critical Reject / Emergency Halt"
+          }
+        ],
+        "totalHealthySamples": 1,
+        "totalDefectSamples": 4,
+        "calibratedAt": "2026-11-20T12:49:34.939Z"
+      }
+    },
+    "nuts": {
+      "materialClass": "Raw Nuts & Kernels",
+      "updatedAt": "2026-11-20T12:49:34.937Z",
+      "healthySamples": [
+        {
+          "id": "h-nut-base-01",
+          "name": "Prime Golden Peanut / Almond Cotyledon",
+          "sampleType": "healthy",
+          "grade": 0,
+          "gradeLabel": "Grade 0 (Prime Healthy)",
+          "metrics": {
+            "r": 158,
+            "g": 114,
+            "b": 72,
+            "vari": -0.125,
+            "gli": -0.015,
+            "exg": -2,
+            "exr": 107.2,
+            "tgi": 34.5,
+            "bni": 0.248,
+            "defectPercent": 0
+          },
+          "thumbnail": "/assets/specimens/real_peanut_healthy.png",
+          "imagePath": ""
+        }
+      ],
+      "defectSamples": [
+        {
+          "id": "d-nut-base-01",
+          "name": "Trace Skin Spot / Oxidation",
+          "sampleType": "defective",
+          "grade": 1,
+          "gradeLabel": "Grade 1 (1.0 - 2.0% · Trace Tolerance)",
+          "defectCategory": "Lipid Oxidation",
+          "metrics": {
+            "r": 145,
+            "g": 98,
+            "b": 64,
+            "vari": -0.185,
+            "gli": -0.065,
+            "exg": -15,
+            "exr": 105,
+            "tgi": 24,
+            "bni": 0.26,
+            "defectPercent": 1.6
+          },
+          "thumbnail": "/assets/specimens/real_nut_defect.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-nut-base-02",
+          "name": "Fractured Cotyledon & Endosperm Crack",
+          "sampleType": "defective",
+          "grade": 2,
+          "gradeLabel": "Grade 2 (2.0 - 6.0% · Mild Damage)",
+          "defectCategory": "Kernel Fracture",
+          "metrics": {
+            "r": 172,
+            "g": 138,
+            "b": 92,
+            "vari": -0.085,
+            "gli": 0.02,
+            "exg": 12,
+            "exr": 102.8,
+            "tgi": 42,
+            "bni": 0.225,
+            "defectPercent": 4.2
+          },
+          "thumbnail": "/assets/specimens/real_peanut_healthy.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-nut-base-03",
+          "name": "Aspergillus flavus Parasitic Mold",
+          "sampleType": "defective",
+          "grade": 3,
+          "gradeLabel": "Grade 3 (6.0 - 12.0% · Moderate Infection - Alert)",
+          "defectCategory": "Aspergillus Mold",
+          "metrics": {
+            "r": 95,
+            "g": 112,
+            "b": 54,
+            "vari": 0.085,
+            "gli": 0.075,
+            "exg": 38,
+            "exr": 21,
+            "tgi": 28.5,
+            "bni": 0.155,
+            "defectPercent": 9.8
+          },
+          "thumbnail": "/assets/specimens/real_peanut_defect.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-nut-base-04",
+          "name": "Insect Bore Damage & Deep Rot",
+          "sampleType": "defective",
+          "grade": 4,
+          "gradeLabel": "Grade 4 (12.0 - 25.0% · Severe Rot - Reject)",
+          "defectCategory": "Necrotic Insect Bore",
+          "metrics": {
+            "r": 84,
+            "g": 48,
+            "b": 32,
+            "vari": -0.285,
+            "gli": -0.22,
+            "exg": -45,
+            "exr": 69.6,
+            "tgi": -2.5,
+            "bni": 0.315,
+            "defectPercent": 19.5
+          },
+          "thumbnail": "/assets/specimens/real_nut_defect.png",
+          "imagePath": ""
+        }
+      ],
+      "trainedModel": {
+        "healthyCentroid": {
+          "r": 158,
+          "g": 114,
+          "b": 72,
+          "vari": -0.125,
+          "gli": -0.015,
+          "exg": -2,
+          "bni": 0.248
+        },
+        "gradeCentroids": {
+          "1": {
+            "r": 145,
+            "g": 98,
+            "b": 64,
+            "vari": -0.185,
+            "defectPercent": 1.6,
+            "count": 1
+          },
+          "2": {
+            "r": 172,
+            "g": 138,
+            "b": 92,
+            "vari": -0.085,
+            "defectPercent": 4.2,
+            "count": 1
+          },
+          "3": {
+            "r": 95,
+            "g": 112,
+            "b": 54,
+            "vari": 0.085,
+            "defectPercent": 9.8,
+            "count": 1
+          },
+          "4": {
+            "r": 84,
+            "g": 48,
+            "b": 32,
+            "vari": -0.285,
+            "defectPercent": 19.5,
+            "count": 1
+          }
+        },
+        "gradeBoundaries": [
+          {
+            "grade": 0,
+            "label": "Grade 0 (Prime Healthy / Pure Specimen)",
+            "minDefect": 0,
+            "maxDefect": 1,
+            "maxColorDistance": 18,
+            "action": "Pass (Cleared for Process)"
+          },
+          {
+            "grade": 1,
+            "label": "Grade 1 (Trace Tolerable Onset)",
+            "minDefect": 1,
+            "maxDefect": 2,
+            "maxColorDistance": 32,
+            "action": "Pass with Advisory Note"
+          },
+          {
+            "grade": 2,
+            "label": "Grade 2 (Mild Pathological Lesions)",
+            "minDefect": 2,
+            "maxDefect": 6,
+            "maxColorDistance": 50,
+            "action": "Alert (Quality Audit Flag)"
+          },
+          {
+            "grade": 3,
+            "label": "Grade 3 (Moderate Foliar/Seed Infection)",
+            "minDefect": 6,
+            "maxDefect": 12,
+            "maxColorDistance": 78,
+            "action": "Reject / Divert to Sorter Bin"
+          },
+          {
+            "grade": 4,
+            "label": "Grade 4 (Severe Necrosis / Blight)",
+            "minDefect": 12,
+            "maxDefect": 25,
+            "maxColorDistance": 120,
+            "action": "Reject / Divert to Sorter Bin"
+          },
+          {
+            "grade": 5,
+            "label": "Grade 5 (Critical Systemic Blight / Contaminant)",
+            "minDefect": 25,
+            "maxDefect": 100,
+            "maxColorDistance": 999,
+            "action": "Critical Reject / Emergency Halt"
+          }
+        ],
+        "totalHealthySamples": 1,
+        "totalDefectSamples": 4,
+        "calibratedAt": "2026-11-20T12:49:34.939Z"
+      }
+    },
+    "seeds": {
+      "materialClass": "Raw Seeds & Grains",
+      "updatedAt": "2026-11-20T12:49:34.937Z",
+      "healthySamples": [
+        {
+          "id": "h-seed-base-01",
+          "name": "Prime Golden Flaxseed / Grain Specimen",
+          "sampleType": "healthy",
+          "grade": 0,
+          "gradeLabel": "Grade 0 (Prime Healthy)",
+          "metrics": {
+            "r": 142,
+            "g": 105,
+            "b": 62,
+            "vari": -0.115,
+            "gli": -0.01,
+            "exg": 6,
+            "exr": 93.8,
+            "tgi": 31.8,
+            "bni": 0.258,
+            "defectPercent": 0
+          },
+          "thumbnail": "/assets/specimens/real_seeds_healthy.png",
+          "imagePath": ""
+        }
+      ],
+      "defectSamples": [
+        {
+          "id": "d-seed-base-01",
+          "name": "Inert Mineral & Trace Weed Contaminant",
+          "sampleType": "defective",
+          "grade": 1,
+          "gradeLabel": "Grade 1 (1.0 - 2.0% · Trace Tolerance)",
+          "defectCategory": "Weed Seeds",
+          "metrics": {
+            "r": 118,
+            "g": 88,
+            "b": 58,
+            "vari": -0.11,
+            "gli": -0.015,
+            "exg": 0,
+            "exr": 77.2,
+            "tgi": 21.5,
+            "bni": 0.225,
+            "defectPercent": 1.5
+          },
+          "thumbnail": "/assets/specimens/real_seeds_defect.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-seed-base-02",
+          "name": "Split Seed Coat / Exposed Endosperm",
+          "sampleType": "defective",
+          "grade": 2,
+          "gradeLabel": "Grade 2 (2.0 - 6.0% · Mild Damage)",
+          "defectCategory": "Broken Seeds",
+          "metrics": {
+            "r": 185,
+            "g": 155,
+            "b": 115,
+            "vari": -0.075,
+            "gli": 0.035,
+            "exg": 22,
+            "exr": 104,
+            "tgi": 48,
+            "bni": 0.185,
+            "defectPercent": 4.5
+          },
+          "thumbnail": "/assets/specimens/real_seeds_defect.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-seed-base-03",
+          "name": "Black Rotten Grain / Aflatoxin Discoloration",
+          "sampleType": "defective",
+          "grade": 3,
+          "gradeLabel": "Grade 3 (6.0 - 12.0% · Moderate Infection - Alert)",
+          "defectCategory": "Aflatoxin Mold",
+          "metrics": {
+            "r": 52,
+            "g": 38,
+            "b": 28,
+            "vari": -0.225,
+            "gli": -0.185,
+            "exg": -28,
+            "exr": 34.8,
+            "tgi": -2,
+            "bni": 0.285,
+            "defectPercent": 11.2
+          },
+          "thumbnail": "/assets/specimens/real_seeds_defect.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-seed-base-04",
+          "name": "Severe Shriveled Grain Blight",
+          "sampleType": "defective",
+          "grade": 4,
+          "gradeLabel": "Grade 4 (12.0 - 25.0% · Severe Blight - Reject)",
+          "defectCategory": "Systemic Blight",
+          "metrics": {
+            "r": 78,
+            "g": 46,
+            "b": 35,
+            "vari": -0.28,
+            "gli": -0.24,
+            "exg": -42,
+            "exr": 63.2,
+            "tgi": -6.5,
+            "bni": 0.32,
+            "defectPercent": 22.5
+          },
+          "thumbnail": "/assets/specimens/real_seeds_defect.png",
+          "imagePath": ""
+        }
+      ],
+      "trainedModel": {
+        "healthyCentroid": {
+          "r": 142,
+          "g": 105,
+          "b": 62,
+          "vari": -0.115,
+          "gli": -0.01,
+          "exg": 6,
+          "bni": 0.258
+        },
+        "gradeCentroids": {
+          "1": {
+            "r": 118,
+            "g": 88,
+            "b": 58,
+            "vari": -0.11,
+            "defectPercent": 1.5,
+            "count": 1
+          },
+          "2": {
+            "r": 185,
+            "g": 155,
+            "b": 115,
+            "vari": -0.075,
+            "defectPercent": 4.5,
+            "count": 1
+          },
+          "3": {
+            "r": 52,
+            "g": 38,
+            "b": 28,
+            "vari": -0.225,
+            "defectPercent": 11.2,
+            "count": 1
+          },
+          "4": {
+            "r": 78,
+            "g": 46,
+            "b": 35,
+            "vari": -0.28,
+            "defectPercent": 22.5,
+            "count": 1
+          }
+        },
+        "gradeBoundaries": [
+          {
+            "grade": 0,
+            "label": "Grade 0 (Prime Healthy / Pure Specimen)",
+            "minDefect": 0,
+            "maxDefect": 1,
+            "maxColorDistance": 18,
+            "action": "Pass (Cleared for Process)"
+          },
+          {
+            "grade": 1,
+            "label": "Grade 1 (Trace Tolerable Onset)",
+            "minDefect": 1,
+            "maxDefect": 2,
+            "maxColorDistance": 32,
+            "action": "Pass with Advisory Note"
+          },
+          {
+            "grade": 2,
+            "label": "Grade 2 (Mild Pathological Lesions)",
+            "minDefect": 2,
+            "maxDefect": 6,
+            "maxColorDistance": 50,
+            "action": "Alert (Quality Audit Flag)"
+          },
+          {
+            "grade": 3,
+            "label": "Grade 3 (Moderate Foliar/Seed Infection)",
+            "minDefect": 6,
+            "maxDefect": 12,
+            "maxColorDistance": 78,
+            "action": "Reject / Divert to Sorter Bin"
+          },
+          {
+            "grade": 4,
+            "label": "Grade 4 (Severe Necrosis / Blight)",
+            "minDefect": 12,
+            "maxDefect": 25,
+            "maxColorDistance": 120,
+            "action": "Reject / Divert to Sorter Bin"
+          },
+          {
+            "grade": 5,
+            "label": "Grade 5 (Critical Systemic Blight / Contaminant)",
+            "minDefect": 25,
+            "maxDefect": 100,
+            "maxColorDistance": 999,
+            "action": "Critical Reject / Emergency Halt"
+          }
+        ],
+        "totalHealthySamples": 1,
+        "totalDefectSamples": 4,
+        "calibratedAt": "2026-11-20T12:49:34.939Z"
+      }
+    },
+    "plants": {
+      "materialClass": "Medicinal Plants & Herbs",
+      "updatedAt": "2026-11-20T12:49:34.937Z",
+      "healthySamples": [
+        {
+          "id": "h-plant-base-01",
+          "name": "Prime Herbal Botanical Foliage & Stem",
+          "sampleType": "healthy",
+          "grade": 0,
+          "gradeLabel": "Grade 0 (Prime Healthy)",
+          "metrics": {
+            "r": 68,
+            "g": 115,
+            "b": 52,
+            "vari": 0.225,
+            "gli": 0.165,
+            "exg": 78,
+            "exr": -19.8,
+            "tgi": 39.5,
+            "bni": -0.125,
+            "defectPercent": 0
+          },
+          "thumbnail": "/assets/specimens/real_plant_healthy.png",
+          "imagePath": ""
+        }
+      ],
+      "defectSamples": [
+        {
+          "id": "d-plant-base-01",
+          "name": "Mild Mineral Deficiency Yellowing",
+          "sampleType": "defective",
+          "grade": 2,
+          "gradeLabel": "Grade 2 (2.0 - 6.0% · Mild Chlorosis)",
+          "defectCategory": "Herbal Chlorosis",
+          "metrics": {
+            "r": 112,
+            "g": 98,
+            "b": 42,
+            "vari": -0.055,
+            "gli": -0.03,
+            "exg": 26,
+            "exr": 58.8,
+            "tgi": 18.2,
+            "bni": 0.125,
+            "defectPercent": 5.2
+          },
+          "thumbnail": "/assets/specimens/real_plant_defect.png",
+          "imagePath": ""
+        },
+        {
+          "id": "d-plant-base-02",
+          "name": "Severe Fungal Stem Rot & Necrosis",
+          "sampleType": "defective",
+          "grade": 4,
+          "gradeLabel": "Grade 4 (12.0 - 25.0% · Severe Stem Rot - Reject)",
+          "defectCategory": "Fungal Stem Rot",
+          "metrics": {
+            "r": 135,
+            "g": 62,
+            "b": 40,
+            "vari": -0.285,
+            "gli": -0.245,
+            "exg": -51,
+            "exr": 127,
+            "tgi": -6.8,
+            "bni": 0.235,
+            "defectPercent": 18.8
+          },
+          "thumbnail": "/assets/specimens/real_plant_defect.png",
+          "imagePath": ""
+        }
+      ],
+      "trainedModel": {
+        "healthyCentroid": {
+          "r": 68,
+          "g": 115,
+          "b": 52,
+          "vari": 0.225,
+          "gli": 0.165,
+          "exg": 78,
+          "bni": -0.125
+        },
+        "gradeCentroids": {
+          "2": {
+            "r": 112,
+            "g": 98,
+            "b": 42,
+            "vari": -0.055,
+            "defectPercent": 5.2,
+            "count": 1
+          },
+          "4": {
+            "r": 135,
+            "g": 62,
+            "b": 40,
+            "vari": -0.285,
+            "defectPercent": 18.8,
+            "count": 1
+          }
+        },
+        "gradeBoundaries": [
+          {
+            "grade": 0,
+            "label": "Grade 0 (Prime Healthy / Pure Specimen)",
+            "minDefect": 0,
+            "maxDefect": 1,
+            "maxColorDistance": 18,
+            "action": "Pass (Cleared for Process)"
+          },
+          {
+            "grade": 1,
+            "label": "Grade 1 (Trace Tolerable Onset)",
+            "minDefect": 1,
+            "maxDefect": 2,
+            "maxColorDistance": 32,
+            "action": "Pass with Advisory Note"
+          },
+          {
+            "grade": 2,
+            "label": "Grade 2 (Mild Pathological Lesions)",
+            "minDefect": 2,
+            "maxDefect": 6,
+            "maxColorDistance": 50,
+            "action": "Alert (Quality Audit Flag)"
+          },
+          {
+            "grade": 3,
+            "label": "Grade 3 (Moderate Foliar/Seed Infection)",
+            "minDefect": 6,
+            "maxDefect": 12,
+            "maxColorDistance": 78,
+            "action": "Reject / Divert to Sorter Bin"
+          },
+          {
+            "grade": 4,
+            "label": "Grade 4 (Severe Necrosis / Blight)",
+            "minDefect": 12,
+            "maxDefect": 25,
+            "maxColorDistance": 120,
+            "action": "Reject / Divert to Sorter Bin"
+          },
+          {
+            "grade": 5,
+            "label": "Grade 5 (Critical Systemic Blight / Contaminant)",
+            "minDefect": 25,
+            "maxDefect": 100,
+            "maxColorDistance": 999,
+            "action": "Critical Reject / Emergency Halt"
+          }
+        ],
+        "totalHealthySamples": 1,
+        "totalDefectSamples": 2,
+        "calibratedAt": "2026-11-20T12:49:34.939Z"
+      }
+    }
+  }
+}

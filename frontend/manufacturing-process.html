@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Process Workflow & Monitoring - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=2.6" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -80,10 +80,10 @@
           <div class="batch-studio-top">
             <div class="batch-title-group">
               <div class="batch-label-row">
-                <span class="batch-code-tag" id="headerBatchCodeTag">LOT-PCM-2026-01</span>
-                <span id="headerStatusBadge" class="badge badge--live">Active</span>
-                <span id="headerQcBadge" class="badge badge--pass">QC: In Progress</span>
-                <span id="workflowBadge" class="badge" style="background:#e0e7ff;color:#3730a3;font-weight:600;">8-Step Tablet USP</span>
+                <span class="batch-code-tag" id="headerBatchCodeTag">NO ACTIVE BATCH</span>
+                <span id="headerStatusBadge" class="badge">Standby</span>
+                <span id="headerQcBadge" class="badge">QC: Standby</span>
+                <span id="workflowBadge" class="badge" style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0;font-weight:600;">Standard Workflow</span>
               </div>
               <h3 id="batchHeaderTitle" class="batch-main-title">Pharmaceutical Process & Sensor Studio</h3>
               <p id="batchMetaSummary" class="batch-meta-desc">Select an active batch and advance through its configured process stages.</p>
@@ -181,9 +181,9 @@
   <div class="modal-backdrop hidden" id="coaModalBackdrop"></div>
   <div class="modal hidden" id="coaModalPanel" style="max-width: 800px;"></div>
 
-  <script src="js/app.js"></script>
-  <script src="js/nav.js"></script>
-  <script src="js/manufacturing-process.js"></script>
+  <script src="js/app.js?v=2.6"></script>
+  <script src="js/nav.js?v=2.6"></script>
+  <script src="js/manufacturing-process.js?v=2.6"></script>
 </body>
 </html>
 

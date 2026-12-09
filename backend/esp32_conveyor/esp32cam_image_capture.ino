@@ -6,9 +6,9 @@
 const char* ssid = "YOUR_WIFI_SSID";
 const char* password = "YOUR_WIFI_PASSWORD";
 
-// Replace with your laptop's Local IP
-const String serverIp = "10.10.182.59"; 
-const int serverPort = 3000;
+// Detected Local IP on your Wi-Fi: 192.168.29.197
+const String serverIp = "192.168.29.197"; 
+const int serverPort = 3001; // Version 2 backend port
 
 // The endpoint for raw JPEG frames from ESP32-CAM
 const String serverUrl = "http://" + serverIp + ":" + String(serverPort) + "/api/esp32-cam/frame?deviceId=ESP32-CAM-01";

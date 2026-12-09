@@ -502,14 +502,7 @@ async function fetchEquipment() {
     cachedEquipment = data.equipment || [];
   } catch (e) {
     console.warn('Using local equipment qualification list:', e);
-    cachedEquipment = [
-      { equipment_tag: 'PAT-NIR-01', equipment_name: 'InGaAs High-Res Fiber NIR Spectrometer', stage_assigned: 'Raw Material Receipt', cleanroom_location: 'ISO 7 / Suite A', iq_status: 'PASSED', oq_status: 'PASSED', pq_status: 'PASSED', last_calibration_date: '2026-08-01', next_calibration_date: '2027-02-01', calibration_certificate_id: 'CAL-CERT-2026-NIR01', accuracy_tolerance: '±0.002 AU', qualification_status: 'QUALIFIED' },
-      { equipment_tag: 'BAL-WT-02', equipment_name: 'Certified Dual-Range Analytical Balance', stage_assigned: 'Dispensing', cleanroom_location: 'ISO 7 / Suite B', iq_status: 'PASSED', oq_status: 'PASSED', pq_status: 'PASSED', last_calibration_date: '2026-08-15', next_calibration_date: '2027-02-15', calibration_certificate_id: 'CAL-CERT-2026-WT02', accuracy_tolerance: '±0.01% span', qualification_status: 'QUALIFIED' },
-      { equipment_tag: 'PAT-BLD-03', equipment_name: 'Stratified NIR Micro-Probe', stage_assigned: 'Blending', cleanroom_location: 'ISO 8 / Suite C', iq_status: 'PASSED', oq_status: 'PASSED', pq_status: 'PASSED', last_calibration_date: '2026-07-20', next_calibration_date: '2027-01-20', calibration_certificate_id: 'CAL-CERT-2026-PAT03', accuracy_tolerance: '±0.05% RSD', qualification_status: 'QUALIFIED' },
-      { equipment_tag: 'FBD-DRY-05', equipment_name: 'Fluidized Bed NIR & Thermal Sensor', stage_assigned: 'Drying', cleanroom_location: 'ISO 8 / Suite D', iq_status: 'PASSED', oq_status: 'PASSED', pq_status: 'PASSED', last_calibration_date: '2026-08-10', next_calibration_date: '2027-02-10', calibration_certificate_id: 'CAL-CERT-2026-FBD05', accuracy_tolerance: '±0.2 °C / ±0.1% LOD', qualification_status: 'QUALIFIED' },
-      { equipment_tag: 'PRS-TAB-07', equipment_name: 'Rotary Press Piezoelectric Sensor', stage_assigned: 'Compression', cleanroom_location: 'ISO 7 / Suite E', iq_status: 'PASSED', oq_status: 'PASSED', pq_status: 'PASSED', last_calibration_date: '2026-08-25', next_calibration_date: '2027-02-25', calibration_certificate_id: 'CAL-CERT-2026-PRS07', accuracy_tolerance: '±0.1 kN', qualification_status: 'QUALIFIED' },
-      { equipment_tag: 'VIS-CAM-08', equipment_name: '360° AI High-Speed Optical Vision Inspector', stage_assigned: 'Final QC', cleanroom_location: 'ISO 8 / Suite F', iq_status: 'PASSED', oq_status: 'PASSED', pq_status: 'PASSED', last_calibration_date: '2026-09-01', next_calibration_date: '2027-03-01', calibration_certificate_id: 'CAL-CERT-2026-VIS08', accuracy_tolerance: '0.05 mm Defect Res', qualification_status: 'QUALIFIED' }
-    ];
+    cachedEquipment = [];
   }
 
   tbody.innerHTML = '';

@@ -1,16 +1,52 @@
+function getAuditBackend() {
+  if (typeof window !== 'undefined' && window.BACKEND_URL) return window.BACKEND_URL;
+  if (typeof BACKEND_URL !== 'undefined') return BACKEND_URL;
+  if (typeof window !== 'undefined' && window.location) {
+    const isNetlify = Boolean(window.location.hostname && window.location.hostname.includes('netlify.app'));
+    const isHttps = Boolean(window.location.protocol === 'https:');
+    if (isNetlify || isHttps) {
+      return (window.location && window.location.origin) ? window.location.origin : '';
+    }
+  }
+  return 'http://localhost:3001';
+}
+
 async function refreshAuditTable() {
   const tbody = document.querySelector('#auditTable tbody');
   if (!tbody) return;
 
   try {
-    const response = await fetch(`${BACKEND_URL}/api/state`);
-    const state = await response.json();
-    const entries = state.auditTrail || [];
+    let state = null;
+    if (typeof window !== 'undefined' && typeof window.getOrFetchState === 'function') {
+      try {
+        state = await window.getOrFetchState();
+      } catch (e) {
+        console.warn('getOrFetchState fallback in audit.js:', e);
+      }
+    }
+
+    if (!state) {
+      const base = getAuditBackend();
+      try {
+        const response = await fetch(`${base}/api/state`);
+        if (response && response.ok) {
+          state = await response.json();
+        }
+      } catch (fetchErr) {
+        console.warn('Direct state fetch fallback in audit.js:', fetchErr);
+      }
+    }
+
+    if (!state && typeof appState !== 'undefined') {
+      state = appState;
+    }
+
+    const entries = (state && Array.isArray(state.auditTrail)) ? state.auditTrail : [];
 
     tbody.innerHTML = '';
 
     if (entries.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:20px;">No audit entries recorded yet.</td></tr>`;
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#64748b;padding:28px;font-size:0.9rem;">No audit entries recorded yet. Platform Version 2 initialized.</td></tr>';
       return;
     }
 
@@ -18,7 +54,6 @@ async function refreshAuditTable() {
     displayEntries.forEach((entry) => {
       const row = document.createElement('tr');
 
-      // Format timestamp spaciously into clean YYYY-MM-DD | HH:mm:ss
       let formattedTimestamp = '-';
       if (entry.timestamp) {
         try {
@@ -55,15 +90,14 @@ async function refreshAuditTable() {
     });
   } catch (err) {
     console.error('Failed to load audit trail:', err);
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#dc2626;">Failed to load audit trail.</td></tr>`;
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#64748b;padding:28px;">No audit records found. Platform Version 2 initialized.</td></tr>';
   }
 }
 
 if (typeof document !== 'undefined') {
-  document.addEventListener('DOMContentLoaded', () => {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', refreshAuditTable);
+  } else {
     refreshAuditTable();
-
-  });
+  }
 }
-
-

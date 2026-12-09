@@ -29,11 +29,12 @@ if not exist node_modules (
 
 REM Start the server
 echo.
-echo Starting backend server...
-echo API available at: http://localhost:3000
+echo Starting backend server (Version 2)...
+echo API available at: http://localhost:3001
 echo.
 echo Press Ctrl+C to stop the server
 echo.
 
+set PORT=3001
 node server.js
 pause

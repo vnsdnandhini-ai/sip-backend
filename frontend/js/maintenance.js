@@ -44,10 +44,7 @@ function renderKPIs(overview) {
   const dueSoonEl = document.getElementById('kpiDueSoonCount');
   const completedEl = document.getElementById('kpiCompletedCount');
 
-  const totalEqSubEl = document.getElementById('kpiTotalEquipmentSub');
-
   if (totalEqEl) totalEqEl.textContent = equipmentCache.length;
-  if (totalEqSubEl) totalEqSubEl.textContent = `${equipmentCache.length} Registered PAT Machines`;
   if (overdueEl) overdueEl.textContent = overdueCount;
   if (dueSoonEl) dueSoonEl.textContent = dueSoonCount;
   if (completedEl) completedEl.textContent = historyCache.length;

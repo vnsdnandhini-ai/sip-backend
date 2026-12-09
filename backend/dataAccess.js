@@ -12,7 +12,10 @@ const pool = require('./db');
 
 let cachedState = null;
 let lastCacheTime = 0;
-const CACHE_TTL_MS = 2500; // 2.5-second TTL prevents repeated burst queries during page loads
+let isDbOffline = false;
+let lastDbFailTime = 0;
+const CACHE_TTL_MS = 15000; // 15-second TTL prevents repeated burst queries
+const DB_RETRY_INTERVAL_MS = 60000; // 60s circuit breaker when Supabase is unreachable
 
 function invalidateStateCache() {
   cachedState = null;
@@ -21,6 +24,11 @@ function invalidateStateCache() {
 
 async function getFullState(forceRefresh = false) {
   if (!forceRefresh && cachedState && (Date.now() - lastCacheTime < CACHE_TTL_MS)) {
+    return cachedState;
+  }
+
+  // Fast offline bypass if database is known to be unreachable
+  if (!forceRefresh && isDbOffline && (Date.now() - lastDbFailTime < DB_RETRY_INTERVAL_MS) && cachedState) {
     return cachedState;
   }
 
@@ -265,16 +273,28 @@ async function getFullState(forceRefresh = false) {
 
   cachedState = state;
   lastCacheTime = Date.now();
+  isDbOffline = false;
   return state;
   } catch (err) {
+    isDbOffline = true;
+    lastDbFailTime = Date.now();
+    if (cachedState) {
+      return cachedState;
+    }
     console.warn('Database query failed in getFullState, loading local fallback:', err.message);
     try {
       const backupPath = path.join(__dirname, 'local_state_backup.json');
       const dataPath = path.join(__dirname, 'data.json');
+      let fallbackData = null;
       if (fs.existsSync(backupPath)) {
-        return JSON.parse(fs.readFileSync(backupPath, 'utf8'));
+        fallbackData = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
       } else if (fs.existsSync(dataPath)) {
-        return JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+        fallbackData = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+      }
+      if (fallbackData) {
+        cachedState = fallbackData;
+        lastCacheTime = Date.now();
+        return fallbackData;
       }
     } catch (readErr) {
       console.error('Fallback read error:', readErr);

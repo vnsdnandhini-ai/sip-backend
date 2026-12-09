@@ -19,11 +19,12 @@ if %errorlevel% neq 0 (
 )
 
 REM Start the server
-echo Starting HTTP server on port 8000...
-echo Access at: http://localhost:8000
+echo Starting HTTP server on port 8001 (Version 2)...
+echo Access at: http://localhost:8001
 echo.
 echo Press Ctrl+C to stop the server
 echo.
 
+set PORT=8001
 python start-server.py
 pause

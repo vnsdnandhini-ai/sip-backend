@@ -120,27 +120,30 @@ function classifyQA(item) {
 
   const ai = analysis.ai || {};
 
-  // 1. Explicit Healthy flag check
+  // 1. Check explicit defect flags first
+  if (analysis.isDefective === true || ai.is_defective === true || analysis.isContaminated === true) return 'contaminated';
+  if (ai.visual_qa_result === 'CRITICAL' || ai.visual_qa_result === 'REJECT' || ai.visual_qa_result === 'WARNING') return 'contaminated';
+  if (ai.visual_qa_result === 'EMPTY') return 'empty';
+
+  // 2. Explicit Healthy flag check
   if (analysis.isHealthy === true || ai.is_healthy === true) return 'clean';
 
-  // 2. Defect percentage threshold (below 3.5% is healthy botanical baseline)
+  // 3. Defect percentage threshold (below 2.0% is healthy botanical baseline)
   if (analysis.defectPercent !== undefined) {
-    if (analysis.defectPercent < 3.5) return 'clean';
-    if (analysis.defectPercent >= 3.5) return 'contaminated';
+    if (analysis.defectPercent < 2.0) return 'clean';
+    if (analysis.defectPercent >= 2.0) return 'contaminated';
   }
   if (ai.defect_percentage !== undefined) {
-    if (ai.defect_percentage < 3.5) return 'clean';
-    if (ai.defect_percentage >= 3.5) return 'contaminated';
+    if (ai.defect_percentage < 2.0) return 'clean';
+    if (ai.defect_percentage >= 2.0) return 'contaminated';
   }
 
-  // 3. AI visual QA result check
-  if (ai.visual_qa_result === 'CRITICAL' || ai.visual_qa_result === 'REJECT' || ai.is_defective === true) return 'contaminated';
   if (ai.visual_qa_result === 'PASS' && !ai.is_defective) return 'clean';
 
   // 4. Condition text analysis
   const condText = String(ai.condition || analysis.condition || '').toLowerCase();
-  if (condText.includes('healthy') || condText.includes('approved') || condText.includes('pass')) return 'clean';
   if (condText.includes('defective') || condText.includes('disease') || condText.includes('lesion') || condText.includes('necrosis') || condText.includes('chip') || condText.includes('capping')) return 'contaminated';
+  if (condText.includes('healthy') || condText.includes('approved') || condText.includes('pass')) return 'clean';
 
   if (analysis.isDefective === true || analysis.isDefectiveSample === true || analysis.isContaminated === true) return 'contaminated';
   if (analysis.isDefective === false || analysis.isDefectiveSample === false) return 'clean';
@@ -592,8 +595,24 @@ function renderGallery() {
 /**
  * Handles opening inspection popup modal
  */
-function openGalleryModal(id) {
-  const item = galleryImages.find((img) => img.id === id);
+async function openGalleryModal(id) {
+  let item = galleryImages.find((img) => img.id === id);
+  if (typeof window !== 'undefined' && typeof window.getOrFetchState === 'function') {
+    try {
+      const freshState = await window.getOrFetchState(true);
+      const freshItem = (freshState.analyticalData || []).find((img) => img.id === id);
+      if (freshItem) {
+        item = {
+          ...freshItem,
+          imageAnalysis: parseAnalysis(freshItem.imageAnalysis),
+          category: classifyCategory(freshItem),
+          qaStatus: classifyQA(freshItem)
+        };
+      }
+    } catch (e) {
+      console.warn('Failed to fetch fresh state for modal, falling back to cache:', e);
+    }
+  }
   if (!item) return;
 
   const rawUrl = item.value || item.imagePath;
@@ -609,36 +628,71 @@ function openGalleryModal(id) {
 window.openGalleryModal = openGalleryModal;
 
 /**
- * Quick button to open upload panel set to current active category
+ * Modal Popup Controllers for Upload Inspection Image
  */
-function openUploadPanelForCurrentCategory() {
-  const panel = document.getElementById('manualUploadPanel');
-  if (panel) {
-    panel.style.display = 'block';
+function openUploadModal() {
+  const overlay = document.getElementById('manualUploadModalOverlay');
+  if (overlay) {
+    overlay.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    onUploadCategoryChange();
   }
+}
+window.openUploadModal = openUploadModal;
+
+function closeUploadModal() {
+  const overlay = document.getElementById('manualUploadModalOverlay');
+  if (overlay) {
+    overlay.style.display = 'none';
+    document.body.style.overflow = '';
+  }
+  const statusEl = document.getElementById('uploadStatus');
+  if (statusEl) {
+    statusEl.style.display = 'none';
+    statusEl.innerHTML = '';
+  }
+}
+window.closeUploadModal = closeUploadModal;
+
+function handleUploadModalBackdropClick(e) {
+  if (e.target && e.target.id === 'manualUploadModalOverlay') {
+    closeUploadModal();
+  }
+}
+window.handleUploadModalBackdropClick = handleUploadModalBackdropClick;
+
+function openUploadPanelForCurrentCategory() {
   const select = document.getElementById('uploadCategorySelect');
   if (select) {
     select.value = activeCategory === 'final_product' ? 'final_product' : 'raw_material';
     onUploadCategoryChange();
   }
-  panel.scrollIntoView({ behavior: 'smooth' });
+  openUploadModal();
 }
 window.openUploadPanelForCurrentCategory = openUploadPanelForCurrentCategory;
 
 /**
- * Toggles upload panel visibility
+ * Toggles upload modal visibility
  */
 function toggleUploadPanel() {
-  const panel = document.getElementById('manualUploadPanel');
-  if (!panel) return;
-  const isHidden = panel.style.display === 'none';
-  panel.style.display = isHidden ? 'block' : 'none';
-  if (isHidden) {
-    onUploadCategoryChange();
-    panel.scrollIntoView({ behavior: 'smooth' });
+  const overlay = document.getElementById('manualUploadModalOverlay');
+  if (overlay && overlay.style.display === 'flex') {
+    closeUploadModal();
+  } else {
+    openUploadModal();
   }
 }
 window.toggleUploadPanel = toggleUploadPanel;
+
+// Listen for Escape key to close modal
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const overlay = document.getElementById('manualUploadModalOverlay');
+    if (overlay && overlay.style.display === 'flex') {
+      closeUploadModal();
+    }
+  }
+});
 
 /**
  * Toggles calibration panel visibility
@@ -690,11 +744,12 @@ function onUploadCategoryChange() {
       'Metformin ER Tablet Compression',
       'Core Tablet Friability Check'
     ];
+    if (paramInput && !paramInput.value) paramInput.placeholder = 'e.g. Tablet Punch Hardness QA';
   } else {
     tags = ['In-Process Visual QA', 'General Machine Camera Inspection'];
   }
 
-  tagsContainer.innerHTML = tags.map(t => `<button type="button" class="quick-tag-btn" onclick="applyQuickTag('${t.replace(/'/g, "\\'")}')">${t}</button>`).join('');
+  tagsContainer.innerHTML = tags.map(t => `<button type="button" class="quick-tag-chip" onclick="applyQuickTag('${t.replace(/'/g, "\\'")}')">${t}</button>`).join('');
 }
 window.onUploadCategoryChange = onUploadCategoryChange;
 
@@ -756,35 +811,79 @@ function initCalibrationPanel() {
 }
 
 /**
- * Initializes the manual image upload functionality.
+ * Initializes the manual image upload functionality with drag & drop and clean modal preview.
  */
 function initManualUpload() {
   const btn = document.getElementById('uploadImageBtn');
+  const btnText = document.getElementById('uploadBtnText');
   const fileInput = document.getElementById('uploadFileInput');
+  const dropzone = document.getElementById('uploadDropzone');
+  const emptyView = document.getElementById('dropzoneEmptyView');
   const previewContainer = document.getElementById('uploadPreviewContainer');
   const previewImg = document.getElementById('uploadPreviewImg');
+  const previewName = document.getElementById('uploadPreviewName');
+  const previewDetails = document.getElementById('uploadPreviewDetails');
   const clearBtn = document.getElementById('clearUploadPreview');
   const statusEl = document.getElementById('uploadStatus');
 
   if (!btn || !fileInput) return;
 
-  fileInput.addEventListener('change', () => {
-    const file = fileInput.files[0];
-    if (file && previewContainer && previewImg) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        previewImg.src = e.target.result;
-        previewContainer.style.display = 'flex';
-      };
-      reader.readAsDataURL(file);
-    } else if (previewContainer) {
-      previewContainer.style.display = 'none';
+  function handleSelectedFile(file) {
+    if (!file) {
+      if (emptyView) emptyView.style.display = 'flex';
+      if (previewContainer) previewContainer.style.display = 'none';
+      return;
     }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      if (previewImg) previewImg.src = e.target.result;
+      if (previewName) previewName.textContent = file.name;
+      if (previewDetails) {
+        const sizeKb = (file.size / 1024).toFixed(1);
+        previewDetails.innerHTML = `<span style="color:#16a34a;font-weight:600;">✓ Ready (${sizeKb} KB)</span> · High-definition capture`;
+      }
+      if (emptyView) emptyView.style.display = 'none';
+      if (previewContainer) previewContainer.style.display = 'flex';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  fileInput.addEventListener('change', () => {
+    handleSelectedFile(fileInput.files[0]);
   });
 
+  if (dropzone) {
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropzone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.add('dragover');
+      }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropzone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.remove('dragover');
+      }, false);
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+      const dt = e.dataTransfer;
+      const files = dt.files;
+      if (files && files.length > 0) {
+        fileInput.files = files;
+        handleSelectedFile(files[0]);
+      }
+    });
+  }
+
   if (clearBtn) {
-    clearBtn.addEventListener('click', () => {
+    clearBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       fileInput.value = '';
+      if (emptyView) emptyView.style.display = 'flex';
       if (previewContainer) previewContainer.style.display = 'none';
     });
   }
@@ -800,12 +899,21 @@ function initManualUpload() {
     const file = fileInput.files[0];
 
     if (!file) {
-      if (statusEl) statusEl.innerHTML = '<span style="color:#dc2626;font-weight:600;">Please choose an image file first.</span>';
+      if (statusEl) {
+        statusEl.className = 'upload-status-alert error';
+        statusEl.style.display = 'flex';
+        statusEl.innerHTML = '⚠️ Please select or drop an image file first.';
+      }
       return;
     }
 
-    if (statusEl) statusEl.innerHTML = '<span style="color:#6366f1;font-weight:600;">Uploading and running AI inspection...</span>';
+    if (statusEl) {
+      statusEl.className = 'upload-status-alert info';
+      statusEl.style.display = 'flex';
+      statusEl.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin-icon" style="margin-right:6px;"><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line></svg> Uploading and executing deep computer vision inspection...';
+    }
     btn.disabled = true;
+    if (btnText) btnText.textContent = 'Inspecting...';
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -851,28 +959,51 @@ function initManualUpload() {
           const data = await response.json();
 
           if (response.ok) {
-            if (statusEl) statusEl.innerHTML = `<span style="color:#16a34a;font-weight:600;">&#10004; Sample uploaded & inspected successfully!</span>`;
+            if (statusEl) {
+              statusEl.className = 'upload-status-alert success';
+              statusEl.style.display = 'flex';
+              statusEl.innerHTML = '✔ Specimen inspected and cataloged successfully! Updating gallery...';
+            }
             fileInput.value = '';
             if (paramInput) paramInput.value = '';
+            if (emptyView) emptyView.style.display = 'flex';
             if (previewContainer) previewContainer.style.display = 'none';
 
             // Auto-switch to the category of the uploaded image
             switchCategoryTab(categoryVal === 'final_product' ? 'final_product' : 'raw_material');
             await loadGallery();
-            setTimeout(() => { if (statusEl) statusEl.innerHTML = ''; }, 4500);
+            
+            // Auto-close modal after brief visual confirmation
+            setTimeout(() => {
+              closeUploadModal();
+            }, 1200);
           } else {
-            if (statusEl) statusEl.innerHTML = `<span style="color:#dc2626;font-weight:600;">${data.error || 'Upload failed.'}</span>`;
+            if (statusEl) {
+              statusEl.className = 'upload-status-alert error';
+              statusEl.style.display = 'flex';
+              statusEl.innerHTML = `⚠️ ${data.error || 'Upload failed.'}`;
+            }
           }
         } catch (err) {
           console.error('Manual upload error:', err);
-          if (statusEl) statusEl.innerHTML = '<span style="color:#dc2626;font-weight:600;">Error uploading. Ensure backend server is running.</span>';
+          if (statusEl) {
+            statusEl.className = 'upload-status-alert error';
+            statusEl.style.display = 'flex';
+            statusEl.innerHTML = '⚠️ Error uploading. Ensure backend server is running.';
+          }
         } finally {
           btn.disabled = false;
+          if (btnText) btnText.textContent = 'Upload & Run AI Inspection';
         }
       };
       img.onerror = () => {
-        if (statusEl) statusEl.innerHTML = '<span style="color:#dc2626;font-weight:600;">Invalid image file format.</span>';
+        if (statusEl) {
+          statusEl.className = 'upload-status-alert error';
+          statusEl.style.display = 'flex';
+          statusEl.innerHTML = '⚠️ Invalid image file format.';
+        }
         btn.disabled = false;
+        if (btnText) btnText.textContent = 'Upload & Run AI Inspection';
       };
       img.src = reader.result;
     };

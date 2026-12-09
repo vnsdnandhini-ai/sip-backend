@@ -6,11 +6,10 @@
 const char* ssid = "YOUR_WIFI_SSID";
 const char* password = "YOUR_WIFI_PASSWORD";
 
-// Replace with your laptop's Local IP (e.g., 192.168.1.5)
-const String serverIp = "192.168.1.XX"; 
-const int serverPort = 3000;
-const String batchId = "YOUR_ACTIVE_BATCH_ID"; // You can dynamically fetch this, but hardcoding for testing is faster
-
+// Detected Local IP on your Wi-Fi: 192.168.29.197
+const String serverIp = "192.168.29.197"; 
+const int serverPort = 3001; // Version 2 backend port
+const String batchId = "active"; // "active" auto-resolves to current active batch
 const String serverUrl = "http://" + serverIp + ":" + String(serverPort) + "/api/batches/" + batchId + "/stage-sensor-data";
 
 // Sensor Config

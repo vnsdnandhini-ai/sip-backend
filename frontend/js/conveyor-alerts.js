@@ -8,7 +8,12 @@
 (function () {
   'use strict';
 
-  const API_BASE = window.location.origin;
+  const BACKEND_URL = (typeof window !== 'undefined' && window.BACKEND_URL)
+    ? window.BACKEND_URL
+    : (typeof window !== 'undefined' && window.location && window.location.port === '8001' ? 'http://localhost:3001' : (window.location ? window.location.origin : 'http://localhost:3001'));
+  const API_BASE = (typeof window !== 'undefined' && window.location && window.location.hostname.includes('netlify.app'))
+    ? 'https://sip-backend-1.onrender.com'
+    : BACKEND_URL;
 
   // ===== STYLES =====
   const style = document.createElement('style');

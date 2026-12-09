@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-HTTP Server for SIP Frontend
-Serves files from the frontend directory on port 8000, and routes /uploads/ to backend/uploads
+Multi-Threaded HTTP Server for SIP Frontend
+Serves files from the frontend directory on port 8001, and routes /uploads/ to backend/uploads.
+Uses ThreadingHTTPServer to handle concurrent browser requests without blocking or timeouts.
 """
 
 import os
 import sys
 import mimetypes
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 base_dir = os.path.dirname(os.path.abspath(__file__))
 frontend_path = os.path.join(base_dir, 'frontend')
@@ -15,6 +16,8 @@ backend_uploads_path = os.path.join(base_dir, 'backend', 'uploads')
 os.chdir(frontend_path)
 
 class CORSRequestHandler(SimpleHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+
     def end_headers(self):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, HEAD')
@@ -24,7 +27,11 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_GET(self):
-        # If request is for /uploads/..., serve directly from backend/uploads directory
+        # Auto-correct common typos like space instead of hyphen
+        if '/live camera' in self.path or '/live%20camera' in self.path or '/live_camera' in self.path:
+            self.path = '/live-camera.html'
+
+        # Serve /uploads/... directly from backend/uploads
         if self.path.startswith('/uploads/'):
             filename = self.path[len('/uploads/'):].split('?')[0].split('#')[0]
             file_path = os.path.join(backend_uploads_path, filename)
@@ -47,16 +54,21 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def log_message(self, format, *args):
-        print(f"[HTTP] {format % args}")
+        # Concise logging with flush so output is visible in logs
+        sys.stdout.write(f"[HTTP] {format % args}\n")
+        sys.stdout.flush()
+
+class NonBlockingThreadingServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 8001))
-    server_address = ('', port)
-    httpd = HTTPServer(server_address, CORSRequestHandler)
-    print(f"[START] Serving SIP Frontend from: {frontend_path}")
+    server_address = ('0.0.0.0', port)
+    httpd = NonBlockingThreadingServer(server_address, CORSRequestHandler)
+    print(f"[START] Multi-Threaded SIP Frontend running at: http://localhost:{port}")
     print(f"[INFO] Uploads served from: {backend_uploads_path}")
-    print(f"[INFO] Access at: http://localhost:{port}")
-    print(f"[INFO] Press Ctrl+C to stop\n")
+    sys.stdout.flush()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

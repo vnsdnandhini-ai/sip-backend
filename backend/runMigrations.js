@@ -22,6 +22,13 @@ async function runMigrations() {
     await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS data_type VARCHAR(50);`);
     await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS image_path VARCHAR(500);`);
     await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS image_analysis JSONB;`);
+    await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS acceptance_criteria TEXT;`);
+    await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS ai_classification VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS ai_condition VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS ai_confidence NUMERIC(5, 2);`);
+    await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS ai_detected_defect VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS ai_model_version VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE analytical_data ADD COLUMN IF NOT EXISTS ai_visual_qa_result VARCHAR(50);`);
 
     // Add pharmaceutical fields to projects (batches)
     await safeAlter(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS material_id VARCHAR(255);`);
@@ -35,6 +42,24 @@ async function runMigrations() {
     await safeAlter(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS notes TEXT;`);
     await safeAlter(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS workflow_id VARCHAR(255);`);
     await safeAlter(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS custom_stages JSONB;`);
+
+    // Ensure active pharmaceutical production batch exists
+    const projectCountRes = await pool.query('SELECT count(*) FROM projects');
+    if (parseInt(projectCountRes.rows[0].count, 10) === 0) {
+      console.log('Seeding initial active pharmaceutical production batch [LOT-PCM-2026-01]...');
+      await pool.query(`
+        INSERT INTO projects (
+          id, name, product, batch_number, department, line, status, qc_status,
+          material_id, material_name, supplier, target_quantity, actual_quantity,
+          current_stage, workflow_id, created_at
+        ) VALUES (
+          'LOT-PCM-2026-01', 'Paracetamol 500mg USP Tablet Formulation', 'Paracetamol 500mg Tablets',
+          'LOT-PCM-2026-01', 'Manufacturing Suite A', 'Line 1 (Granulation & Compression)',
+          'In Progress', 'In Progress', 'MAT-PCM-01', 'Paracetamol Micronized API',
+          'Sun Pharma Intermediates', 500.0, 500.0, 'Raw Material Receipt', 'wf-tablet-8step', now()
+        ) ON CONFLICT (id) DO NOTHING;
+      `);
+    }
 
     // Create dispensing logs table for Stage 2
     await safeAlter(`
@@ -254,6 +279,45 @@ async function runMigrations() {
             { name: 'Dissolution at 30 min', unit: '% Q', dataType: 'Float', minSpec: 80.0, maxSpec: 100.0, target: 92.4, description: 'Automated UV Dissolution' },
             { name: 'Visual Defect Rate', unit: '% Defective', dataType: 'Float', minSpec: 0.0, maxSpec: 0.1, target: 0.0, description: '360° Vision AI Surface Defect Detection' },
             { name: 'Batch Quality Score', unit: 'Score / 100', dataType: 'Integer', minSpec: 90, maxSpec: 100, target: 98, description: '21 CFR Part 11 Automated Holistic Quality Index' }
+          ])
+        },
+        {
+          device_id: 'ESP32-CAM-01',
+          api_key: 'key-esp32-cam-01-prod',
+          name: 'AI Vision High-Speed Camera',
+          model: 'ESP32-CAM OV2640 Industrial Optical Enclosure',
+          category: 'Computer Vision / AI',
+          connection_type: 'HTTP REST',
+          protocol: 'HTTP Multi-part / SSE',
+          endpoint_url: 'http://192.168.1.108:8080/api/camera',
+          process_stage: 'Final QC',
+          station_id: 'STATION-08 (Inspection Conveyor)',
+          line_name: 'Packaging Line 1',
+          sample_rate: '1s',
+          status: 'active',
+          captured_parameters: JSON.stringify([
+            { name: 'Surface Defect Anomaly Score', unit: '%', target: 0.5, maxSpec: 2.0, minSpec: 0 },
+            { name: 'Tablet Edge Chipping Count', unit: 'count', target: 0, maxSpec: 0, minSpec: 0 },
+            { name: 'Coating Color Uniformity DeltaE', unit: 'ΔE', target: 0.8, maxSpec: 1.5, minSpec: 0 }
+          ])
+        },
+        {
+          device_id: 'ESP32-CONV-01',
+          api_key: 'key-esp32-conv-01-prod',
+          name: 'IoT Conveyor Belt Telemetry',
+          model: 'ESP32 Dual-Core High-Speed Telemetry Unit',
+          category: 'Packaging & Conveyor',
+          connection_type: 'HTTP REST',
+          protocol: 'HTTP REST (JSON)',
+          endpoint_url: 'http://192.168.1.115:8080/api/conveyor',
+          process_stage: 'Final QC',
+          station_id: 'STATION-08 (Packaging Conveyor)',
+          line_name: 'Packaging Line 1',
+          sample_rate: '50ms',
+          status: 'active',
+          captured_parameters: JSON.stringify([
+            { name: 'Conveyor Speed', unit: 'm/s', target: 1.35, maxSpec: 1.8, minSpec: 1.0 },
+            { name: 'Objects Processed', unit: 'count', target: 100, maxSpec: 10000, minSpec: 0 }
           ])
         }
       ];

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Image Gallery & Visual Inspection - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=2.8" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
@@ -113,7 +113,11 @@
                 Real-time AI foliar screening, chlorophyll health indexing, botanical defect localization, and raw API qualification.
               </p>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <button class="button button--primary" onclick="window.location.href='live-camera.html'" style="display:flex; align-items:center; gap:6px; background:#2563eb; color:white; font-weight:600; padding:8px 14px;">
+                <span style="width:7px; height:7px; background:#ef4444; border-radius:50%; display:inline-block; box-shadow:0 0 6px #ef4444;"></span>
+                Live Stream (25 FPS)
+              </button>
               <button class="button button--secondary" id="reanalyzeBtn" title="Run background segmentation and precision defect QA across all samples">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;">
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
@@ -141,6 +145,9 @@
                 </svg>
                 Refresh
               </button>
+              <button class="button button--secondary" onclick="window.location.href='reports.html?tab=images'" title="Generate official visual inspection QA report">
+                Quality Report
+              </button>
             </div>
           </div>
 
@@ -148,66 +155,6 @@
           <div class="grid grid--4cards" id="galleryKpiGrid" style="margin-top:20px; gap:16px;">
             <!-- Injected by JS -->
           </div>
-        </div>
-
-        <!-- Manual Image Upload Panel (Collapsible) -->
-        <div class="calibration-panel" id="manualUploadPanel" style="display:none; animation:fadeIn 0.25s ease;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-            <h4 style="margin:0; font-size:1rem; font-weight:700; color:#0f172a;">
-              Upload Inspection Image & Run Automated AI QA
-            </h4>
-            <button type="button" class="button button--secondary" style="padding:4px 10px; font-size:0.8rem;" onclick="toggleUploadPanel()">
-              ✕ Close
-            </button>
-          </div>
-          <p class="note" style="margin-top:0;">Upload a sample photo directly to perform automated edge anomaly, color deviation, foliar necrosis, and tablet surface QA analysis.</p>
-
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:14px;">
-            <!-- Category Target -->
-            <div class="form-group">
-              <label for="uploadCategorySelect" style="font-weight:600; color:#0f172a;">Inspection Target</label>
-              <select id="uploadCategorySelect" onchange="onUploadCategoryChange()">
-                <option value="raw_material">Raw Material (Botanical / Herb / API - Stage 1)</option>
-                <option value="final_product">Final Product QC (Tablets / Capsules / Blister - Stage 8)</option>
-                <option value="compression">Tablet Compression Press (Stage 7)</option>
-                <option value="general">General In-Process Stage</option>
-              </select>
-            </div>
-
-            <!-- Associated Batch -->
-            <div class="form-group">
-              <label for="uploadBatchSelect" style="font-weight:600; color:#0f172a;">Associated Batch</label>
-              <select id="uploadBatchSelect">
-                <option value="">-- No Specific Batch / Standalone Lot --</option>
-              </select>
-            </div>
-
-            <!-- Parameter Name -->
-            <div class="form-group" style="grid-column:1/-1;">
-              <label for="uploadParameter" style="font-weight:600; color:#0f172a;">Parameter / Material Label</label>
-              <input id="uploadParameter" type="text" placeholder="e.g. Neem Botanical Extract, Paracetamol 500mg Tablet QA" />
-              <!-- Quick Suggestions -->
-              <div class="quick-tags-container" id="uploadQuickTags">
-                <!-- Injected based on category -->
-              </div>
-            </div>
-          </div>
-
-          <!-- File Upload Row -->
-          <div class="calibration-row" style="align-items:flex-end;">
-            <div class="form-group" style="flex:1;">
-              <label for="uploadFileInput" style="font-weight:600; color:#0f172a;">Choose Photo</label>
-              <input id="uploadFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/jpg" />
-            </div>
-            <div id="uploadPreviewContainer" style="display:none; align-items:center; gap:8px;">
-              <img id="uploadPreviewImg" style="width:44px; height:44px; object-fit:cover; border-radius:6px; border:1px solid #cbd5e1;" />
-              <button type="button" class="button button--secondary" id="clearUploadPreview" style="padding:4px 8px; font-size:0.75rem;">Clear</button>
-            </div>
-            <button class="button button--primary" id="uploadImageBtn" style="padding:10px 20px; font-weight:600;">
-              Upload & Run AI Inspection
-            </button>
-          </div>
-          <div id="uploadStatus" style="margin-top:0.8rem; font-size:0.88rem;"></div>
         </div>
 
         <!-- Calibrate Reference Color Panel (Collapsible) -->
@@ -297,6 +244,9 @@
             ← Back to Analytical Data
           </button>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="button button--secondary" onclick="window.location.href='reports.html?tab=images'">
+              Image Inspection Report
+            </button>
             <button class="button button--secondary" onclick="window.location.href='manufacturing-process.html'">
               8-Step Manufacturing Studio
             </button>
@@ -309,13 +259,157 @@
     </main>
   </div>
 
+  <!-- Dedicated Modal Popup Layout for Upload Sample Image & Automated AI QA -->
+  <div id="manualUploadModalOverlay" class="upload-modal-overlay" style="display:none;" onclick="handleUploadModalBackdropClick(event)">
+    <div id="manualUploadPanel" class="upload-modal-container" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle" onclick="event.stopPropagation()">
+      
+      <!-- Header -->
+      <div class="upload-modal-header">
+        <div class="upload-modal-title-group">
+          <div class="upload-modal-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </div>
+          <div>
+            <h3 id="uploadModalTitle" class="upload-modal-title">Upload Inspection Image & Run Automated AI QA</h3>
+            <p class="upload-modal-subtitle">Upload high-resolution sample to execute automated edge, foliar necrosis, and tablet surface QA.</p>
+          </div>
+        </div>
+        <button type="button" class="upload-modal-close-btn" onclick="closeUploadModal()" title="Close (Esc)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Body -->
+      <div class="upload-modal-body">
+        <div class="upload-modal-grid">
+          <!-- Inspection Target -->
+          <div class="upload-field-group">
+            <label for="uploadCategorySelect" class="upload-field-label">
+              <span>Inspection Target</span>
+              <span class="upload-field-required">*</span>
+            </label>
+            <div class="upload-select-wrapper">
+              <select id="uploadCategorySelect" class="upload-field-select" onchange="onUploadCategoryChange()">
+                <option value="raw_material">Raw Material (Botanical / Herb / API - Stage 1)</option>
+                <option value="final_product">Final Product QC (Tablets / Capsules / Blister - Stage 8)</option>
+                <option value="compression">Tablet Compression Press (Stage 7)</option>
+                <option value="general">General In-Process Stage</option>
+              </select>
+              <div class="upload-select-arrow">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Associated Batch -->
+          <div class="upload-field-group">
+            <label for="uploadBatchSelect" class="upload-field-label">
+              <span>Associated Batch</span>
+            </label>
+            <div class="upload-select-wrapper">
+              <select id="uploadBatchSelect" class="upload-field-select">
+                <option value="">-- Standalone Inspection / No Batch Link --</option>
+              </select>
+              <div class="upload-select-arrow">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Parameter Name & Quick Chips -->
+        <div class="upload-field-group">
+          <label for="uploadParameter" class="upload-field-label">
+            <span>Parameter / Material Label</span>
+          </label>
+          <input id="uploadParameter" type="text" class="upload-field-input" placeholder="e.g. Tulsi Leaf Specimen, Neem Botanical API" />
+          <div class="upload-quick-tags-wrap">
+            <span class="upload-quick-tags-title">Quick Presets:</span>
+            <div class="upload-quick-tags" id="uploadQuickTags">
+              <!-- Injected dynamically by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Dropzone File Selector -->
+        <div class="upload-field-group">
+          <label class="upload-field-label">
+            <span>Sample Photo</span>
+            <span class="upload-field-required">*</span>
+          </label>
+          
+          <div id="uploadDropzone" class="upload-dropzone" onclick="document.getElementById('uploadFileInput').click()">
+            <input id="uploadFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/jpg" style="display:none;" />
+            
+            <!-- Empty state view -->
+            <div id="dropzoneEmptyView" class="dropzone-empty-view">
+              <div class="dropzone-icon-circle">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+              </div>
+              <div class="dropzone-text-primary">
+                <span>Click to choose photo</span> or drag and drop here
+              </div>
+              <div class="dropzone-text-secondary">
+                High-definition optical captures · JPEG, PNG, WEBP up to 25MB
+              </div>
+            </div>
+
+            <!-- Populated file preview view -->
+            <div id="uploadPreviewContainer" class="dropzone-preview-view" style="display:none;" onclick="event.stopPropagation()">
+              <div class="dropzone-preview-left">
+                <img id="uploadPreviewImg" alt="Preview" class="dropzone-preview-thumb" />
+                <div class="dropzone-preview-meta">
+                  <div id="uploadPreviewName" class="dropzone-preview-filename">specimen.jpg</div>
+                  <div id="uploadPreviewDetails" class="dropzone-preview-filesize">Image selected · Ready for AI QA</div>
+                </div>
+              </div>
+              <div class="dropzone-preview-actions">
+                <button type="button" class="dropzone-change-btn" onclick="document.getElementById('uploadFileInput').click()">Change</button>
+                <button type="button" class="dropzone-clear-btn" id="clearUploadPreview" title="Remove photo">✕</button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Real-Time Upload Status / Feedback Alert -->
+        <div id="uploadStatus" class="upload-status-alert" style="display:none;"></div>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="upload-modal-footer">
+        <button type="button" class="upload-modal-cancel-btn" onclick="closeUploadModal()">Cancel</button>
+        <button type="button" class="upload-modal-submit-btn" id="uploadImageBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span id="uploadBtnText">Upload & Run AI Inspection</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
   <div id="modalBackdrop" class="modal-backdrop hidden"></div>
   <div id="modalPanel" class="modal hidden"></div>
 
-  <script src="js/app.js?v=2.2"></script>
-  <script src="js/imagegallery.js?v=2.2"></script>
-  <script src="js/nav.js?v=2.2"></script>
-  <script src="js/conveyor-alerts.js?v=2.2"></script>
+  <script src="js/app.js?v=2.8"></script>
+  <script src="js/imagegallery.js?v=2.8"></script>
+  <script src="js/nav.js?v=2.8"></script>
+  <script src="js/conveyor-alerts.js?v=2.8"></script>
 </body>
 </html>
 

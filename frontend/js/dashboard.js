@@ -119,15 +119,13 @@ async function refreshDashboard() {
     if (dashOverdueEl) dashOverdueEl.textContent = overdueMaint;
     if (dashDueSoonEl) dashDueSoonEl.textContent = dueSoonMaint;
     if (dashBadgeEl) {
+      dashBadgeEl.style.cssText = 'background:#f8fafc; color:#475569; border:1px solid #e2e8f0; font-size:0.75rem; font-weight:600; padding:3px 8px; border-radius:4px;';
       if (overdueMaint > 0) {
-        dashBadgeEl.textContent = `${overdueMaint} Overdue`;
-        dashBadgeEl.className = 'badge badge--critical';
+        dashBadgeEl.textContent = overdueMaint + ' Overdue';
       } else if (dueSoonMaint > 0) {
-        dashBadgeEl.textContent = `${dueSoonMaint} Due Soon`;
-        dashBadgeEl.className = 'badge badge--warning';
+        dashBadgeEl.textContent = dueSoonMaint + ' Due Soon';
       } else {
         dashBadgeEl.textContent = 'All Operational';
-        dashBadgeEl.className = 'badge badge--pass';
       }
     }
   } catch (err) {

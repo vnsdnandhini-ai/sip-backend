@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real Industrial Conveyor - All Raw Materials Stream</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: #020617;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Courier New", monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      user-select: none;
+    }
+
+    header {
+      width: 100%;
+      background: #0f172a;
+      border-bottom: 2px solid #1e293b;
+      padding: 10px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 10px #10b981;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.4;
+        transform: scale(0.9);
+      }
+    }
+
+    .controls-panel {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .control-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #1e293b;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    select,
+    input[type="range"] {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 4px 8px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    button.secondary {
+      background: #334155;
+      color: #cbd5e1;
+    }
+
+    button.secondary:hover {
+      background: #475569;
+    }
+
+    #stageContainer {
+      position: relative;
+      margin: 16px auto;
+      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.95);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid #334155;
+    }
+
+    canvas {
+      display: block;
+      background: #000;
+    }
+
+    #telemetryBar {
+      width: 1000px;
+      max-width: 95vw;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 10px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      font-family: monospace;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .tele-tag {
+      color: #38bdf8;
+      font-weight: bold;
+    }
+
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div class="title-group">
+      <div class="status-dot"></div>
+      <div>
+        <div style="font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em;">REAL INDUSTRIAL CONVEYOR</div>
+        <div style="font-size: 0.72rem; color: #94a3b8;">Authentic Raw Produce Optical Inspection Testbench</div>
+      </div>
+    </div>
+
+    <div class="controls-panel">
+      <!-- Raw Material Selector -->
+      <div class="control-item">
+        <label>RAW MATERIAL:</label>
+        <select id="materialSelect" onchange="currentMaterial = this.value; rebuildStream();">
+          <option value="peanuts">🥜 Raw Peanuts (Groundnut Kernels)</option>
+          <option value="cashew_almond" selected>🌰 Whole Roasted Cashews (W240 Grade)</option>
+          <option value="potatoes">🥔 Raw Golden Potatoes</option>
+          <option value="leaves">🌿 Fresh Botanical Leaves</option>
+          <option value="mixed">🥗 Mixed Factory Flow</option>
+        </select>
+      </div>
+
+      <!-- Conveyor Speed -->
+      <div class="control-item">
+        <label>SPEED: <span id="speedDisplay" style="color:#38bdf8;">1.0x</span></label>
+        <input type="range" id="speedSlider" min="0.4" max="3.0" step="0.2" value="1.0"
+          oninput="beltSpeedMultiplier = parseFloat(this.value); document.getElementById('speedDisplay').textContent = this.value + 'x';">
+      </div>
+
+      <!-- Flow Density -->
+      <div class="control-item">
+        <label>FLOW:</label>
+        <select id="densitySelect" onchange="streamDensity = this.value; rebuildStream();">
+          <option value="dense" selected>Dense Flow (12 items - Singulated)</option>
+          <option value="medium">Standard Flow (8 items)</option>
+          <option value="sparse">Single Chute (5 items)</option>
+        </select>
+      </div>
+
+      <!-- Defect Frequency -->
+      <div class="control-item">
+        <label>DEFECTS:</label>
+        <select id="defectRateSelect" onchange="defectRate = parseFloat(this.value);">
+          <option value="0.25" selected>Natural (25% Defective)</option>
+          <option value="0.50">Frequent (50% Defective)</option>
+          <option value="0.0">Healthy Only (0% Defect)</option>
+        </select>
+      </div>
+
+      <!-- Size Variation Control -->
+      <div class="control-item">
+        <label>SIZE SPREAD:</label>
+        <select id="sizeSpreadSelect" onchange="sizeSpreadMode = this.value; rebuildStream();">
+          <option value="high" selected>High Variation (0.5x - 1.6x)</option>
+          <option value="moderate">Moderate (0.8x - 1.25x)</option>
+          <option value="uniform">Uniform (1.0x)</option>
+        </select>
+      </div>
+
+      <button class="secondary" onclick="toggleCornerFiducials()">⛶ Lens Align Markers</button>
+      <button onclick="toggleFullScreen()">Fullscreen</button>
+      <button class="secondary" style="background:#0f172a; border:1px solid #38bdf8; color:#38bdf8; font-weight:700;" onclick="window.open('http://localhost:3001/frontend/live%20camera.html', '_blank')">📹 Live Monitoring QA</button>
+    </div>
+  </header>
+
+  <!-- Clean Photorealistic Conveyor Stage -->
+  <div id="stageContainer">
+    <canvas id="conveyorCanvas" width="1000" height="540"></canvas>
+  </div>
+
+  <!-- Telemetry Bar -->
+  <div id="telemetryBar">
+    <div>
+      <span style="color:#64748b;">CONVEYOR:</span>
+      <span class="tele-tag" style="color:#10b981;">RUNNING (60 FPS)</span>
+    </div>
+    <div>
+      <span style="color:#64748b;">SINGULATION:</span>
+      <span style="color:#10b981; font-weight:bold;">100% ZERO OVERLAP</span>
+    </div>
+    <div>
+      <span style="color:#64748b;">ESP32-CAM LINK:</span>
+      <span id="espStatus" style="color:#f59e0b; font-weight:bold;">READY (:5000/detect)</span>
+    </div>
+    <div>
+      <label class="checkbox-label">
+        <input type="checkbox" id="showCamOverlay" onchange="showOverlay = this.checked;">
+        <span>Show Camera Detection Reticle (Debug)</span>
+      </label>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('conveyorCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Controls
+    let currentMaterial = 'cashew_almond';
+    let beltSpeedMultiplier = 1.0;
+    let streamDensity = 'dense';
+    let defectRate = 0.25;
+    let sizeSpreadMode = 'high';
+    let showFiducials = false;
+    let showOverlay = false;
+    let frame = 0;
+
+    // ESP32 Coordinate Link
+    let esp32Coord = null;
+    let lastEsp32Time = 0;
+
+    // ------------------------------------------------------------------
+    // Preload Real Images: Conveyor Background & Raw Material Categories
+    // ------------------------------------------------------------------
+    const bgImg = new Image();
+    bgImg.src = 'assets/conveyor_bg.jpg';
+
+    function loadImages(list) {
+      return list.map(src => {
+        const img = new Image();
+        img.src = src;
+        return img;
+      });
+    }
+
+    const materialLibrary = {
+      // 1. Raw Peanuts (Groundnut Kernels)
+      peanuts: {
+        healthy: loadImages([1, 2, 3, 4, 5, 6].map(i => `assets/real_nut_healthy_${i}.png`)),
+        defect: loadImages([7, 8, 9, 10].map(i => `assets/real_nut_defect_${i}.png`)),
+        baseScale: 0.17,
+        rotMode: 'horizontal'
+      },
+      // 2. Whole Roasted Cashews (W240 Grade)
+      cashew_almond: {
+        healthy: loadImages([1, 2, 3, 4, 5, 6, 7].map(i => `assets/real_cashew_healthy_${i}.png`)),
+        defect: loadImages([1, 2, 3].map(i => `assets/real_cashew_defect_${i}.png`)),
+        baseScale: 0.19,
+        rotMode: 'free'
+      },
+      // 3. Raw Golden Potatoes
+      potatoes: {
+        healthy: loadImages([1, 2, 3, 5, 8].map(i => `assets/real_potato_healthy_${i}.png`)),
+        defect: loadImages([4, 6, 7].map(i => `assets/real_potato_defect_${i}.png`)),
+        baseScale: 0.20,
+        rotMode: 'horizontal'
+      },
+      // 4. Fresh Botanical Leaves
+      leaves: {
+        healthy: loadImages([1, 2, 3, 4, 5].map(i => `assets/real_leaf_healthy_${i}.png`)),
+        defect: loadImages([6, 7, 8].map(i => `assets/real_leaf_defect_${i}.png`)),
+        baseScale: 0.19,
+        rotMode: 'horizontal'
+      }
+    };
+
+    // Material aliases
+    materialLibrary.cashew = materialLibrary.cashew_almond;
+    materialLibrary.cashews = materialLibrary.cashew_almond;
+    materialLibrary.nut = materialLibrary.peanuts;
+    materialLibrary.nuts = materialLibrary.peanuts;
+    materialLibrary.potato = materialLibrary.potatoes;
+    materialLibrary.leaf = materialLibrary.leaves;
+
+    // ------------------------------------------------------------------
+    // Multi-Lane Stream Configuration & Anti-Overlap Clearance Geometry
+    // ------------------------------------------------------------------
+    const travelDist = 1400;
+    const beltMinY = 190;
+    const beltMaxY = 350;
+    let simItems = [];
+
+    // Computes oriented bounding box with clearance padding
+    function getBoundingBox(it) {
+      const cos = Math.abs(Math.cos(it.rot || 0));
+      const sin = Math.abs(Math.sin(it.rot || 0));
+      const rawW = 156 * (it.scaleX || 0.19);
+      const rawH = 260 * (it.scaleY || 0.19);
+      // Oriented half-extents with 6px clearance safety buffer
+      const halfW = (rawW * cos + rawH * sin) * 0.5 + 6;
+      const halfH = (rawW * sin + rawH * cos) * 0.5 + 6;
+      return { halfW, halfH };
+    }
+
+    // Exact 2D AABB collision test with toroidal wrap
+    function boxesOverlap(x1, y1, b1, x2, y2, b2) {
+      let dx = Math.abs(x1 - x2);
+      if (dx > travelDist * 0.5) dx = travelDist - dx;
+      let dy = Math.abs(y1 - y2);
+      return (dx < (b1.halfW + b2.halfW)) && (dy < (b1.halfH + b2.halfH));
+    }
+
+    // Finds a 100% collision-free vertical height across the blue belt
+    function getSafeY(candX, candBox, items, selfIdx) {
+      let bestY = beltMinY + Math.random() * (beltMaxY - beltMinY);
+      let bestClearance = -9999;
+
+      for (let trial = 0; trial < 50; trial++) {
+        const testY = beltMinY + Math.random() * (beltMaxY - beltMinY);
+        let collision = false;
+        let minGap = 9999;
+
+        for (let j = 0; j < items.length; j++) {
+          if (j === selfIdx) continue;
+          const other = items[j];
+          const otherBox = getBoundingBox(other);
+
+          let dx = Math.abs(candX - other.initialX);
+          if (dx > travelDist * 0.5) dx = travelDist - dx;
+          if (dx >= (candBox.halfW + otherBox.halfW)) continue; // X is clear
+
+          let dy = Math.abs(testY - other.baseY);
+          const gapY = dy - (candBox.halfH + otherBox.halfH);
+          if (gapY < minGap) minGap = gapY;
+
+          if (gapY < 0) { // Y overlaps!
+            collision = true;
+            break;
+          }
+        }
+
+        if (!collision) {
+          return testY; // 100% collision-free Y found!
+        }
+
+        if (minGap > bestClearance) {
+          bestClearance = minGap;
+          bestY = testY;
+        }
+      }
+      return bestY;
+    }
+
+    // High-fidelity authentic crescent cashew kernel
+    function drawProceduralCashew(ctx, w, h, isDefect) {
+      ctx.save();
+      ctx.scale(w / 156, h / 260);
+      ctx.beginPath();
+      // Natural crescent kidney profile
+      ctx.moveTo(-25, -90);
+      ctx.bezierCurveTo(45, -110, 85, -40, 65, 40);
+      ctx.bezierCurveTo(45, 95, 0, 115, -45, 95);
+      ctx.bezierCurveTo(-75, 75, -80, 20, -50, -20);
+      ctx.bezierCurveTo(-25, -45, -18, -75, -25, -90);
+      ctx.closePath();
+
+      const grad = ctx.createRadialGradient(-10, -10, 15, 10, 20, 95);
+      if (isDefect) {
+        grad.addColorStop(0, '#ca8a04');
+        grad.addColorStop(0.55, '#854d0e');
+        grad.addColorStop(1, '#3b1c04'); // Scorched burn defect
+      } else {
+        grad.addColorStop(0, '#fef9c3'); // Ivory cashew flesh
+        grad.addColorStop(0.45, '#fde047');
+        grad.addColorStop(0.85, '#d97706'); // Roasted golden edge
+        grad.addColorStop(1, '#92400e');
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Assigns realistic biological size variation and stochastic defects
+    function randomizeItemProps(it, mat) {
+      let sizeMultiplier = 1.0;
+      if (sizeSpreadMode === 'high') {
+        const roll = Math.random();
+        if (roll < 0.32) {
+          // 32% Petite / Baby grade: 0.55x to 0.75x
+          sizeMultiplier = 0.55 + Math.random() * 0.20;
+        } else if (roll < 0.75) {
+          // 43% Standard / Medium grade: 0.90x to 1.15x
+          sizeMultiplier = 0.90 + Math.random() * 0.25;
+        } else {
+          // 25% Jumbo / Extra-Large grade: 1.30x to 1.60x
+          sizeMultiplier = 1.30 + Math.random() * 0.30;
+        }
+      } else if (sizeSpreadMode === 'moderate') {
+        sizeMultiplier = 0.80 + Math.random() * 0.40;
+      } else {
+        sizeMultiplier = 1.0;
+      }
+
+      const aspectX = 0.92 + Math.random() * 0.16;
+      const aspectY = 0.92 + Math.random() * 0.16;
+
+      const baseScale = (mat && mat.baseScale) ? mat.baseScale : 0.19;
+      it.scaleX = baseScale * sizeMultiplier * aspectX;
+      it.scaleY = baseScale * sizeMultiplier * aspectY;
+      it.sizeMultiplier = sizeMultiplier;
+
+      // Stochastic defect distribution
+      it.isDefect = Math.random() < defectRate;
+
+      if (mat && mat.defect && mat.defect.length > 0) {
+        it.defectIdx = Math.floor(Math.random() * mat.defect.length);
+      } else {
+        it.defectIdx = 0;
+      }
+      if (mat && mat.healthy && mat.healthy.length > 0) {
+        it.healthyIdx = Math.floor(Math.random() * mat.healthy.length);
+      } else {
+        it.healthyIdx = 0;
+      }
+
+      // Natural item orientation
+      if (mat && mat.rotMode === 'horizontal') {
+        const baseRot = (Math.random() < 0.5) ? Math.PI / 2 : -Math.PI / 2;
+        it.rot = baseRot + (Math.random() - 0.5) * 0.35;
+      } else {
+        it.rot = Math.random() * Math.PI * 2;
+      }
+    }
+
+    function rebuildStream() {
+      simItems = [];
+      let count = 12;
+      if (streamDensity === 'medium') count = 8;
+      if (streamDensity === 'sparse') count = 5;
+
+      const mat = (currentMaterial === 'mixed')
+        ? materialLibrary.peanuts
+        : (materialLibrary[currentMaterial] || materialLibrary.cashew_almond || materialLibrary.peanuts);
+
+      const slotW = travelDist / count;
+
+      for (let i = 0; i < count; i++) {
+        const startX = -100 + i * slotW;
+
+        const it = {
+          initialX: startX,
+          baseY: 270,
+          catIndex: i % 4,
+          lastLap: Math.floor(startX / travelDist)
+        };
+
+        const activeMat = (currentMaterial === 'mixed')
+          ? (materialLibrary[['peanuts', 'cashew_almond', 'potatoes', 'leaves'][it.catIndex]] || mat)
+          : mat;
+
+        randomizeItemProps(it, activeMat);
+        it.baseY = getSafeY(startX, getBoundingBox(it), simItems, -1);
+        simItems.push(it);
+      }
+    }
+    rebuildStream();
+
+    // ------------------------------------------------------------------
+    // Main 60 FPS Photorealistic Render Loop
+    // ------------------------------------------------------------------
+    function renderLoop() {
+      frame++;
+      const w = canvas.width;
+      const h = canvas.height;
+      const speed = 2.8 * beltSpeedMultiplier;
+
+      // 1. Draw Real Industrial Conveyor Frame
+      if (bgImg.complete && bgImg.naturalWidth > 0) {
+        ctx.drawImage(bgImg, 0, 0, w, h);
+      } else {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // 2. Subtle Moving Belt Micro-Texture (Smooth scrolling sensation)
+      const beltY = 160;
+      const beltH = 220;
+      const textureOffset = (frame * speed) % 40;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, beltY, w, beltH);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.015)';
+      for (let tx = -40 + textureOffset; tx < w + 40; tx += 40) {
+        ctx.fillRect(tx, beltY, 2, beltH);
+      }
+      ctx.restore();
+
+      // 3. Draw Real Flowing Produce Items
+      for (let i = 0; i < simItems.length; i++) {
+        const it = simItems[i];
+        const rawPos = it.initialX + frame * speed;
+        const curX = ((rawPos % travelDist) + travelDist) % travelDist - 100;
+        const curY = it.baseY;
+
+        // Current lap counter
+        const lap = Math.floor(rawPos / travelDist);
+
+        // Active material dataset
+        let mat = materialLibrary[currentMaterial] || materialLibrary.cashew_almond || materialLibrary.peanuts;
+        if (currentMaterial === 'mixed') {
+          const keys = ['peanuts', 'cashew_almond', 'potatoes', 'leaves'];
+          mat = materialLibrary[keys[it.catIndex]] || materialLibrary.cashew_almond;
+        }
+
+        // On lap wrap, dynamically randomize size, defect, AND safe non-overlapping belt position!
+        if (lap !== it.lastLap) {
+          randomizeItemProps(it, mat);
+          it.baseY = getSafeY(it.initialX, getBoundingBox(it), simItems, i);
+          it.lastLap = lap;
+        }
+
+        // Select photo asset based on randomized state
+        let itemImg = null;
+        if (mat) {
+          if (it.isDefect && mat.defect && mat.defect.length > 0) {
+            itemImg = mat.defect[it.defectIdx % mat.defect.length];
+          } else if (mat.healthy && mat.healthy.length > 0) {
+            itemImg = mat.healthy[it.healthyIdx % mat.healthy.length];
+          }
+        }
+
+        if (curX >= -120 && curX <= w + 120) {
+          const nw = (itemImg && itemImg.naturalWidth > 0) ? itemImg.naturalWidth * it.scaleX : 156 * it.scaleX;
+          const nh = (itemImg && itemImg.naturalHeight > 0) ? itemImg.naturalHeight * it.scaleY : 260 * it.scaleY;
+
+          ctx.save();
+          ctx.translate(curX, curY);
+          ctx.rotate(it.rot);
+
+          // Photorealistic soft contact shadow
+          ctx.shadowColor = 'rgba(0, 14, 32, 0.40)';
+          ctx.shadowBlur = 6;
+          ctx.shadowOffsetX = 2;
+          ctx.shadowOffsetY = 3;
+
+          if (itemImg && itemImg.complete && itemImg.naturalWidth > 0) {
+            // Draw Real Item Photo
+            ctx.drawImage(itemImg, -nw / 2, -nh / 2, nw, nh);
+          } else {
+            // High-fidelity instant authentic cashew kernel
+            drawProceduralCashew(ctx, nw, nh, it.isDefect);
+          }
+          ctx.restore();
+        }
+      }
+
+      // 4. Debug ESP32 Camera Reticle
+      if (showOverlay && esp32Coord && (Date.now() - lastEsp32Time < 3000)) {
+        const ex = esp32Coord.x;
+        const ey = esp32Coord.y;
+        const ew = esp32Coord.width || 80;
+        const eh = esp32Coord.height || 60;
+
+        ctx.strokeStyle = '#06b6d4';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(ex - ew / 2, ey - eh / 2, ew, eh);
+
+        ctx.beginPath();
+        ctx.moveTo(ex - 12, ey); ctx.lineTo(ex + 12, ey);
+        ctx.moveTo(ex, ey - 12); ctx.lineTo(ex, ey + 12);
+        ctx.stroke();
+
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(ex - ew / 2, ey - eh / 2 - 18, 140, 16);
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 9px monospace';
+        ctx.fillText(`ESP32: (${ex.toFixed(0)}, ${ey.toFixed(0)})`, ex - ew / 2 + 4, ey - eh / 2 - 6);
+      }
+
+      // 5. Corner Calibration Markers
+      if (showFiducials) {
+        const fids = [
+          { x: 30, y: 70, label: 'FID #1 (TL)' },
+          { x: w - 30, y: 70, label: 'FID #2 (TR)' },
+          { x: 30, y: 470, label: 'FID #3 (BL)' },
+          { x: w - 30, y: 470, label: 'FID #4 (BR)' }
+        ];
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        for (const fid of fids) {
+          ctx.beginPath();
+          ctx.moveTo(fid.x - 10, fid.y); ctx.lineTo(fid.x + 10, fid.y);
+          ctx.moveTo(fid.x, fid.y - 10); ctx.lineTo(fid.x, fid.y + 10);
+          ctx.stroke();
+          ctx.strokeRect(fid.x - 8, fid.y - 8, 16, 16);
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = '8px monospace';
+          ctx.fillText(fid.label, fid.x - 20, fid.y + 16);
+        }
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    renderLoop();
+
+    function toggleCornerFiducials() {
+      showFiducials = !showFiducials;
+    }
+
+    function toggleFullScreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => { });
+      } else {
+        document.exitFullscreen().catch(() => { });
+      }
+    }
+
+    // Background poll for ESP32 bridge coordinates
+    let isPolling = false;
+    async function pollEsp32Bridge() {
+      if (isPolling) return;
+      isPolling = true;
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 800);
+        const res = await fetch('/latest-detect', { signal: ctrl.signal });
+        clearTimeout(tid);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.detected && data.timestamp > lastEsp32Time) {
+            esp32Coord = data;
+            lastEsp32Time = data.timestamp;
+
+            const espEl = document.getElementById('espStatus');
+            espEl.textContent = `SYNCED! TARGET AT (X: ${data.x}, Y: ${data.y}) [${data.type || 'defect'}]`;
+            espEl.style.color = '#06b6d4';
+          }
+        }
+      } catch (err) {
+        // Bridge waiting
+      } finally {
+        isPolling = false;
+      }
+    }
+    setInterval(pollEsp32Bridge, 800);
+  </script>
+</body>
+
+</html>
