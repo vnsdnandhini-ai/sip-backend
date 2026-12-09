@@ -3,9 +3,14 @@ let batchesCache = [];
 
 async function loadBatches() {
   try {
-    const response = await fetch(`${BACKEND_URL}/api/state`);
-    const state = await response.json();
-    batchesCache = state.batches || state.projects || [];
+    let state = null;
+    if (typeof window !== 'undefined' && typeof window.getOrFetchState === 'function') {
+      state = await window.getOrFetchState();
+    } else {
+      const response = await fetch(`${BACKEND_URL}/api/state`);
+      state = await response.json();
+    }
+    batchesCache = (state && (state.batches || state.projects)) || [];
     appState.batches = batchesCache;
     appState.projects = batchesCache;
     return batchesCache;
