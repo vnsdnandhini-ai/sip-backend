@@ -12,7 +12,7 @@
     ? window.BACKEND_URL
     : (typeof window !== 'undefined' && window.location && window.location.port === '8001' ? 'http://localhost:3001' : (window.location ? window.location.origin : 'http://localhost:3001'));
   const API_BASE = (typeof window !== 'undefined' && window.location && window.location.hostname.includes('netlify.app'))
-    ? 'https://sip-backend-1.onrender.com'
+    ? ((typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com')
     : BACKEND_URL;
 
   // ===== STYLES =====

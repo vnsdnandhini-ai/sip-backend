@@ -25,7 +25,7 @@ function resolveImageUrl(url) {
   }
   const cleanPath = url.startsWith('/') ? url : `/${url}`;
   if (typeof window !== 'undefined' && window.location && window.location.hostname.includes('netlify.app')) {
-    return `https://sip-backend-1.onrender.com${cleanPath}`;
+    return `${(window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com'}${cleanPath}`;
   }
   return `${BACKEND_URL || ''}${cleanPath}`;
 }

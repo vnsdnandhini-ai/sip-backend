@@ -580,7 +580,7 @@ async function submitSensorForm(editId) {
         synced = true;
       } else {
         // Fallback to direct Render cloud endpoint
-        const renderRes = await fetch(`https://sip-backend-1.onrender.com${urlPath}`, {
+        const renderRes = await fetch(`${(window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com'}${urlPath}`, {
           method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -636,7 +636,7 @@ async function pingSensor(deviceId) {
       const data = await res.json().catch(() => ({}));
       latency = data.latencyMs || latency;
     } else {
-      const renderRes = await fetch(`https://sip-backend-1.onrender.com/api/devices/${encodeURIComponent(deviceId)}/ping`, { method: 'POST' }).catch(() => null);
+      const renderRes = await fetch(`${(window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com'}/api/devices/${encodeURIComponent(deviceId)}/ping`, { method: 'POST' }).catch(() => null);
       if (renderRes && renderRes.ok) {
         const data = await renderRes.json().catch(() => ({}));
         latency = data.latencyMs || latency;
@@ -729,7 +729,7 @@ async function deleteSensor(deviceId) {
     try {
       let res = await fetch(`${base}/api/devices/${encodeURIComponent(deviceId)}`, { method: 'DELETE' }).catch(() => null);
       if (!res || !res.ok) {
-        await fetch(`https://sip-backend-1.onrender.com/api/devices/${encodeURIComponent(deviceId)}`, { method: 'DELETE' }).catch(() => null);
+        await fetch(`${(window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com'}/api/devices/${encodeURIComponent(deviceId)}`, { method: 'DELETE' }).catch(() => null);
       }
     } catch (e) {}
   })();

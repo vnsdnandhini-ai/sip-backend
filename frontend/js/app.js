@@ -52,8 +52,9 @@ function initGlobalTelemetryStream() {
   }
 
   const isNetlify = typeof window !== 'undefined' && window.location && window.location.hostname.includes('netlify.app');
+  const v2CloudBase = (typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com';
   const sseUrl = isNetlify 
-    ? 'https://sip-backend-1.onrender.com/api/telemetry/stream'
+    ? `${v2CloudBase}/api/telemetry/stream`
     : `${BACKEND_URL || ''}/api/telemetry/stream`;
   try {
     globalTelemetrySource = new EventSource(sseUrl);
@@ -174,7 +175,8 @@ function resolveImageUrl(url) {
   }
   const cleanPath = url.startsWith('/') ? url : `/${url}`;
   if (typeof window !== 'undefined' && window.location && window.location.hostname.includes('netlify.app')) {
-    return `https://sip-backend-1.onrender.com${cleanPath}`;
+    const v2CloudBase = (window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com';
+    return `${v2CloudBase}${cleanPath}`;
   }
   return `${BACKEND_URL || ''}${cleanPath}`;
 }
@@ -201,10 +203,19 @@ async function getOrFetchState(force = false) {
         data = await response.json().catch(() => null);
       }
       if (!data) {
-        const renderRes = await fetch('https://sip-backend-1.onrender.com/api/state').catch(() => null);
+        const v2CloudBase = (typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com';
+        const renderRes = await fetch(`${v2CloudBase}/api/state`).catch(() => null);
         if (renderRes && renderRes.ok) {
           data = await renderRes.json().catch(() => null);
         }
+      }
+      if (!data) {
+        // Clean Version 2 blank state fallback (never pull Version 1 data)
+        data = {
+          users: [], projects: [], batches: [], devices: [], monitoringPoints: [],
+          parameters: [], checkoutConditions: [], regulatoryRules: [], analyticalData: [],
+          complianceResults: [], auditTrail: [], reports: [], dispensingLogs: [], workflows: []
+        };
       }
       if (data) {
         _cachedStateData = data;
