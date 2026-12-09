@@ -3,10 +3,15 @@ let monitoringPointsForDropdown = [];
 
 async function loadParameters() {
   try {
-    const response = await fetch(`${BACKEND_URL}/api/state`);
-    const state = await response.json();
-    parametersCache = state.parameters || [];
-    monitoringPointsForDropdown = state.monitoringPoints || [];
+    let state = null;
+    if (typeof window !== 'undefined' && typeof window.getOrFetchState === 'function') {
+      state = await window.getOrFetchState();
+    } else {
+      const response = await fetch(`${BACKEND_URL}/api/state`);
+      state = await response.json();
+    }
+    parametersCache = (state && state.parameters) || [];
+    monitoringPointsForDropdown = (state && state.monitoringPoints) || [];
     appState.parameters = parametersCache;
     return parametersCache;
   } catch (err) {

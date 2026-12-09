@@ -4,11 +4,16 @@ let regulatoryRulesForDropdown = [];
 
 async function loadCheckoutConditions() {
   try {
-    const response = await fetch(`${BACKEND_URL}/api/state`);
-    const state = await response.json();
-    checkoutConditionsCache = state.checkoutConditions || [];
-    monitoringPointsForDropdown = state.monitoringPoints || [];
-    regulatoryRulesForDropdown = state.regulatoryRules || [];
+    let state = null;
+    if (typeof window !== 'undefined' && typeof window.getOrFetchState === 'function') {
+      state = await window.getOrFetchState();
+    } else {
+      const response = await fetch(`${BACKEND_URL}/api/state`);
+      state = await response.json();
+    }
+    checkoutConditionsCache = (state && state.checkoutConditions) || [];
+    monitoringPointsForDropdown = (state && state.monitoringPoints) || [];
+    regulatoryRulesForDropdown = (state && state.regulatoryRules) || [];
     appState.checkoutConditions = checkoutConditionsCache;
     return checkoutConditionsCache;
   } catch (err) {

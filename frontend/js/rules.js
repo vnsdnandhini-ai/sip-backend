@@ -2,9 +2,14 @@ let regulatoryRulesCache = [];
 
 async function loadRegulatoryRules() {
   try {
-    const response = await fetch(`${BACKEND_URL}/api/state`);
-    const state = await response.json();
-    regulatoryRulesCache = state.regulatoryRules || [];
+    let state = null;
+    if (typeof window !== 'undefined' && typeof window.getOrFetchState === 'function') {
+      state = await window.getOrFetchState();
+    } else {
+      const response = await fetch(`${BACKEND_URL}/api/state`);
+      state = await response.json();
+    }
+    regulatoryRulesCache = (state && state.regulatoryRules) || [];
     appState.regulatoryRules = regulatoryRulesCache;
     return regulatoryRulesCache;
   } catch (err) {
