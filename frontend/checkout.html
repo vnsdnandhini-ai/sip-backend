@@ -23,18 +23,6 @@
           <button class="nav-link" data-page="dashboard">Dashboard</button>
           <button class="nav-link" data-page="batches">Medicine & Batch Type</button>
           <button class="nav-link" data-page="sensors">Sensor Data Entry</button>
-          <div class="nav-collapsible" id="navRegulationsGroup">
-            <button type="button" class="nav-link nav-link--parent" id="navRegulationsToggle" aria-expanded="false">
-              <span>Regulations & Standards</span>
-              <svg class="chevron-icon" viewBox="0 0 20 20" fill="currentColor">
-                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-              </svg>
-            </button>
-            <div class="nav-submenu" id="navRegulationsSubmenu">
-              <button class="nav-link nav-link--sub" data-page="rules">Regulatory Rules</button>
-              <button class="nav-link nav-link--sub" data-page="cgmp">cGMP Standards</button>
-            </div>
-          </div>
           <button class="nav-link" data-page="workflow">Process Workflow</button>
           <div class="nav-collapsible" id="navParametersGroup">
             <button type="button" class="nav-link nav-link--parent" id="navParametersToggle" aria-expanded="false">
@@ -49,6 +37,18 @@
             </div>
           </div>
           <button class="nav-link" data-page="process-monitoring">Live Monitoring</button>
+          <div class="nav-collapsible" id="navRegulationsGroup">
+            <button type="button" class="nav-link nav-link--parent" id="navRegulationsToggle" aria-expanded="false">
+              <span>Regulations & Standards</span>
+              <svg class="chevron-icon" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="nav-submenu" id="navRegulationsSubmenu">
+              <button class="nav-link nav-link--sub" data-page="rules">Regulatory Rules</button>
+              <button class="nav-link nav-link--sub" data-page="cgmp">cGMP Standards</button>
+            </div>
+          </div>
           <button class="nav-link" data-page="compliance">Compliance Engine</button>
           <button class="nav-link" data-page="maintenance">Maintenance Scheduler</button>
           <button class="nav-link" data-page="reports">Quality Reports</button>
