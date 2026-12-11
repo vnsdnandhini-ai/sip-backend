@@ -361,7 +361,7 @@ app.post('/api/login', async (req, res) => {
         'INSERT INTO audit_trail (id, activity, module, user_name) VALUES ($1, $2, $3, $4)',
         [auditEntry.id, auditEntry.activity, auditEntry.module, auditEntry.user]
       );
-    } catch (e) {}
+    } catch (e) { }
     res.json({ user: { id: user.id, username: user.username, role: user.role }, token: generateId() });
   } catch (err) {
     console.error('Login failed:', err);
@@ -518,7 +518,7 @@ function appendAuditToLocalBackup(entry) {
     const backupPath = path.join(__dirname, 'local_state_backup.json');
     let data = {};
     if (fs.existsSync(backupPath)) {
-      try { data = JSON.parse(fs.readFileSync(backupPath, 'utf8')); } catch (e) {}
+      try { data = JSON.parse(fs.readFileSync(backupPath, 'utf8')); } catch (e) { }
     }
     if (!Array.isArray(data.auditTrail)) data.auditTrail = [];
     data.auditTrail.unshift(entry);
@@ -564,9 +564,13 @@ app.post('/api/audit', async (req, res) => {
   try {
     await pool.query(
       'INSERT INTO audit_trail (id, activity, module, user_name) VALUES ($1, $2, $3, $4)',
+      [id, activity, module, user]
       [id, entry.activity, entry.module, entry.user]
     );
+    res.json({ id, activity, module, user });
   } catch (err) {
+    console.error('Failed to record audit entry:', err);
+    res.status(500).json({ error: 'Database error.' });
     console.warn('PostgreSQL audit insert fallback to local backup:', err.message);
   }
   res.json(entry);
