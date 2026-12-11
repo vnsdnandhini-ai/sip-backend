@@ -654,6 +654,9 @@ async function submitMedicineForm(id) {
     );
     closeModal();
     await refreshMedicineHierarchy();
+    if (!id && body && body.id) {
+      openRawMaterialModal(body.id, null, true);
+    }
   } catch (err) {
     console.error('Failed to save medicine:', err);
     alert('Failed to save medicine. Please check backend connection.');
@@ -680,16 +683,22 @@ async function deleteMedicine(id) {
 }
 
 // --- Level 2: Raw Material Modal & Actions ---
-function openRawMaterialModal(medicinePk, rawMaterialId = null) {
+function openRawMaterialModal(medicinePk, rawMaterialId = null, guided = false) {
   const med = findMedicineById(medicinePk);
   const rm = rawMaterialId ? findRawMaterialById(medicinePk, rawMaterialId) : null;
   const data = rm || { materialName: '', specification: '', quantityPerBatch: '' };
+  const guidedHint = guided
+    ? `<div style="grid-column:1/-1;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;font-size:0.84rem;color:#334155;">
+         <strong>Next Step (Optional):</strong> Add a raw material for <strong>${escapeHtml(med ? med.medicineName : '')}</strong>, or click <strong>Cancel</strong> to skip and add raw materials anytime later.
+       </div>`
+    : '';
 
   openModal(
     rawMaterialId
       ? `Edit Raw Material (${med ? med.medicineName : ''})`
       : `Add Raw Material to ${med ? med.medicineName : 'Medicine'}`,
     `<form id="rawMaterialForm" class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+      ${guidedHint}
       <div class="form-group" style="grid-column: 1/-1;">
         <label>Raw Material Name *</label>
         <input id="rmNameInput" type="text" placeholder="e.g. Paracetamol API / Maize Starch / Povidone K30" value="${escapeHtml(data.materialName)}" required />
@@ -704,11 +713,11 @@ function openRawMaterialModal(medicinePk, rawMaterialId = null) {
       </div>
     </form>`,
     rawMaterialId ? 'Save Raw Material' : 'Add Raw Material',
-    () => submitRawMaterialForm(medicinePk, rawMaterialId)
+    () => submitRawMaterialForm(medicinePk, rawMaterialId, guided)
   );
 }
 
-async function submitRawMaterialForm(medicinePk, rawMaterialId) {
+async function submitRawMaterialForm(medicinePk, rawMaterialId, guided = false) {
   const materialName = document.getElementById('rmNameInput').value.trim();
   const specification = document.getElementById('rmSpecInput').value.trim();
   const quantityPerBatch = document.getElementById('rmQtyInput').value.trim();
@@ -738,6 +747,9 @@ async function submitRawMaterialForm(medicinePk, rawMaterialId) {
     );
     closeModal();
     await refreshMedicineHierarchy();
+    if (!rawMaterialId && body && body.id) {
+      openRmBatchModal(medicinePk, body.id, null, guided);
+    }
   } catch (err) {
     console.error('Failed to save raw material:', err);
     alert('Failed to save raw material.');
@@ -760,7 +772,7 @@ async function deleteRawMaterial(rawMaterialId) {
 }
 
 // --- Level 3: Individual Raw Material Batch Modal & Actions ---
-function openRmBatchModal(medicinePk, rawMaterialId, batchId = null) {
+function openRmBatchModal(medicinePk, rawMaterialId, batchId = null, guided = false) {
   const med = findMedicineById(medicinePk);
   const rm = findRawMaterialById(medicinePk, rawMaterialId);
   const existing = batchId && rm ? (rm.batches || []).find((b) => b.id === batchId) : null;
@@ -771,12 +783,18 @@ function openRmBatchModal(medicinePk, rawMaterialId, batchId = null) {
     manufacturingDate: '',
     expiryDate: '',
   };
+  const guidedHint = !batchId
+    ? `<div style="grid-column:1/-1;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;font-size:0.84rem;color:#334155;">
+         <strong>Batch Details (Optional):</strong> Enter incoming batch details for <strong>${escapeHtml(rm ? rm.materialName : '')}</strong>, or click <strong>Cancel</strong> to skip and add batches anytime later.
+       </div>`
+    : '';
 
   openModal(
     batchId
       ? `Edit Raw Material Batch (${rm ? rm.materialName : ''})`
       : `Add Raw Material Batch — ${rm ? rm.materialName : ''} (${med ? med.medicineName : ''})`,
     `<form id="rmBatchForm" class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+      ${guidedHint}
       <div class="form-group">
         <label>Raw Material Batch Number *</label>
         <input id="rmbNumberInput" type="text" placeholder="e.g. RM-LOT-2026-001" value="${escapeHtml(data.batchNumber)}" required />
@@ -799,11 +817,11 @@ function openRmBatchModal(medicinePk, rawMaterialId, batchId = null) {
       </div>
     </form>`,
     batchId ? 'Save Batch' : 'Add Batch',
-    () => submitRmBatchForm(rawMaterialId, batchId)
+    () => submitRmBatchForm(medicinePk, rawMaterialId, batchId, guided)
   );
 }
 
-async function submitRmBatchForm(rawMaterialId, batchId) {
+async function submitRmBatchForm(medicinePk, rawMaterialId, batchId, guided = false) {
   const batchNumber = document.getElementById('rmbNumberInput').value.trim();
   const supplierName = document.getElementById('rmbSupplierInput').value.trim();
   const batchQuantity = document.getElementById('rmbQtyInput').value.trim();
@@ -845,6 +863,9 @@ async function submitRmBatchForm(rawMaterialId, batchId) {
     );
     closeModal();
     await refreshMedicineHierarchy();
+    if (!batchId && guided) {
+      openProductionBatchModal(medicinePk, null, true);
+    }
   } catch (err) {
     console.error('Failed to save raw material batch:', err);
     alert('Failed to save raw material batch.');
@@ -867,7 +888,7 @@ async function deleteRmBatch(batchId) {
 }
 
 // --- Level 4: Medicine Production Batch Modal & Actions ---
-function openProductionBatchModal(medicinePk, prodBatchId = null) {
+function openProductionBatchModal(medicinePk, prodBatchId = null, guided = false) {
   const med = findMedicineById(medicinePk);
   const existing =
     prodBatchId && med ? (med.productionBatches || []).find((pb) => pb.id === prodBatchId) : null;
@@ -877,12 +898,18 @@ function openProductionBatchModal(medicinePk, prodBatchId = null) {
     targetQuantity: '',
     expiryDate: '',
   };
+  const guidedHint = guided
+    ? `<div style="grid-column:1/-1;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;font-size:0.84rem;color:#334155;">
+         <strong>Final Step (Optional):</strong> Register the production batch for <strong>${escapeHtml(med ? med.medicineName : '')}</strong>, or click <strong>Cancel</strong> to skip and add it later.
+       </div>`
+    : '';
 
   openModal(
     prodBatchId
       ? `Edit Production Batch (${med ? med.medicineName : ''})`
       : `Register Production Batch — ${med ? med.medicineName : ''}`,
     `<form id="prodBatchForm" class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+      ${guidedHint}
       <div class="form-group">
         <label>Production Batch Number *</label>
         <input id="pbNumberInput" type="text" placeholder="e.g. PROD-2026-0101" value="${escapeHtml(data.productionBatchNumber)}" required />
