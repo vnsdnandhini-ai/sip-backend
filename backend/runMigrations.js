@@ -517,6 +517,60 @@ async function runMigrations() {
       `);
     }
 
+    // Hierarchical Medicine -> Raw Materials -> Raw Material Batches -> Production Batches
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS medicines (
+        id VARCHAR(255) PRIMARY KEY,
+        medicine_name VARCHAR(255) NOT NULL,
+        medicine_id VARCHAR(255) NOT NULL,
+        category VARCHAR(255),
+        strength VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS raw_materials (
+        id VARCHAR(255) PRIMARY KEY,
+        medicine_pk VARCHAR(255) NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+        material_name VARCHAR(255) NOT NULL,
+        specification VARCHAR(255),
+        quantity_per_batch VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS raw_material_batches (
+        id VARCHAR(255) PRIMARY KEY,
+        raw_material_id VARCHAR(255) NOT NULL REFERENCES raw_materials(id) ON DELETE CASCADE,
+        medicine_pk VARCHAR(255) NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+        batch_number VARCHAR(255) NOT NULL,
+        supplier_name VARCHAR(255),
+        batch_quantity VARCHAR(255),
+        manufacturing_date VARCHAR(50),
+        expiry_date VARCHAR(50),
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS medicine_production_batches (
+        id VARCHAR(255) PRIMARY KEY,
+        medicine_pk VARCHAR(255) NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+        production_batch_number VARCHAR(255) NOT NULL,
+        manufacturing_date VARCHAR(50),
+        target_quantity VARCHAR(255),
+        expiry_date VARCHAR(50),
+        linked_project_id VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
     console.log('Schema check & workflow seeding complete.');
   } catch (err) {
     console.error('Migration failed:', err);
