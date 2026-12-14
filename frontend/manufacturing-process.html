@@ -22,7 +22,7 @@
       </div>
                     <nav class="nav-menu" id="navMenu">
           <button class="nav-link" data-page="dashboard">Dashboard</button>
-          <button class="nav-link" data-page="batches">Medicine & Batch Type</button>
+          <button class="nav-link" data-page="batches">Medicine & Batch Entry</button>
           <button class="nav-link" data-page="sensors">Sensor Data Entry</button>
           <button class="nav-link" data-page="workflow">Process Workflow</button>
           <div class="nav-collapsible" id="navParametersGroup">
@@ -74,7 +74,51 @@
       </header>
 
       <section class="content-section">
-        
+        <!-- Studio Mode Switcher -->
+        <div class="pf-mode-tabs">
+          <button type="button" class="pf-mode-tab active" id="tabProcessFlowConfig" onclick="switchWorkflowStudioMode('config')">
+            Process Flow &amp; Step Configuration
+          </button>
+          <button type="button" class="pf-mode-tab" id="tabBatchExecution" onclick="switchWorkflowStudioMode('execution')">
+            Batch Execution Studio
+          </button>
+        </div>
+
+        <!-- Milestone 1: Process Flow Management & Step Configuration -->
+        <div id="processFlowConfigPanel">
+          <div class="section-header" style="margin-bottom: 16px;">
+            <div>
+              <h3>Process Flow Management</h3>
+              <p>Select a registered medicine, define raw-material combinations, and configure independent sequential manufacturing steps.</p>
+            </div>
+            <button type="button" class="button button--primary" onclick="openCreateProcessFlowModal()">+ New Process Flow</button>
+          </div>
+
+          <div class="pf-selector-card">
+            <div class="pf-selector-row">
+              <div class="form-group" style="flex: 1; min-width: 240px;">
+                <label for="pfMedicineSelect">Registered Medicine *</label>
+                <select id="pfMedicineSelect" onchange="onPfMedicineChange(this.value)">
+                  <option value="">Loading medicines...</option>
+                </select>
+              </div>
+              <div id="pfMedicineMeta" class="pf-medicine-meta"></div>
+            </div>
+            <div id="pfMedicineRawMaterialsBox" class="pf-rm-overview"></div>
+          </div>
+
+          <div class="pf-section-block">
+            <div class="pf-block-header">
+              <h4>Configured Process Flows <span id="pfFlowCountBadge" class="pf-count-pill">0</span></h4>
+            </div>
+            <div id="pfFlowsGrid" class="pf-flows-grid"></div>
+          </div>
+
+          <div id="pfStepConfigWorkspace" class="pf-step-workspace hidden"></div>
+        </div>
+
+        <!-- Existing Batch Execution Studio (Preserved Intact) -->
+        <div id="batchExecutionStudioPanel" class="hidden">
         <!-- Batch Quality & Workflow Header Card -->
         <div class="batch-studio-header">
           <div class="batch-studio-top">
@@ -157,6 +201,7 @@
         </div>
 
         <!-- Workflow Step Navigator Footer -->
+        </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
           <button class="button button--secondary" onclick="window.location.href='sensors.html'">
             ← Back to Sensors & Hardware
@@ -184,6 +229,7 @@
   <script src="js/app.js?v=2.6"></script>
   <script src="js/nav.js?v=2.6"></script>
   <script src="js/manufacturing-process.js?v=2.6"></script>
+  <script src="js/process-flow-config.js?v=1.0"></script>
 </body>
 </html>
 

@@ -22,6 +22,7 @@ const sensorRoutes = require('./sensorRoutes');
 const complianceRoutes = require('./complianceRoutes');
 const maintenanceRoutes = require('./maintenanceRoutes');
 const medicineRoutes = require('./medicineRoutes');
+const processFlowRoutes = require('./processFlowRoutes');
 
 // Real SMS & Email Clients
 const twilioClient = (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN)
@@ -2338,6 +2339,7 @@ app.use('/api', sensorRoutes(pool, generateId, realTimeEvents));
 app.use('/api', complianceRoutes(pool, generateId, realTimeEvents));
 app.use('/api', maintenanceRoutes(pool, generateId, realTimeEvents, sendUniversalEmail));
 app.use('/api', medicineRoutes(pool, generateId, realTimeEvents));
+app.use('/api', processFlowRoutes(pool, generateId, realTimeEvents));
 
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, '0.0.0.0', () => {

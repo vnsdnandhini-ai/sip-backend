@@ -571,6 +571,34 @@ async function runMigrations() {
       );
     `);
 
+    // Medicine -> Raw Material Combination -> Process Flow -> Sequential Process Steps
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS medicine_process_flows (
+        id VARCHAR(255) PRIMARY KEY,
+        medicine_pk VARCHAR(255) NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+        flow_name VARCHAR(255) NOT NULL,
+        description TEXT,
+        dosage_form VARCHAR(255),
+        version_tag VARCHAR(50) DEFAULT 'v1.0',
+        selected_raw_material_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS medicine_process_steps (
+        id VARCHAR(255) PRIMARY KEY,
+        flow_id VARCHAR(255) NOT NULL REFERENCES medicine_process_flows(id) ON DELETE CASCADE,
+        step_order INTEGER NOT NULL,
+        step_name VARCHAR(255) NOT NULL,
+        description TEXT,
+        assigned_raw_material_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
     console.log('Schema check & workflow seeding complete.');
   } catch (err) {
     console.error('Migration failed:', err);
