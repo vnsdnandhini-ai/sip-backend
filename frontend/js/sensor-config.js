@@ -163,12 +163,10 @@
       selectedFlowId = '';
     }
 
-    // Auto-select first step when steps exist so configuration is immediately visible
+    // Keep selectedStepId only if it still exists in the active flow; otherwise stay collapsed until user clicks a step
     const flow = getSelectedFlow();
     const steps = (flow && flow.steps) || [];
-    if (steps.length > 0 && !steps.some((s) => s.id === selectedStepId)) {
-      selectedStepId = steps[0].id;
-    } else if (steps.length === 0) {
+    if (!steps.some((s) => s.id === selectedStepId)) {
       selectedStepId = '';
     }
   }
@@ -335,7 +333,7 @@
   }
 
   window.selectScStep = function selectScStep(stepId) {
-    selectedStepId = stepId;
+    selectedStepId = selectedStepId === stepId ? '' : stepId;
     renderStepsSequence();
     renderStepWorkspace();
   };
