@@ -288,6 +288,7 @@
   // =========================================================================
 
   function renderStepsSequence() {
+    const block = document.getElementById('scProcessStepsBlock');
     const container = document.getElementById('scStepsContainer');
     const badge = document.getElementById('scStepCountBadge');
     if (!container) return;
@@ -296,14 +297,12 @@
     const steps = (flow && flow.steps) || [];
     if (badge) badge.textContent = String(steps.length);
 
-    if (!flow) {
-      container.innerHTML = `<div class="pf-empty-card" style="width:100%;">Select a Medicine, Raw Material Combination, and Process Flow above (or create one on <a href="manufacturing-process.html">Process Workflow</a>).</div>`;
+    if (!flow || steps.length === 0) {
+      if (block) block.classList.add('hidden');
+      container.innerHTML = '';
       return;
     }
-    if (steps.length === 0) {
-      container.innerHTML = `<div class="pf-empty-card" style="width:100%;">No process steps configured for <strong>${esc(flow.flowName)}</strong>. Add steps on <a href="manufacturing-process.html">Process Workflow</a>.</div>`;
-      return;
-    }
+    if (block) block.classList.remove('hidden');
 
     container.innerHTML = steps
       .map((st, idx) => {
