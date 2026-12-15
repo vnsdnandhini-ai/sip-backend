@@ -72,25 +72,13 @@
       </header>
 
       <section class="content-section">
-        <!-- Mode Switcher + Add Sensor -->
-        <div class="pf-mode-tabs" style="justify-content:space-between;align-items:center;">
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="pf-mode-tab active" id="tabSensorConfig" onclick="switchSensorsPageMode('config')">
-              Sensor &amp; Data Configuration
-            </button>
-            <button type="button" class="pf-mode-tab" id="tabLegacyDevices" onclick="switchSensorsPageMode('devices')">
-              Hardware Device Streams
-            </button>
-          </div>
-          <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
-        </div>
-
         <!-- Milestone 2: Sensor & Data Configuration -->
         <div id="sensorConfigPanel">
-          <!-- Compact Configuration Summary -->
+          <!-- Compact Configuration Summary + Add Sensor -->
           <div class="pf-section-block" style="margin-bottom: 22px;">
-            <div class="pf-block-header">
+            <div class="pf-block-header" style="margin-bottom: 12px;">
               <h4>Configuration Summary</h4>
+              <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
             </div>
             <div id="scSummaryGrid" class="sc-summary-grid"></div>
           </div>
@@ -126,66 +114,7 @@
           <div id="scStepWorkspace" class="sc-step-workspace hidden"></div>
         </div>
 
-        <!-- Existing Hardware Device Streams (Preserved Intact) -->
-        <div id="legacyDevicesPanel" class="hidden">
-        <div class="section-header">
-          <div>
-            <h3>Sensor & Hardware Management</h3>
-            <p>Register hardware instruments, match where they connect in the manufacturing pipeline, and configure what parameters they capture.</p>
-          </div>
-          <div style="display: flex; gap: 8px;">
-            <button class="button button--secondary" onclick="pingAllSensors()">Ping All</button>
-            <button class="button button--primary" onclick="openSensorForm()">+ Add Sensor</button>
-          </div>
-        </div>
-
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <select id="stageFilterSelect" style="padding:0.45rem 0.75rem; font-size:0.85rem;" onchange="renderSensorsTable()">
-              <option value="all">All Process Stages</option>
-              <option value="Raw Material Receipt">Stage 1: Raw Material Receipt</option>
-              <option value="Dispensing">Stage 2: Dispensing</option>
-              <option value="Blending">Stage 3: Blending</option>
-              <option value="Granulation">Stage 4: Granulation</option>
-              <option value="Drying">Stage 5: Drying</option>
-              <option value="Final Blending">Stage 6: Final Blending</option>
-              <option value="Compression">Stage 7: Compression</option>
-              <option value="Final QC">Stage 8: Final QC</option>
-            </select>
-
-            <select id="protocolFilterSelect" style="padding:0.45rem 0.75rem; font-size:0.85rem;" onchange="renderSensorsTable()">
-              <option value="all">All Protocols</option>
-              <option value="HTTP REST">HTTP REST</option>
-              <option value="Modbus TCP">Modbus TCP</option>
-              <option value="RS485">RS-485</option>
-              <option value="MQTT">MQTT</option>
-              <option value="SSE Stream">SSE Stream</option>
-            </select>
-          </div>
-          <div style="font-size:0.85rem; color:#64748b;" id="sensorCountSummary"></div>
-        </div>
-
-        <div class="data-table-wrapper">
-          <table class="data-table" id="sensorsTable">
-            <thead>
-              <tr>
-                <th style="min-width: 170px;">Sensor / Device</th>
-                <th style="min-width: 105px;">Device ID</th>
-                <th style="min-width: 155px;">Process Stage & Location</th>
-                <th style="min-width: 125px;">Interface</th>
-                <th style="min-width: 165px;">Monitored Parameters</th>
-                <th style="text-align: center; min-width: 75px;">Status</th>
-                <th style="text-align: right; width: 195px; min-width: 190px;">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="sensorsTableBody">
-              <tr><td colspan="7" style="text-align: center; color: #64748b; padding: 24px;">Loading registered sensors...</td></tr>
-            </tbody>
-          </table>
-        </div>
-
         <!-- Workflow Step Navigator Footer -->
-        </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
           <button class="button button--secondary" onclick="window.location.href='batches.html'">
             ← Back to Batch Management
