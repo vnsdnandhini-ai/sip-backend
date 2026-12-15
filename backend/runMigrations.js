@@ -599,6 +599,71 @@ async function runMigrations() {
       );
     `);
 
+    // Sensor & Data Configuration Tables
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS sensor_master (
+        id VARCHAR(255) PRIMARY KEY,
+        sensor_name VARCHAR(255) NOT NULL,
+        sensor_type VARCHAR(255) NOT NULL,
+        sensor_code VARCHAR(255) NOT NULL UNIQUE,
+        device_id VARCHAR(255) NOT NULL UNIQUE,
+        manufacturer VARCHAR(255),
+        measurement_parameter VARCHAR(255) NOT NULL,
+        measurement_unit VARCHAR(100),
+        protocol VARCHAR(100) NOT NULL,
+        address_port VARCHAR(500),
+        description TEXT,
+        connection_status VARCHAR(50) DEFAULT 'Not Tested',
+        last_tested_at TIMESTAMPTZ,
+        last_reading_value VARCHAR(255),
+        last_reading_unit VARCHAR(100),
+        last_reading_at TIMESTAMPTZ,
+        last_error TEXT,
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS sensor_parameters (
+        id VARCHAR(255) PRIMARY KEY,
+        sensor_id VARCHAR(255) NOT NULL REFERENCES sensor_master(id) ON DELETE CASCADE,
+        parameter_name VARCHAR(255) NOT NULL,
+        unit VARCHAR(100),
+        min_limit NUMERIC,
+        max_limit NUMERIC,
+        created_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS process_step_sensors (
+        id VARCHAR(255) PRIMARY KEY,
+        flow_id VARCHAR(255) NOT NULL REFERENCES medicine_process_flows(id) ON DELETE CASCADE,
+        step_id VARCHAR(255) NOT NULL REFERENCES medicine_process_steps(id) ON DELETE CASCADE,
+        sensor_id VARCHAR(255) NOT NULL REFERENCES sensor_master(id) ON DELETE CASCADE,
+        assigned_at TIMESTAMPTZ DEFAULT now(),
+        UNIQUE(step_id, sensor_id)
+      );
+    `);
+
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS manual_entry_parameters (
+        id VARCHAR(255) PRIMARY KEY,
+        medicine_pk VARCHAR(255) NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+        flow_id VARCHAR(255) NOT NULL REFERENCES medicine_process_flows(id) ON DELETE CASCADE,
+        step_id VARCHAR(255) NOT NULL REFERENCES medicine_process_steps(id) ON DELETE CASCADE,
+        parameter_name VARCHAR(255) NOT NULL,
+        description TEXT,
+        unit VARCHAR(100),
+        input_type VARCHAR(100) DEFAULT 'Number',
+        entry_frequency VARCHAR(100) DEFAULT 'Per Batch',
+        is_required BOOLEAN DEFAULT true,
+        created_at TIMESTAMPTZ DEFAULT now(),
+        updated_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+
     console.log('Schema check & workflow seeding complete.');
   } catch (err) {
     console.error('Migration failed:', err);

@@ -21,7 +21,7 @@
       </div>
                     <nav class="nav-menu" id="navMenu">
           <button class="nav-link" data-page="dashboard">Dashboard</button>
-          <button class="nav-link" data-page="batches">Medicine & Batch Type</button>
+          <button class="nav-link" data-page="batches">Medicine & Batch Entry</button>
           <button class="nav-link" data-page="sensors">Sensor Data Entry</button>
           <button class="nav-link" data-page="workflow">Process Workflow</button>
           <div class="nav-collapsible" id="navParametersGroup">
@@ -72,6 +72,91 @@
       </header>
 
       <section class="content-section">
+        <!-- Mode Switcher -->
+        <div class="pf-mode-tabs">
+          <button type="button" class="pf-mode-tab active" id="tabSensorConfig" onclick="switchSensorsPageMode('config')">
+            Sensor &amp; Data Configuration
+          </button>
+          <button type="button" class="pf-mode-tab" id="tabLegacyDevices" onclick="switchSensorsPageMode('devices')">
+            Hardware Device Streams
+          </button>
+        </div>
+
+        <!-- Milestone 2: Sensor & Data Configuration -->
+        <div id="sensorConfigPanel">
+          <div class="section-header" style="margin-bottom: 16px;">
+            <div>
+              <h3>Sensor &amp; Data Configuration</h3>
+              <p>Connect registered sensors or manual data entry parameters to each configured process step.</p>
+            </div>
+            <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
+          </div>
+
+          <!-- A. Process Selection -->
+          <div class="pf-selector-card">
+            <div class="sc-selection-grid">
+              <div class="form-group">
+                <label for="scMedicineSelect">1. Medicine *</label>
+                <select id="scMedicineSelect" onchange="onScMedicineChange(this.value)">
+                  <option value="">Loading medicines...</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="scComboSelect">2. Raw Material Combination *</label>
+                <select id="scComboSelect" onchange="onScComboChange(this.value)">
+                  <option value="">Select medicine first</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="scFlowSelect">3. Process Flow *</label>
+                <select id="scFlowSelect" onchange="onScFlowChange(this.value)">
+                  <option value="">Select combination first</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- G. Configuration Summary -->
+          <div id="scSummaryGrid" class="sc-summary-grid"></div>
+
+          <!-- B. Process Step Selection -->
+          <div class="pf-section-block">
+            <div class="pf-block-header">
+              <h4>Process Steps <span id="scStepCountBadge" class="pf-count-pill">0</span></h4>
+            </div>
+            <div id="scStepsContainer" class="sc-steps-grid"></div>
+          </div>
+
+          <!-- Selected Step Workspace: D (Sensor Assignment) + E (Manual Data Entry) -->
+          <div id="scStepWorkspace" class="sc-step-workspace hidden"></div>
+
+          <!-- C & F. Sensor Master List & Connectivity Verification -->
+          <div class="pf-section-block" style="margin-top: 26px;">
+            <div class="pf-block-header">
+              <h4>Registered Sensors (Sensor Master) <span id="scSensorMasterCount" class="pf-count-pill">0</span></h4>
+              <button type="button" class="button button--primary btn-xs" onclick="openSensorMasterModal()">+ Add Sensor</button>
+            </div>
+            <div class="data-table-wrapper">
+              <table class="data-table" id="scSensorMasterTable">
+                <thead>
+                  <tr>
+                    <th>Sensor Name &amp; Model</th>
+                    <th>Sensor ID / Device ID</th>
+                    <th>Parameter &amp; Unit</th>
+                    <th>Protocol &amp; Address</th>
+                    <th>Connection Status</th>
+                    <th>Latest Reading</th>
+                    <th style="text-align:right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="scSensorMasterBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Existing Hardware Device Streams (Preserved Intact) -->
+        <div id="legacyDevicesPanel" class="hidden">
         <div class="section-header">
           <div>
             <h3>Sensor & Hardware Management</h3>
@@ -129,6 +214,7 @@
         </div>
 
         <!-- Workflow Step Navigator Footer -->
+        </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
           <button class="button button--secondary" onclick="window.location.href='batches.html'">
             ← Back to Batch Management
@@ -168,6 +254,7 @@
   <script src="js/app.js?v=2.6"></script>
   <script src="js/nav.js?v=2.6"></script>
   <script src="js/sensors.js?v=2.6"></script>
+  <script src="js/sensor-config.js?v=1.0"></script>
 </body>
 </html>
 
