@@ -632,50 +632,109 @@
     showScNotice(`Sensor assigned to Step ${step.stepOrder}: ${step.stepName}.`);
   }
 
+  let sensorWizardDraft = null;
+
   window.openSensorMasterModal = function openSensorMasterModal(sensorId = null) {
     document.getElementById('modalPanel')?.classList.remove('modal--wide');
     const existing = sensorId ? scSensors.find((s) => s.id === sensorId) : null;
-    const d = existing || {
-      sensorName: '',
-      sensorType: '',
-      sensorCode: '',
-      deviceId: '',
-      manufacturer: '',
-      measurementParameter: '',
-      measurementUnit: '',
-      protocol: 'HTTP REST',
-      addressPort: '',
-      description: '',
-    };
+    sensorWizardDraft = existing
+      ? { ...existing }
+      : {
+          sensorName: '',
+          sensorType: '',
+          sensorCode: '',
+          deviceId: '',
+          manufacturer: '',
+          measurementParameter: '',
+          measurementUnit: '',
+          protocol: 'HTTP REST',
+          addressPort: '',
+          description: '',
+        };
+    renderSensorWizardStep(sensorId, 1);
+  };
 
-    const protocols = ['HTTP REST', 'Modbus TCP', 'MQTT', 'OPC-UA', 'RS-485', 'SSE Stream', 'Serial / USB'];
-    const protoOpts = protocols
-      .map((p) => `<option value="${p}" ${d.protocol === p ? 'selected' : ''}>${p}</option>`)
-      .join('');
+  function renderSensorWizardStep(sensorId, stepNum) {
+    const d = sensorWizardDraft;
+    const isEdit = Boolean(sensorId);
+    const titlePrefix = isEdit ? `Edit Sensor (${esc(d.sensorName || 'Sensor')})` : 'Add Sensor';
+    const stepIndicator = `
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+        <span class="pf-step-num" style="background:${stepNum === 1 ? '#0f172a' : '#e2e8f0'};color:${stepNum === 1 ? '#fff' : '#475569'};">1. Identity</span>
+        <span class="pf-step-num" style="background:${stepNum === 2 ? '#0f172a' : '#e2e8f0'};color:${stepNum === 2 ? '#fff' : '#475569'};">2. Communication</span>
+        <span class="pf-step-num" style="background:${stepNum === 3 ? '#0f172a' : '#e2e8f0'};color:${stepNum === 3 ? '#fff' : '#475569'};">3. Measurement</span>
+      </div>
+    `;
+
+    if (stepNum === 1) {
+      openModal(
+        `${titlePrefix} — Step 1 of 3: Sensor Identity`,
+        `${stepIndicator}
+        <form class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label>Sensor Name *</label>
+            <input id="scSName" type="text" placeholder="e.g. Granulator Moisture NIR" value="${esc(d.sensorName)}" required />
+          </div>
+          <div class="form-group">
+            <label>Sensor Type / Model *</label>
+            <input id="scSType" type="text" placeholder="e.g. Brimrose Luminar 5030" value="${esc(d.sensorType)}" required />
+          </div>
+          <div class="form-group">
+            <label>Sensor ID *</label>
+            <input id="scSCode" type="text" placeholder="e.g. SENS-NIR-01" value="${esc(d.sensorCode)}" required />
+          </div>
+          <div class="form-group">
+            <label>Device ID *</label>
+            <input id="scSDevId" type="text" placeholder="e.g. DEV-NIR-01" value="${esc(d.deviceId)}" required />
+          </div>
+          <div class="form-group" style="grid-column:1/-1;">
+            <label>Manufacturer (Optional)</label>
+            <input id="scSMfg" type="text" placeholder="e.g. Brimrose / Mettler Toledo" value="${esc(d.manufacturer)}" />
+          </div>
+        </form>
+        <div class="form-actions" style="margin-top:16px;">
+          <button type="button" class="button button--secondary" onclick="closeModal()">Cancel</button>
+          <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 1, 2)">Next: Communication →</button>
+        </div>`
+      );
+      return;
+    }
+
+    if (stepNum === 2) {
+      const protocols = ['HTTP REST', 'Modbus TCP', 'MQTT', 'OPC-UA', 'RS-485', 'SSE Stream', 'Serial / USB'];
+      const protoOpts = protocols
+        .map((p) => `<option value="${p}" ${d.protocol === p ? 'selected' : ''}>${p}</option>`)
+        .join('');
+
+      openModal(
+        `${titlePrefix} — Step 2 of 3: Communication`,
+        `${stepIndicator}
+        <form class="panel-form" style="display:grid; grid-template-columns: 1fr; gap: 12px;">
+          <div class="form-group">
+            <label>Communication Protocol *</label>
+            <select id="scSProto" onchange="onWizardProtocolChange(this.value)">${protoOpts}</select>
+          </div>
+          <div class="form-group">
+            <label>Communication Address / Port</label>
+            <input id="scSAddr" type="text" placeholder="${esc(PROTOCOL_HINTS[d.protocol] || 'Address / Port')}" value="${esc(d.addressPort)}" />
+          </div>
+          <div class="form-group">
+            <label>Description (Optional)</label>
+            <textarea id="scSDesc" rows="2" placeholder="Location, calibration notes, or usage...">${esc(d.description)}</textarea>
+          </div>
+        </form>
+        <div class="form-actions" style="margin-top:16px;">
+          <button type="button" class="button button--secondary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 2, 1)">← Back</button>
+          <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 2, 3)">Next: Measurement →</button>
+        </div>`
+      );
+      return;
+    }
 
     openModal(
-      existing ? `Edit Sensor — ${esc(d.sensorName)}` : 'Add Sensor (Sensor Master)',
-      `<form id="scSensorForm" class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-        <div class="form-group">
-          <label>Sensor Name *</label>
-          <input id="scSName" type="text" placeholder="e.g. Granulator Moisture NIR" value="${esc(d.sensorName)}" required />
-        </div>
-        <div class="form-group">
-          <label>Sensor Type / Model *</label>
-          <input id="scSType" type="text" placeholder="e.g. Brimrose Luminar 5030" value="${esc(d.sensorType)}" required />
-        </div>
-        <div class="form-group">
-          <label>Sensor ID *</label>
-          <input id="scSCode" type="text" placeholder="e.g. SENS-NIR-01" value="${esc(d.sensorCode)}" required />
-        </div>
-        <div class="form-group">
-          <label>Device ID *</label>
-          <input id="scSDevId" type="text" placeholder="e.g. DEV-NIR-01" value="${esc(d.deviceId)}" required />
-        </div>
-        <div class="form-group">
-          <label>Manufacturer</label>
-          <input id="scSMfg" type="text" placeholder="e.g. Brimrose / Mettler Toledo" value="${esc(d.manufacturer)}" />
-        </div>
+      `${titlePrefix} — Step 3 of 3: Measurement`,
+      `${stepIndicator}
+      <form class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
         <div class="form-group">
           <label>Measurement Parameter *</label>
           <input id="scSParam" type="text" placeholder="e.g. Loss on Drying (LOD)" value="${esc(d.measurementParameter)}" required />
@@ -684,42 +743,66 @@
           <label>Measurement Unit</label>
           <input id="scSUnit" type="text" placeholder="e.g. % / °C / RPM" value="${esc(d.measurementUnit)}" />
         </div>
-        <div class="form-group">
-          <label>Communication Protocol *</label>
-          <select id="scSProto">${protoOpts}</select>
-        </div>
-        <div class="form-group" style="grid-column: 1/-1;">
-          <label>Communication Address / Port</label>
-          <input id="scSAddr" type="text" placeholder="${esc(PROTOCOL_HINTS[d.protocol] || 'Address / Port')}" value="${esc(d.addressPort)}" />
-        </div>
-        <div class="form-group" style="grid-column: 1/-1;">
-          <label>Description</label>
-          <textarea id="scSDesc" rows="2" placeholder="Location, calibration notes, or usage...">${esc(d.description)}</textarea>
-        </div>
-      </form>`,
-      existing ? 'Save Sensor' : 'Add Sensor',
-      () => submitSensorMasterForm(sensorId)
+      </form>
+      <div class="form-actions" style="margin-top:16px;">
+        <button type="button" class="button button--secondary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 3, 2)">← Back</button>
+        <button type="button" class="button button--primary" onclick="submitSensorMasterForm(${sensorId ? `'${esc(sensorId)}'` : 'null'})">${isEdit ? 'Save Sensor' : 'Save Sensor'}</button>
+      </div>`
     );
+  }
+
+  window.onWizardProtocolChange = function onWizardProtocolChange(proto) {
+    const addr = document.getElementById('scSAddr');
+    if (addr) addr.placeholder = PROTOCOL_HINTS[proto] || 'Address / Port';
   };
 
-  async function submitSensorMasterForm(sensorId) {
-    const payload = {
-      sensorName: document.getElementById('scSName').value.trim(),
-      sensorType: document.getElementById('scSType').value.trim(),
-      sensorCode: document.getElementById('scSCode').value.trim(),
-      deviceId: document.getElementById('scSDevId').value.trim(),
-      manufacturer: document.getElementById('scSMfg').value.trim(),
-      measurementParameter: document.getElementById('scSParam').value.trim(),
-      measurementUnit: document.getElementById('scSUnit').value.trim(),
-      protocol: document.getElementById('scSProto').value,
-      addressPort: document.getElementById('scSAddr').value.trim(),
-      description: document.getElementById('scSDesc').value.trim(),
-    };
+  window.advanceSensorWizardStep = function advanceSensorWizardStep(sensorId, fromStep, toStep) {
+    if (fromStep === 1) {
+      const sensorName = document.getElementById('scSName').value.trim();
+      const sensorType = document.getElementById('scSType').value.trim();
+      const sensorCode = document.getElementById('scSCode').value.trim();
+      const deviceId = document.getElementById('scSDevId').value.trim();
+      const manufacturer = document.getElementById('scSMfg').value.trim();
+      if (toStep > 1 && (!sensorName || !sensorType || !sensorCode || !deviceId)) {
+        alert('Sensor Name, Sensor Type / Model, Sensor ID, and Device ID are required.');
+        return;
+      }
+      Object.assign(sensorWizardDraft, { sensorName, sensorType, sensorCode, deviceId, manufacturer });
+    } else if (fromStep === 2) {
+      const protocol = document.getElementById('scSProto').value;
+      const addressPort = document.getElementById('scSAddr').value.trim();
+      const description = document.getElementById('scSDesc').value.trim();
+      Object.assign(sensorWizardDraft, { protocol, addressPort, description });
+    } else if (fromStep === 3) {
+      const measurementParameter = document.getElementById('scSParam').value.trim();
+      const measurementUnit = document.getElementById('scSUnit').value.trim();
+      Object.assign(sensorWizardDraft, { measurementParameter, measurementUnit });
+    }
+    renderSensorWizardStep(sensorId, toStep);
+  };
 
-    if (!payload.sensorName || !payload.sensorType || !payload.sensorCode || !payload.deviceId || !payload.measurementParameter) {
-      alert('Sensor Name, Sensor Type/Model, Sensor ID, Device ID, and Measurement Parameter are required.');
+  window.submitSensorMasterForm = async function submitSensorMasterForm(sensorId) {
+    const measurementParameter = document.getElementById('scSParam').value.trim();
+    const measurementUnit = document.getElementById('scSUnit').value.trim();
+    Object.assign(sensorWizardDraft, { measurementParameter, measurementUnit });
+
+    if (!sensorWizardDraft.measurementParameter) {
+      alert('Measurement Parameter is required.');
       return;
     }
+
+    const payload = {
+      sensorName: sensorWizardDraft.sensorName,
+      sensorType: sensorWizardDraft.sensorType,
+      sensorCode: sensorWizardDraft.sensorCode,
+      deviceId: sensorWizardDraft.deviceId,
+      manufacturer: sensorWizardDraft.manufacturer || '',
+      measurementParameter: sensorWizardDraft.measurementParameter,
+      measurementUnit: sensorWizardDraft.measurementUnit || '',
+      protocol: sensorWizardDraft.protocol,
+      addressPort: sensorWizardDraft.addressPort || '',
+      description: sensorWizardDraft.description || '',
+    };
 
     const base = getApiBase();
     try {
@@ -749,7 +832,7 @@
       console.error('Failed to save sensor:', err);
       alert('Failed to save sensor.');
     }
-  }
+  };
 
   window.viewSensorDetails = function viewSensorDetails(sensorId) {
     document.getElementById('modalPanel')?.classList.remove('modal--wide');
