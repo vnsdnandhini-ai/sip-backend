@@ -394,7 +394,7 @@
                   <td style="text-align:right;white-space:nowrap;">
                     <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test Connection</button>
                     <button type="button" class="button button--secondary btn-xs" onclick="openSensorParametersModal('${esc(s.id)}')">Params</button>
-                    <button type="button" class="table-action-button" title="Edit Sensor" onclick="openSensorMasterModal('${esc(s.id)}')">&#9998;</button>
+                    <button type="button" class="table-action-button" title="Edit Assignment" onclick="openEditAssignmentModal('${esc(a.id)}')">&#9998;</button>
                     <button type="button" class="table-action-button danger" title="Remove Assignment" onclick="removeStepSensorAssignment('${esc(a.id)}')">&#128465;</button>
                   </td>
                 </tr>
@@ -896,6 +896,62 @@
     await loadAllData();
     openSensorParametersModal(sensorId);
   };
+
+  window.openEditAssignmentModal = function openEditAssignmentModal(assignmentId) {
+    document.getElementById('modalPanel')?.classList.remove('modal--wide');
+    const flow = getSelectedFlow();
+    const assign = scAssignments.find((a) => a.id === assignmentId);
+    if (!flow || !assign) return;
+
+    const stepOpts = (flow.steps || [])
+      .map(
+        (st, idx) =>
+          `<option value="${esc(st.id)}" ${st.id === assign.stepId ? 'selected' : ''}>Step ${idx + 1}: ${esc(st.stepName)}</option>`
+      )
+      .join('');
+    const sensorOpts = scSensors
+      .map(
+        (s) =>
+          `<option value="${esc(s.id)}" ${s.id === assign.sensorId ? 'selected' : ''}>${esc(s.sensorName)} (${esc(s.sensorCode)})</option>`
+      )
+      .join('');
+
+    openModal(
+      'Edit Sensor Assignment',
+      `<form class="panel-form" style="display:grid;grid-template-columns:1fr;gap:12px;">
+        <div class="form-group">
+          <label>Assigned Process Step *</label>
+          <select id="scEditAssignStep">${stepOpts}</select>
+        </div>
+        <div class="form-group">
+          <label>Assigned Sensor *</label>
+          <select id="scEditAssignSensor">${sensorOpts}</select>
+        </div>
+      </form>`,
+      'Save Assignment',
+      () => submitEditAssignmentModal(assignmentId)
+    );
+  };
+
+  async function submitEditAssignmentModal(assignmentId) {
+    const stepId = document.getElementById('scEditAssignStep').value;
+    const sensorId = document.getElementById('scEditAssignSensor').value;
+    const base = getApiBase();
+    const res = await fetch(`${base}/api/process-step-sensors/${encodeURIComponent(assignmentId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stepId, sensorId }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      alert(body.error || 'Failed to update assignment.');
+      return;
+    }
+    closeModal();
+    await loadFlowSensorConfig();
+    renderAll();
+    showScNotice('Sensor assignment updated.');
+  }
 
   window.removeStepSensorAssignment = async function removeStepSensorAssignment(assignmentId) {
     if (!confirm('Remove this sensor assignment from the process step?')) return;

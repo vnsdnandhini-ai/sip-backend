@@ -749,6 +749,57 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
     }
   });
 
+  router.put('/process-step-sensors/:assignmentId', async (req, res) => {
+    const { assignmentId } = req.params;
+    const newStepId = req.body.stepId ? String(req.body.stepId).trim() : null;
+    const newSensorId = req.body.sensorId ? String(req.body.sensorId).trim() : null;
+    if (!newStepId && !newSensorId) {
+      return res.status(400).json({ error: 'stepId or sensorId is required.' });
+    }
+    try {
+      const curRes = await pool.query('SELECT * FROM process_step_sensors WHERE id = $1', [assignmentId]);
+      if (curRes.rows.length === 0) return res.status(404).json({ error: 'Assignment not found.' });
+      const cur = curRes.rows[0];
+      const targetStepId = newStepId || cur.step_id;
+      const targetSensorId = newSensorId || cur.sensor_id;
+
+      const dup = await pool.query(
+        'SELECT id FROM process_step_sensors WHERE id <> $1 AND step_id = $2 AND sensor_id = $3',
+        [assignmentId, targetStepId, targetSensorId]
+      );
+      if (dup.rows.length > 0) {
+        return res.status(409).json({ error: 'This sensor is already assigned to the selected process step.' });
+      }
+
+      await pool.query(
+        'UPDATE process_step_sensors SET step_id = $1, sensor_id = $2 WHERE id = $3',
+        [targetStepId, targetSensorId, assignmentId]
+      );
+      return res.json({ id: assignmentId, flowId: cur.flow_id, stepId: targetStepId, sensorId: targetSensorId });
+    } catch (err) {
+      if (isLocalFallbackError(err)) {
+        const store = readLocalStore();
+        const idx = store.processStepSensors.findIndex((a) => a.id === assignmentId);
+        if (idx === -1) return res.status(404).json({ error: 'Assignment not found.' });
+        const cur = store.processStepSensors[idx];
+        const targetStepId = newStepId || cur.stepId;
+        const targetSensorId = newSensorId || cur.sensorId;
+        if (
+          store.processStepSensors.some(
+            (a) => a.id !== assignmentId && a.stepId === targetStepId && a.sensorId === targetSensorId
+          )
+        ) {
+          return res.status(409).json({ error: 'This sensor is already assigned to the selected process step.' });
+        }
+        store.processStepSensors[idx] = { ...cur, stepId: targetStepId, sensorId: targetSensorId };
+        writeLocalStore(store);
+        return res.json(store.processStepSensors[idx]);
+      }
+      console.error('Failed to update assignment:', err);
+      return res.status(500).json({ error: 'Database error.' });
+    }
+  });
+
   router.delete('/process-step-sensors/:assignmentId', async (req, res) => {
     const { assignmentId } = req.params;
     try {
