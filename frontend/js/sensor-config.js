@@ -199,6 +199,7 @@
     renderStepsSequence();
     renderStepWorkspace();
     renderSummary();
+    renderSensorMasterTable();
   }
 
   // =========================================================================
@@ -509,6 +510,45 @@
       <div class="sc-summary-card"><div class="sc-summary-label">Connection Status</div><div class="sc-summary-val" style="font-size:1rem;padding-top:4px;">${esc(connStatusText)}</div></div>
       <div class="sc-summary-card"><div class="sc-summary-label">Manual Parameters</div><div class="sc-summary-val">${scManualParams.length}</div></div>
     `;
+  }
+
+  function renderSensorMasterTable() {
+    const body = document.getElementById('scSensorMasterBody');
+    const countEl = document.getElementById('scSensorMasterCount');
+    if (!body) return;
+    if (countEl) countEl.textContent = String(scSensors.length);
+
+    if (scSensors.length === 0) {
+      body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:20px;">No sensors registered yet. Click <strong>+ Add Sensor</strong> to register a sensor.</td></tr>`;
+      return;
+    }
+
+    body.innerHTML = scSensors
+      .map((s) => {
+        const readingText =
+          s.lastReadingValue !== null && s.lastReadingValue !== undefined && s.lastReadingValue !== ''
+            ? `${esc(s.lastReadingValue)} ${esc(s.lastReadingUnit || s.measurementUnit || '')}<div style="font-size:0.75rem;color:#64748b;">${s.lastReadingAt ? new Date(s.lastReadingAt).toLocaleString() : ''}</div>`
+            : `<span style="color:#94a3b8;">Not available</span>`;
+
+        return `
+          <tr>
+            <td><strong>${esc(s.sensorName)}</strong><div style="font-size:0.78rem;color:#64748b;">${esc(s.sensorType)}${s.manufacturer ? ` • ${esc(s.manufacturer)}` : ''}</div></td>
+            <td><span style="font-family:monospace;font-weight:600;">${esc(s.sensorCode)}</span><div style="font-size:0.78rem;color:#64748b;">Dev: ${esc(s.deviceId)}</div></td>
+            <td>${esc(s.measurementParameter)}${s.measurementUnit ? ` (${esc(s.measurementUnit)})` : ''}<div style="font-size:0.75rem;color:#64748b;">${(s.parameters || []).length} param(s)</div></td>
+            <td><strong>${esc(s.protocol)}</strong><div style="font-size:0.78rem;color:#64748b;">${esc(s.addressPort || '-')}</div></td>
+            <td>${statusBadgeHtml(s.connectionStatus)}${s.lastError ? `<div style="font-size:0.74rem;color:#b91c1c;margin-top:2px;">${esc(s.lastError)}</div>` : ''}</td>
+            <td>${readingText}</td>
+            <td style="text-align:right;white-space:nowrap;">
+              <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test</button>
+              <button type="button" class="button button--secondary btn-xs" onclick="viewSensorDetails('${esc(s.id)}')">View</button>
+              <button type="button" class="button button--secondary btn-xs" onclick="openSensorParametersModal('${esc(s.id)}')">Params</button>
+              <button type="button" class="table-action-button" title="Edit Sensor" onclick="openSensorMasterModal('${esc(s.id)}')">&#9998;</button>
+              <button type="button" class="table-action-button danger" title="Remove Sensor" onclick="deleteSensorMaster('${esc(s.id)}')">&#128465;</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
   }
 
   // =========================================================================
