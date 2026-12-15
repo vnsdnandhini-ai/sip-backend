@@ -72,22 +72,21 @@
       </header>
 
       <section class="content-section">
-        <!-- Mode Switcher -->
-        <div class="pf-mode-tabs">
-          <button type="button" class="pf-mode-tab active" id="tabSensorConfig" onclick="switchSensorsPageMode('config')">
-            Sensor &amp; Data Configuration
-          </button>
-          <button type="button" class="pf-mode-tab" id="tabLegacyDevices" onclick="switchSensorsPageMode('devices')">
-            Hardware Device Streams
-          </button>
+        <!-- Mode Switcher + Add Sensor -->
+        <div class="pf-mode-tabs" style="justify-content:space-between;align-items:center;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="pf-mode-tab active" id="tabSensorConfig" onclick="switchSensorsPageMode('config')">
+              Sensor &amp; Data Configuration
+            </button>
+            <button type="button" class="pf-mode-tab" id="tabLegacyDevices" onclick="switchSensorsPageMode('devices')">
+              Hardware Device Streams
+            </button>
+          </div>
+          <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
         </div>
 
         <!-- Milestone 2: Sensor & Data Configuration -->
         <div id="sensorConfigPanel">
-          <div style="display:flex;justify-content:flex-end;margin-bottom: 14px;">
-            <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
-          </div>
-
           <!-- Compact Configuration Summary -->
           <div class="pf-section-block" style="margin-bottom: 22px;">
             <div class="pf-block-header">
