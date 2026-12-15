@@ -172,6 +172,12 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
     if (parts.length === 2 && /^\d+$/.test(parts[1])) {
       return { host: parts[0], port: Number(parts[1]) };
     }
+    // Plain IP / hostname without port -> use protocol default port
+    if (!raw.includes(' ') && !raw.includes('/')) {
+      const defaultPort =
+        protocol === 'Modbus TCP' ? 502 : protocol === 'MQTT' ? 1883 : protocol === 'OPC-UA' ? 4840 : 80;
+      return { host: raw, port: defaultPort };
+    }
     return null;
   }
 
@@ -525,12 +531,36 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
       const addr = String(sensor.addressPort || '').trim();
       const proto = String(sensor.protocol || '').trim();
 
-      if ((proto === 'HTTP REST' || proto === 'SSE Stream') && (addr.startsWith('http://') || addr.startsWith('https://'))) {
+      if ((proto === 'HTTP REST' || proto === 'SSE Stream') && addr) {
+        const normalizedUrl =
+          addr.startsWith('http://') || addr.startsWith('https://') ? addr : `http://${addr}`;
         try {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 3500);
-          const r = await fetch(addr, { method: 'GET', signal: controller.signal });
+          let r = await fetch(normalizedUrl, { method: 'GET', signal: controller.signal });
           clearTimeout(timer);
+
+          // If bare IP/host returned 404 on '/', also check common ESP/sensor paths (/status, /health)
+          if (!r.ok && r.status === 404) {
+            try {
+              const u = new URL(normalizedUrl);
+              if (u.pathname === '/' || u.pathname === '') {
+                for (const probePath of ['/status', '/health', '/api/health']) {
+                  const c2 = new AbortController();
+                  const t2 = setTimeout(() => c2.abort(), 2000);
+                  const r2 = await fetch(`${u.origin}${probePath}`, { method: 'GET', signal: c2.signal }).catch(() => null);
+                  clearTimeout(t2);
+                  if (r2 && r2.ok) {
+                    r = r2;
+                    break;
+                  }
+                }
+              }
+            } catch (_) {
+              // ignore URL parse issues
+            }
+          }
+
           if (r.ok) {
             connectionStatus = 'Connected';
             try {
@@ -542,15 +572,15 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
                 lastReadingAt = json?.timestamp || now;
               }
             } catch (_) {
-              // Non-JSON health endpoint is still Connected
+              // Non-JSON health/HTML/stream endpoint is still Connected
             }
           } else {
             connectionStatus = 'Error';
-            lastError = `Endpoint returned HTTP ${r.status}`;
+            lastError = `Endpoint (${normalizedUrl}) returned HTTP ${r.status}`;
           }
         } catch (fetchErr) {
           connectionStatus = 'Disconnected';
-          lastError = fetchErr.name === 'AbortError' ? 'Connection timed out (3.5s)' : fetchErr.message;
+          lastError = fetchErr.name === 'AbortError' ? `Connection timed out (${normalizedUrl})` : fetchErr.message;
         }
       } else if (proto === 'Modbus TCP' || proto === 'MQTT' || proto === 'OPC-UA') {
         const parsed = parseHostPort(addr, proto);

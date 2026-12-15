@@ -537,7 +537,10 @@
       .join('');
   }
 
+  let activeSensorPopupId = null;
+
   window.openSensorDetailPopup = function openSensorDetailPopup(sensorId) {
+    activeSensorPopupId = sensorId;
     document.getElementById('modalPanel')?.classList.remove('modal--wide');
     const s = scSensors.find((x) => x.id === sensorId);
     if (!s) return;
@@ -1155,6 +1158,10 @@
       }
       closeModal();
       await loadAllData();
+      const panel = document.getElementById('modalPanel');
+      if (activeSensorPopupId === sensorId && panel && !panel.classList.contains('hidden')) {
+        openSensorDetailPopup(sensorId);
+      }
       showScNotice('Sensor removed.');
     } catch (err) {
       console.error('Failed to delete sensor:', err);
@@ -1174,6 +1181,10 @@
         return;
       }
       await loadAllData();
+      const panel = document.getElementById('modalPanel');
+      if (activeSensorPopupId === sensorId && panel && !panel.classList.contains('hidden')) {
+        openSensorDetailPopup(sensorId);
+      }
       showScNotice(
         `Connection test for "${updated.sensorName}": ${updated.connectionStatus}${updated.lastError ? ` — ${updated.lastError}` : ''}`,
         updated.connectionStatus === 'Error' || updated.connectionStatus === 'Disconnected'
