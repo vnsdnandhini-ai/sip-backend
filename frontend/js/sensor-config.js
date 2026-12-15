@@ -349,15 +349,12 @@
     const flow = getSelectedFlow();
     const step = getSelectedStep();
 
-    if (!flow) {
-      ws.innerHTML = `<div class="pf-empty-card">Select a process flow to view its process steps.</div>`;
+    if (!flow || !step) {
+      ws.classList.add('hidden');
+      ws.innerHTML = '';
       return;
     }
-
-    if (!step) {
-      ws.innerHTML = `<div class="pf-empty-card">Click any <strong>Process Step</strong> card in Section 2 above to configure its online sensors and manual data entry parameters.</div>`;
-      return;
-    }
+    ws.classList.remove('hidden');
 
     const rmMap = new Map();
     ((med && med.rawMaterials) || []).forEach((rm) => rmMap.set(rm.id, rm.materialName));

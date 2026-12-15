@@ -84,54 +84,51 @@
 
         <!-- Milestone 2: Sensor & Data Configuration -->
         <div id="sensorConfigPanel">
-          <div class="section-header" style="margin-bottom: 16px;">
+          <div class="section-header" style="margin-bottom: 18px;">
             <div>
               <h3>Sensor &amp; Data Configuration</h3>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="button button--secondary" onclick="openSensorMasterDirectoryModal()">Sensor Master (<span id="scMasterBtnCount">0</span>)</button>
               <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
             </div>
           </div>
 
-          <!-- Compact Process Filter Row -->
-          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;align-items:center;">
-            <select id="scMedicineSelect" onchange="onScMedicineChange(this.value)" style="flex:1;min-width:190px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
-              <option value="">Loading medicines...</option>
-            </select>
-            <select id="scComboSelect" onchange="onScComboChange(this.value)" style="flex:1;min-width:190px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
-              <option value="">Select medicine first</option>
-            </select>
-            <select id="scFlowSelect" onchange="onScFlowChange(this.value)" style="flex:1;min-width:190px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
-              <option value="">Select combination first</option>
-            </select>
-          </div>
-
-          <!-- SECTION 2: Process Flow Visualization -->
+          <!-- Registered Sensors (Compact Aesthetic Grid like Medicine Entry) -->
           <div class="pf-section-block">
-            <div class="pf-block-header">
-              <h4>Section 2 • Process Flow Visualization <span id="scStepCountBadge" class="pf-count-pill">0</span></h4>
-            </div>
-            <div id="scStepsContainer" class="sc-flow-sequence"></div>
-          </div>
-
-          <!-- SECTIONS 3, 4, 5: Selected Process Step -> Sensor Configuration -> Manual Data Entry -->
-          <div id="scStepWorkspace" class="sc-step-workspace"></div>
-
-          <!-- SECTION 6: Configuration Summary -->
-          <div class="pf-section-block" style="margin-top: 22px;">
-            <div class="pf-block-header">
-              <h4>Section 6 • Configuration Summary</h4>
-            </div>
-            <div id="scSummaryGrid" class="sc-summary-grid"></div>
-          </div>
-
-          <!-- Registered Sensors (Sensor Master) -->
-          <div class="pf-section-block" style="margin-top: 22px;">
             <div class="pf-block-header">
               <h4>Registered Sensors <span id="scSensorMasterCount" class="pf-count-pill">0</span></h4>
             </div>
             <div id="scSensorMasterGrid" class="medicine-hierarchy-container"></div>
+          </div>
+
+          <!-- Process Steps (with compact inline Medicine / Flow filter) -->
+          <div class="pf-section-block" style="margin-top: 24px;">
+            <div class="pf-block-header" style="flex-wrap:wrap;gap:10px;">
+              <h4>Process Steps <span id="scStepCountBadge" class="pf-count-pill">0</span></h4>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <select id="scMedicineSelect" onchange="onScMedicineChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.84rem;">
+                  <option value="">Medicine</option>
+                </select>
+                <select id="scComboSelect" onchange="onScComboChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.84rem;">
+                  <option value="">Raw Material Combination</option>
+                </select>
+                <select id="scFlowSelect" onchange="onScFlowChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.84rem;">
+                  <option value="">Process Flow</option>
+                </select>
+              </div>
+            </div>
+            <div id="scStepsContainer" class="sc-flow-sequence"></div>
+          </div>
+
+          <!-- Selected Step Workspace (appears cleanly when a step is clicked) -->
+          <div id="scStepWorkspace" class="sc-step-workspace hidden"></div>
+
+          <!-- Compact Configuration Summary -->
+          <div class="pf-section-block" style="margin-top: 24px;">
+            <div class="pf-block-header">
+              <h4>Configuration Summary</h4>
+            </div>
+            <div id="scSummaryGrid" class="sc-summary-grid"></div>
           </div>
         </div>
 
