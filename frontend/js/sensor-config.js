@@ -513,43 +513,71 @@
   }
 
   function renderSensorMasterTable() {
-    const body = document.getElementById('scSensorMasterBody');
+    const grid = document.getElementById('scSensorMasterGrid');
     const countEl = document.getElementById('scSensorMasterCount');
-    if (!body) return;
+    if (!grid) return;
     if (countEl) countEl.textContent = String(scSensors.length);
 
     if (scSensors.length === 0) {
-      body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:20px;">No sensors registered yet. Click <strong>+ Add Sensor</strong> to register a sensor.</td></tr>`;
+      grid.innerHTML = `<div class="hierarchy-empty-note" style="grid-column:1/-1;text-align:center;padding:24px;">No sensors registered yet. Click <strong>+ Add Sensor</strong> to register a sensor.</div>`;
       return;
     }
 
-    body.innerHTML = scSensors
-      .map((s) => {
-        const readingText =
-          s.lastReadingValue !== null && s.lastReadingValue !== undefined && s.lastReadingValue !== ''
-            ? `${esc(s.lastReadingValue)} ${esc(s.lastReadingUnit || s.measurementUnit || '')}<div style="font-size:0.75rem;color:#64748b;">${s.lastReadingAt ? new Date(s.lastReadingAt).toLocaleString() : ''}</div>`
-            : `<span style="color:#94a3b8;">Not available</span>`;
-
-        return `
-          <tr>
-            <td><strong>${esc(s.sensorName)}</strong><div style="font-size:0.78rem;color:#64748b;">${esc(s.sensorType)}${s.manufacturer ? ` • ${esc(s.manufacturer)}` : ''}</div></td>
-            <td><span style="font-family:monospace;font-weight:600;">${esc(s.sensorCode)}</span><div style="font-size:0.78rem;color:#64748b;">Dev: ${esc(s.deviceId)}</div></td>
-            <td>${esc(s.measurementParameter)}${s.measurementUnit ? ` (${esc(s.measurementUnit)})` : ''}<div style="font-size:0.75rem;color:#64748b;">${(s.parameters || []).length} param(s)</div></td>
-            <td><strong>${esc(s.protocol)}</strong><div style="font-size:0.78rem;color:#64748b;">${esc(s.addressPort || '-')}</div></td>
-            <td>${statusBadgeHtml(s.connectionStatus)}${s.lastError ? `<div style="font-size:0.74rem;color:#b91c1c;margin-top:2px;">${esc(s.lastError)}</div>` : ''}</td>
-            <td>${readingText}</td>
-            <td style="text-align:right;white-space:nowrap;">
-              <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test</button>
-              <button type="button" class="button button--secondary btn-xs" onclick="viewSensorDetails('${esc(s.id)}')">View</button>
-              <button type="button" class="button button--secondary btn-xs" onclick="openSensorParametersModal('${esc(s.id)}')">Params</button>
-              <button type="button" class="table-action-button" title="Edit Sensor" onclick="openSensorMasterModal('${esc(s.id)}')">&#9998;</button>
-              <button type="button" class="table-action-button danger" title="Remove Sensor" onclick="deleteSensorMaster('${esc(s.id)}')">&#128465;</button>
-            </td>
-          </tr>
-        `;
-      })
+    grid.innerHTML = scSensors
+      .map(
+        (s) => `
+          <div class="medicine-compact-box" onclick="openSensorDetailPopup('${esc(s.id)}')">
+            <div>
+              <div class="medicine-compact-name">${esc(s.sensorName)}</div>
+              <div class="medicine-compact-sub">${esc(s.sensorCode)} • ${esc(s.measurementParameter)}${s.measurementUnit ? ` (${esc(s.measurementUnit)})` : ''}</div>
+            </div>
+            <div class="medicine-compact-counts">
+              ${esc(s.protocol)} • ${esc(s.connectionStatus || 'Not Tested')}
+            </div>
+          </div>
+        `
+      )
       .join('');
   }
+
+  window.openSensorDetailPopup = function openSensorDetailPopup(sensorId) {
+    document.getElementById('modalPanel')?.classList.remove('modal--wide');
+    const s = scSensors.find((x) => x.id === sensorId);
+    if (!s) return;
+    const paramsHtml = (s.parameters || [])
+      .map((p) => `<li><strong>${esc(p.parameterName)}</strong>${p.unit ? ` (${esc(p.unit)})` : ''}${p.minLimit !== null || p.maxLimit !== null ? ` • Limits: ${p.minLimit ?? '-'} to ${p.maxLimit ?? '-'}` : ''}</li>`)
+      .join('');
+    const readingText =
+      s.lastReadingValue !== null && s.lastReadingValue !== undefined && s.lastReadingValue !== ''
+        ? `${esc(s.lastReadingValue)} ${esc(s.lastReadingUnit || s.measurementUnit || '')}`
+        : 'Not available';
+
+    openModal(
+      esc(s.sensorName),
+      `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:0.88rem;">
+        <div><strong>Sensor ID:</strong> ${esc(s.sensorCode)}</div>
+        <div><strong>Device ID:</strong> ${esc(s.deviceId)}</div>
+        <div><strong>Type / Model:</strong> ${esc(s.sensorType)}</div>
+        <div><strong>Manufacturer:</strong> ${esc(s.manufacturer || '-')}</div>
+        <div><strong>Protocol:</strong> ${esc(s.protocol)}</div>
+        <div><strong>Address / Port:</strong> ${esc(s.addressPort || '-')}</div>
+        <div><strong>Status:</strong> ${statusBadgeHtml(s.connectionStatus)}</div>
+        <div><strong>Latest Reading:</strong> ${readingText}</div>
+        ${s.lastError ? `<div style="grid-column:1/-1;color:#b91c1c;"><strong>Error:</strong> ${esc(s.lastError)}</div>` : ''}
+        <div style="grid-column:1/-1;"><strong>Description:</strong> ${esc(s.description || '-')}</div>
+        <div style="grid-column:1/-1;"><strong>Parameters:</strong><ul style="margin:6px 0 0 18px;">${paramsHtml}</ul></div>
+      </div>
+      <div class="form-actions" style="margin-top:16px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test Connection</button>
+          <button type="button" class="button button--secondary btn-xs" onclick="openSensorParametersModal('${esc(s.id)}')">Params</button>
+          <button type="button" class="button button--secondary btn-xs" onclick="openSensorMasterModal('${esc(s.id)}')">Edit</button>
+          <button type="button" class="button button--secondary btn-xs" style="color:#b91c1c;" onclick="deleteSensorMaster('${esc(s.id)}')">Remove</button>
+        </div>
+        <button type="button" class="button button--secondary" onclick="closeModal()">Close</button>
+      </div>`
+    );
+  };
 
   // =========================================================================
   // Modals: Sensor Master Directory, Add/Edit Sensor, Assign Sensor, Parameters
