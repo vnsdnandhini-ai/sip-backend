@@ -207,6 +207,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
     const protocol = String(req.body.protocol || '').trim();
     const addressPort = String(req.body.addressPort || '').trim();
     const description = String(req.body.description || '').trim();
+    const minLimit = req.body.minLimit !== '' && req.body.minLimit !== undefined && req.body.minLimit !== null ? Number(req.body.minLimit) : null;
+    const maxLimit = req.body.maxLimit !== '' && req.body.maxLimit !== undefined && req.body.maxLimit !== null ? Number(req.body.maxLimit) : null;
 
     if (!sensorName || !sensorType || !sensorCode || !deviceId || !measurementParameter || !protocol) {
       return res.status(400).json({
@@ -250,9 +252,9 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
         ]
       );
       const pRes = await pool.query(
-        `INSERT INTO sensor_parameters (id, sensor_id, parameter_name, unit, created_at)
-         VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-        [paramId, id, measurementParameter, measurementUnit, now]
+        `INSERT INTO sensor_parameters (id, sensor_id, parameter_name, unit, min_limit, max_limit, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+        [paramId, id, measurementParameter, measurementUnit, minLimit, maxLimit, now]
       );
       invalidateStateCache();
       return res.status(201).json({
@@ -298,8 +300,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
           sensorId: id,
           parameterName: measurementParameter,
           unit: measurementUnit,
-          minLimit: null,
-          maxLimit: null,
+          minLimit,
+          maxLimit,
           createdAt: now,
         };
         store.sensorMaster.push(sensor);
@@ -324,6 +326,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
     const protocol = String(req.body.protocol || '').trim();
     const addressPort = String(req.body.addressPort || '').trim();
     const description = String(req.body.description || '').trim();
+    const minLimit = req.body.minLimit !== '' && req.body.minLimit !== undefined && req.body.minLimit !== null ? Number(req.body.minLimit) : null;
+    const maxLimit = req.body.maxLimit !== '' && req.body.maxLimit !== undefined && req.body.maxLimit !== null ? Number(req.body.maxLimit) : null;
 
     if (!sensorName || !sensorType || !sensorCode || !deviceId || !measurementParameter || !protocol) {
       return res.status(400).json({
