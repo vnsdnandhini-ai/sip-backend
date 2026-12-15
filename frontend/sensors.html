@@ -93,19 +93,19 @@
 
           <!-- Process Steps -->
           <div class="pf-section-block" id="scProcessStepsBlock" style="margin-top: 24px;">
-            <div class="pf-block-header" style="margin-bottom: 10px;">
+            <div class="pf-block-header" style="margin-bottom: 12px; gap: 12px; flex-wrap: wrap;">
               <h4>Process Steps <span id="scStepCountBadge" class="pf-count-pill">0</span></h4>
-            </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-              <select id="scMedicineSelect" onchange="onScMedicineChange(this.value)" style="flex:1;min-width:180px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.86rem;">
-                <option value="">Medicine</option>
-              </select>
-              <select id="scComboSelect" onchange="onScComboChange(this.value)" style="flex:1;min-width:180px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.86rem;">
-                <option value="">Raw Material Combination</option>
-              </select>
-              <select id="scFlowSelect" onchange="onScFlowChange(this.value)" style="flex:1;min-width:180px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.86rem;">
-                <option value="">Process Flow</option>
-              </select>
+              <div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;">
+                <select id="scMedicineSelect" onchange="onScMedicineChange(this.value)" style="width:auto;max-width:165px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.8rem;">
+                  <option value="">Medicine</option>
+                </select>
+                <select id="scComboSelect" onchange="onScComboChange(this.value)" style="width:auto;max-width:165px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.8rem;">
+                  <option value="">Combination</option>
+                </select>
+                <select id="scFlowSelect" onchange="onScFlowChange(this.value)" style="width:auto;max-width:155px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.8rem;">
+                  <option value="">Process Flow</option>
+                </select>
+              </div>
             </div>
             <div id="scStepsContainer" class="sc-flow-sequence"></div>
           </div>
