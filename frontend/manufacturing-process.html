@@ -64,12 +64,8 @@
           <h2 id="pageTitle">Process Workflow & Monitoring Studio</h2>
           <div class="topbar-breadcrumb">Cloud-Connected Pharmaceutical QMS & Generic Workflow Engine</div>
         </div>
-        <div class="topbar-right" style="flex-wrap: wrap; gap: 8px;">
-          <button class="button button--secondary" style="white-space: nowrap; padding: 0.55rem 0.95rem; font-size: 0.85rem;" onclick="window.location.href='cgmp-standards.html'">cGMP Standards Hub</button>
-          <button class="button button--secondary" style="white-space: nowrap; padding: 0.55rem 0.95rem; font-size: 0.85rem;" onclick="openIndustrialNormsModal()">Industrial Norms Matrix</button>
-          <button class="button button--secondary" style="white-space: nowrap; padding: 0.55rem 0.95rem; font-size: 0.85rem;" onclick="openWorkflowConfigModal()">Configure Workflow</button>
-          <button class="button button--secondary" style="white-space: nowrap; padding: 0.55rem 0.95rem; font-size: 0.85rem;" onclick="window.location.href='batches.html'">Manage Batches</button>
-          <button class="button button--secondary" style="white-space: nowrap; padding: 0.55rem 0.95rem; font-size: 0.85rem;" id="signOutButton">Sign Out</button>
+        <div class="topbar-right">
+          <button class="button button--secondary" id="signOutButton">Sign Out</button>
         </div>
       </header>
 
@@ -204,16 +200,11 @@
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
           <button class="button button--secondary" onclick="window.location.href='sensors.html'">
-            ← Back to Sensors & Hardware
+            ← Back to Sensor Data Entry
           </button>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <button class="button button--secondary" onclick="openIndustrialNormsModal()">
-              View Regulatory Compliance Matrix
-            </button>
-            <button class="button button--primary" onclick="window.location.href='monitoring.html'">
-              Proceed to Monitoring Points
-            </button>
-          </div>
+          <button class="button button--primary" onclick="window.location.href='monitoring.html'">
+            Proceed to Monitoring Points →
+          </button>
         </div>
       </section>
     </main>
