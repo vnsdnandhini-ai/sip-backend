@@ -163,10 +163,12 @@
       selectedFlowId = '';
     }
 
-    // Preserve selectedStepId only if it still exists in the active flow; otherwise require user to click a step
+    // Auto-select first step when steps exist so configuration is immediately visible
     const flow = getSelectedFlow();
     const steps = (flow && flow.steps) || [];
-    if (!steps.some((s) => s.id === selectedStepId)) {
+    if (steps.length > 0 && !steps.some((s) => s.id === selectedStepId)) {
+      selectedStepId = steps[0].id;
+    } else if (steps.length === 0) {
       selectedStepId = '';
     }
   }
@@ -288,7 +290,6 @@
   // =========================================================================
 
   function renderStepsSequence() {
-    const block = document.getElementById('scProcessStepsBlock');
     const container = document.getElementById('scStepsContainer');
     const badge = document.getElementById('scStepCountBadge');
     if (!container) return;
@@ -297,12 +298,14 @@
     const steps = (flow && flow.steps) || [];
     if (badge) badge.textContent = String(steps.length);
 
-    if (!flow || steps.length === 0) {
-      if (block) block.classList.add('hidden');
-      container.innerHTML = '';
+    if (!flow) {
+      container.innerHTML = `<div class="pf-empty-card" style="width:100%;">No process flow selected. Create one on <a href="manufacturing-process.html">Process Workflow</a>.</div>`;
       return;
     }
-    if (block) block.classList.remove('hidden');
+    if (steps.length === 0) {
+      container.innerHTML = `<div class="pf-empty-card" style="width:100%;">No process steps configured for <strong>${esc(flow.flowName)}</strong> yet. Add steps on <a href="manufacturing-process.html">Process Workflow</a>.</div>`;
+      return;
+    }
 
     container.innerHTML = steps
       .map((st, idx) => {
