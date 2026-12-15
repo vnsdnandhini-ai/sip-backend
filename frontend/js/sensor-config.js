@@ -529,7 +529,7 @@
               <div class="medicine-compact-sub">${esc(s.sensorCode)} • ${esc(s.measurementParameter)}${s.measurementUnit ? ` (${esc(s.measurementUnit)})` : ''}</div>
             </div>
             <div class="medicine-compact-counts">
-              ${esc(s.protocol)} • ${esc(s.connectionStatus || 'Not Tested')}
+              ${esc(s.protocol)}${s.processStage ? ` • ${esc(s.processStage)}` : ''}${s.manufacturingLine ? ` (${esc(s.manufacturingLine)})` : ''} • ${esc(s.connectionStatus || 'Not Tested')}
             </div>
           </div>
         `
@@ -561,6 +561,9 @@
         <div><strong>Manufacturer:</strong> ${esc(s.manufacturer || '-')}</div>
         <div><strong>Protocol:</strong> ${esc(s.protocol)}</div>
         <div><strong>Address / Port:</strong> ${esc(s.addressPort || '-')}</div>
+        <div><strong>Process Stage:</strong> ${esc(s.processStage || '-')}</div>
+        <div><strong>Manufacturing Line:</strong> ${esc(s.manufacturingLine || '-')}</div>
+        <div><strong>Station / Location:</strong> ${esc(s.stationLocation || '-')}</div>
         <div><strong>Status:</strong> ${statusBadgeHtml(s.connectionStatus)}</div>
         <div><strong>Latest Reading:</strong> ${readingText}</div>
         ${s.lastError ? `<div style="grid-column:1/-1;color:#b91c1c;"><strong>Error:</strong> ${esc(s.lastError)}</div>` : ''}
@@ -716,7 +719,9 @@
           medicinePk: med ? med.id : '',
           flowId: flow ? flow.id : '',
           stepId: step ? step.id : '',
-          location: '',
+          processStage: existing.processStage || '',
+          manufacturingLine: existing.manufacturingLine || '',
+          stationLocation: existing.stationLocation || '',
           minLimit: firstParam.minLimit ?? '',
           maxLimit: firstParam.maxLimit ?? '',
         }
@@ -724,7 +729,9 @@
           medicinePk: med ? med.id : (scMedicines[0] ? scMedicines[0].id : ''),
           flowId: flow ? flow.id : '',
           stepId: step ? step.id : '',
-          location: '',
+          processStage: step ? step.stepName : '',
+          manufacturingLine: 'Line 1 - Granulation',
+          stationLocation: '',
           sensorName: '',
           sensorType: '',
           sensorCode: '',
@@ -738,7 +745,7 @@
           maxLimit: '',
           description: '',
         };
-    renderSensorWizardStep(sensorId, existing ? 3 : 1);
+    renderSensorWizardStep(sensorId, existing ? 2 : 1);
   };
 
   function renderSensorWizardStep(sensorId, stepNum) {
@@ -805,7 +812,7 @@
         </form>
         <div class="form-actions" style="margin-top:16px;">
           <button type="button" class="button button--secondary" onclick="closeModal()">Cancel</button>
-          <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(null, 1, 2)">Next: Stage &amp; Location →</button>
+          <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 1, 2)">Next: Stage &amp; Location →</button>
         </div>`
       );
       return;
@@ -818,7 +825,7 @@
       if (!d.stepId && steps.length > 0) d.stepId = steps[0].id;
       const stepOpts =
         steps.length === 0
-          ? '<option value="">No steps in selected flow (register in Sensor Master only)</option>'
+          ? '<option value="">No configured flow steps (use Process Stage below)</option>'
           : steps
               .map(
                 (st, idx) =>
@@ -826,22 +833,59 @@
               )
               .join('');
 
+      const standardStages = [
+        'Raw Material Receipt',
+        'Dispensing',
+        'Blending',
+        'Granulation',
+        'Drying',
+        'Final Blending',
+        'Compression',
+        'Coating',
+        'Packaging',
+        'Final QC',
+      ];
+      const stageOpts = [
+        '<option value="">-- Select Process Stage --</option>',
+        ...standardStages.map(
+          (st) => `<option value="${esc(st)}" ${d.processStage === st ? 'selected' : ''}>${esc(st)}</option>`
+        ),
+      ].join('');
+
+      const lineOpts = [
+        'Line 1 - Granulation',
+        'Line 2 - Compression',
+        'Line 3 - Coating',
+        'Line 4 - Packaging',
+        'QC Lab / Analytical',
+      ]
+        .map((ln) => `<option value="${esc(ln)}" ${d.manufacturingLine === ln ? 'selected' : ''}>${esc(ln)}</option>`)
+        .join('');
+
       openModal(
-        `${titlePrefix} — Step 2: Select Stage & Location`,
+        `${titlePrefix} — Step 2: Select Stage & Line`,
         `${stepIndicator}
-        <form class="panel-form" style="display:grid; grid-template-columns: 1fr; gap: 12px;">
-          <div class="form-group">
-            <label>Process Step / Stage</label>
-            <select id="scWizStep">${stepOpts}</select>
+        <form class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group" style="grid-column:1/-1;">
+            <label>Flow Step (Optional)</label>
+            <select id="scWizStep" onchange="onWizStepChange(this)">${stepOpts}</select>
           </div>
           <div class="form-group">
-            <label>Station / Location (Optional)</label>
-            <input id="scWizLoc" type="text" placeholder="e.g. Line 1 • Granulation Suite" value="${esc(d.location)}" />
+            <label>Process Stage *</label>
+            <select id="scWizStage">${stageOpts}</select>
+          </div>
+          <div class="form-group">
+            <label>Manufacturing Line *</label>
+            <select id="scWizLine">${lineOpts}</select>
+          </div>
+          <div class="form-group" style="grid-column:1/-1;">
+            <label>Station / Location</label>
+            <input id="scWizLoc" type="text" placeholder="e.g. STATION-01 • Conveyor Belt Zone A" value="${esc(d.stationLocation)}" />
           </div>
         </form>
         <div class="form-actions" style="margin-top:16px;">
-          <button type="button" class="button button--secondary" onclick="advanceSensorWizardStep(null, 2, 1)">← Back</button>
-          <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(null, 2, 3)">Next: Sensor Details →</button>
+          <button type="button" class="button button--secondary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 2, 1)">← Back</button>
+          <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 2, 3)">Next: Sensor Details →</button>
         </div>`
       );
       return;
@@ -884,7 +928,7 @@
           </div>
         </form>
         <div class="form-actions" style="margin-top:16px;">
-          ${isEdit ? '<button type="button" class="button button--secondary" onclick="closeModal()">Cancel</button>' : '<button type="button" class="button button--secondary" onclick="advanceSensorWizardStep(null, 3, 2)">← Back</button>'}
+          <button type="button" class="button button--secondary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 3, 2)">← Back</button>
           <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 3, 4)">Next: Monitoring Points →</button>
         </div>`
       );
@@ -973,6 +1017,20 @@
     }
   };
 
+  window.onWizStepChange = function onWizStepChange(sel) {
+    const txt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text : '';
+    const stageSel = document.getElementById('scWizStage');
+    if (stageSel && txt && !txt.startsWith('No configured')) {
+      const cleanName = txt.replace(/^Step \d+:\s*/, '').trim();
+      for (let i = 0; i < stageSel.options.length; i++) {
+        if (stageSel.options[i].value.toLowerCase() === cleanName.toLowerCase()) {
+          stageSel.value = stageSel.options[i].value;
+          break;
+        }
+      }
+    }
+  };
+
   window.onWizardProtocolChange = function onWizardProtocolChange(proto) {
     const addr = document.getElementById('scSAddr');
     if (addr) addr.placeholder = PROTOCOL_HINTS[proto] || 'Address / Port';
@@ -988,7 +1046,13 @@
       }
     } else if (fromStep === 2) {
       sensorWizardDraft.stepId = document.getElementById('scWizStep')?.value || '';
-      sensorWizardDraft.location = document.getElementById('scWizLoc')?.value.trim() || '';
+      sensorWizardDraft.processStage = document.getElementById('scWizStage')?.value || '';
+      sensorWizardDraft.manufacturingLine = document.getElementById('scWizLine')?.value || '';
+      sensorWizardDraft.stationLocation = document.getElementById('scWizLoc')?.value.trim() || '';
+      if (toStep > 2 && (!sensorWizardDraft.processStage || !sensorWizardDraft.manufacturingLine)) {
+        alert('Please select Process Stage and Manufacturing Line.');
+        return;
+      }
     } else if (fromStep === 3) {
       const sensorName = document.getElementById('scSName').value.trim();
       const sensorType = document.getElementById('scSType').value.trim();
@@ -1038,7 +1102,10 @@
       maxLimit: sensorWizardDraft.maxLimit !== undefined ? sensorWizardDraft.maxLimit : null,
       protocol: sensorWizardDraft.protocol,
       addressPort: sensorWizardDraft.addressPort || '',
-      description: sensorWizardDraft.description || (sensorWizardDraft.location ? `Location: ${sensorWizardDraft.location}` : ''),
+      processStage: sensorWizardDraft.processStage || '',
+      manufacturingLine: sensorWizardDraft.manufacturingLine || '',
+      stationLocation: sensorWizardDraft.stationLocation || '',
+      description: sensorWizardDraft.description || '',
     };
 
     const base = getApiBase();
@@ -1135,6 +1202,9 @@
         <div><strong>Manufacturer:</strong> ${esc(s.manufacturer || '-')}</div>
         <div><strong>Protocol:</strong> ${esc(s.protocol)}</div>
         <div><strong>Address / Port:</strong> ${esc(s.addressPort || '-')}</div>
+        <div><strong>Process Stage:</strong> ${esc(s.processStage || '-')}</div>
+        <div><strong>Manufacturing Line:</strong> ${esc(s.manufacturingLine || '-')}</div>
+        <div><strong>Station / Location:</strong> ${esc(s.stationLocation || '-')}</div>
         <div><strong>Status:</strong> ${statusBadgeHtml(s.connectionStatus)}</div>
         <div><strong>Last Tested:</strong> ${s.lastTestedAt ? new Date(s.lastTestedAt).toLocaleString() : 'Never'}</div>
         <div style="grid-column:1/-1;"><strong>Description:</strong> ${esc(s.description || '-')}</div>

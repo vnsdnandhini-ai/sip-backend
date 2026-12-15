@@ -77,6 +77,9 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
       protocol: r.protocol,
       addressPort: r.address_port || '',
       description: r.description || '',
+      processStage: r.process_stage || '',
+      manufacturingLine: r.manufacturing_line || '',
+      stationLocation: r.station_location || '',
       connectionStatus: r.connection_status || 'Not Tested',
       lastTestedAt: r.last_tested_at || null,
       lastReadingValue: r.last_reading_value !== undefined ? r.last_reading_value : null,
@@ -213,6 +216,9 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
     const protocol = String(req.body.protocol || '').trim();
     const addressPort = String(req.body.addressPort || '').trim();
     const description = String(req.body.description || '').trim();
+    const processStage = String(req.body.processStage || '').trim();
+    const manufacturingLine = String(req.body.manufacturingLine || '').trim();
+    const stationLocation = String(req.body.stationLocation || '').trim();
     const minLimit = req.body.minLimit !== '' && req.body.minLimit !== undefined && req.body.minLimit !== null ? Number(req.body.minLimit) : null;
     const maxLimit = req.body.maxLimit !== '' && req.body.maxLimit !== undefined && req.body.maxLimit !== null ? Number(req.body.maxLimit) : null;
 
@@ -240,8 +246,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
 
       const sRes = await pool.query(
         `INSERT INTO sensor_master
-         (id, sensor_name, sensor_type, sensor_code, device_id, manufacturer, measurement_parameter, measurement_unit, protocol, address_port, description, connection_status, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'Not Tested',$12,$12) RETURNING *`,
+         (id, sensor_name, sensor_type, sensor_code, device_id, manufacturer, measurement_parameter, measurement_unit, protocol, address_port, description, process_stage, manufacturing_line, station_location, connection_status, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'Not Tested',$15,$15) RETURNING *`,
         [
           id,
           sensorName,
@@ -254,6 +260,9 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
           protocol,
           addressPort,
           description,
+          processStage,
+          manufacturingLine,
+          stationLocation,
           now,
         ]
       );
@@ -292,6 +301,9 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
           protocol,
           addressPort,
           description,
+          processStage,
+          manufacturingLine,
+          stationLocation,
           connectionStatus: 'Not Tested',
           lastTestedAt: null,
           lastReadingValue: null,
@@ -332,6 +344,9 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
     const protocol = String(req.body.protocol || '').trim();
     const addressPort = String(req.body.addressPort || '').trim();
     const description = String(req.body.description || '').trim();
+    const processStage = String(req.body.processStage || '').trim();
+    const manufacturingLine = String(req.body.manufacturingLine || '').trim();
+    const stationLocation = String(req.body.stationLocation || '').trim();
     const minLimit = req.body.minLimit !== '' && req.body.minLimit !== undefined && req.body.minLimit !== null ? Number(req.body.minLimit) : null;
     const maxLimit = req.body.maxLimit !== '' && req.body.maxLimit !== undefined && req.body.maxLimit !== null ? Number(req.body.maxLimit) : null;
 
@@ -358,8 +373,9 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
       const result = await pool.query(
         `UPDATE sensor_master
          SET sensor_name=$1, sensor_type=$2, sensor_code=$3, device_id=$4, manufacturer=$5,
-             measurement_parameter=$6, measurement_unit=$7, protocol=$8, address_port=$9, description=$10, updated_at=$11
-         WHERE id=$12 RETURNING *`,
+             measurement_parameter=$6, measurement_unit=$7, protocol=$8, address_port=$9, description=$10,
+             process_stage=$11, manufacturing_line=$12, station_location=$13, updated_at=$14
+         WHERE id=$15 RETURNING *`,
         [
           sensorName,
           sensorType,
@@ -371,6 +387,9 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
           protocol,
           addressPort,
           description,
+          processStage,
+          manufacturingLine,
+          stationLocation,
           now,
           id,
         ]
@@ -413,6 +432,9 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
           protocol,
           addressPort,
           description,
+          processStage,
+          manufacturingLine,
+          stationLocation,
           updatedAt: now,
         };
         writeLocalStore(store);
