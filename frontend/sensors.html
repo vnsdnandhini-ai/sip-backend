@@ -94,29 +94,17 @@
             </div>
           </div>
 
-          <!-- SECTION 1: Process Selection -->
-          <div class="pf-selector-card">
-            <div class="sc-section-label">Section 1 • Process Selection</div>
-            <div class="sc-selection-grid">
-              <div class="form-group">
-                <label for="scMedicineSelect">Medicine</label>
-                <select id="scMedicineSelect" onchange="onScMedicineChange(this.value)">
-                  <option value="">Loading medicines...</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="scComboSelect">Raw Material Combination</label>
-                <select id="scComboSelect" onchange="onScComboChange(this.value)">
-                  <option value="">Select medicine first</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="scFlowSelect">Process Flow</label>
-                <select id="scFlowSelect" onchange="onScFlowChange(this.value)">
-                  <option value="">Select combination first</option>
-                </select>
-              </div>
-            </div>
+          <!-- Compact Process Filter Row -->
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;align-items:center;">
+            <select id="scMedicineSelect" onchange="onScMedicineChange(this.value)" style="flex:1;min-width:190px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+              <option value="">Loading medicines...</option>
+            </select>
+            <select id="scComboSelect" onchange="onScComboChange(this.value)" style="flex:1;min-width:190px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+              <option value="">Select medicine first</option>
+            </select>
+            <select id="scFlowSelect" onchange="onScFlowChange(this.value)" style="flex:1;min-width:190px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+              <option value="">Select combination first</option>
+            </select>
           </div>
 
           <!-- SECTION 2: Process Flow Visualization -->
