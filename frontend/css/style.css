@@ -4565,3 +4565,27 @@ body.dark-mode .upload-modal-cancel-btn {
   background: #f1f5f9;
   color: #475569;
 }
+.sc-section-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  margin-bottom: 10px;
+}
+.sc-flow-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.sc-flow-node-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sc-flow-arrow {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #94a3b8;
+}

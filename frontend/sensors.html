@@ -88,11 +88,15 @@
             <div>
               <h3>Sensor &amp; Data Configuration</h3>
             </div>
-            <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="button button--secondary" onclick="openSensorMasterDirectoryModal()">Sensor Master (<span id="scMasterBtnCount">0</span>)</button>
+              <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
+            </div>
           </div>
 
-          <!-- A. Process Selection -->
+          <!-- SECTION 1: Process Selection -->
           <div class="pf-selector-card">
+            <div class="sc-section-label">Section 1 • Process Selection</div>
             <div class="sc-selection-grid">
               <div class="form-group">
                 <label for="scMedicineSelect">Medicine</label>
@@ -115,36 +119,23 @@
             </div>
           </div>
 
-          <!-- B. Compact Process Step Boxes (click any box to configure sensors & manual parameters) -->
+          <!-- SECTION 2: Process Flow Visualization -->
           <div class="pf-section-block">
             <div class="pf-block-header">
-              <h4>Process Steps <span id="scStepCountBadge" class="pf-count-pill">0</span></h4>
-              <span id="scFlowSummaryLine" style="font-size:0.84rem;color:#64748b;"></span>
+              <h4>Section 2 • Process Flow Visualization <span id="scStepCountBadge" class="pf-count-pill">0</span></h4>
             </div>
-            <div id="scStepsContainer" class="medicine-hierarchy-container"></div>
+            <div id="scStepsContainer" class="sc-flow-sequence"></div>
           </div>
 
-          <!-- C & F. Registered Sensors List -->
-          <div class="pf-section-block" style="margin-top: 24px;">
+          <!-- SECTIONS 3, 4, 5: Selected Process Step -> Sensor Configuration -> Manual Data Entry -->
+          <div id="scStepWorkspace" class="sc-step-workspace"></div>
+
+          <!-- SECTION 6: Configuration Summary -->
+          <div class="pf-section-block" style="margin-top: 22px;">
             <div class="pf-block-header">
-              <h4>Registered Sensors <span id="scSensorMasterCount" class="pf-count-pill">0</span></h4>
+              <h4>Section 6 • Configuration Summary</h4>
             </div>
-            <div class="data-table-wrapper">
-              <table class="data-table" id="scSensorMasterTable">
-                <thead>
-                  <tr>
-                    <th>Sensor Name &amp; Model</th>
-                    <th>Sensor ID / Device ID</th>
-                    <th>Parameter &amp; Unit</th>
-                    <th>Protocol &amp; Address</th>
-                    <th>Status</th>
-                    <th>Latest Reading</th>
-                    <th style="text-align:right;">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="scSensorMasterBody"></tbody>
-              </table>
-            </div>
+            <div id="scSummaryGrid" class="sc-summary-grid"></div>
           </div>
         </div>
 
