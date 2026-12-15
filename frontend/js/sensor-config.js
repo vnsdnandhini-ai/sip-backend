@@ -275,8 +275,8 @@
   };
 
   function renderSummary() {
-    const grid = document.getElementById('scSummaryGrid');
-    if (!grid) return;
+    const line = document.getElementById('scFlowSummaryLine');
+    if (!line) return;
     const flow = getSelectedFlow();
     const steps = (flow && flow.steps) || [];
     const assignedSensorIds = new Set(scAssignments.map((a) => a.sensorId));
@@ -290,14 +290,7 @@
       return !hasS && !hasM;
     }).length;
 
-    grid.innerHTML = `
-      <div class="sc-summary-card"><div class="sc-summary-label">Process Steps</div><div class="sc-summary-val">${steps.length}</div></div>
-      <div class="sc-summary-card"><div class="sc-summary-label">Registered Sensors</div><div class="sc-summary-val">${scSensors.length}</div></div>
-      <div class="sc-summary-card"><div class="sc-summary-label">Assigned Sensors</div><div class="sc-summary-val">${assignedSensorIds.size}</div></div>
-      <div class="sc-summary-card"><div class="sc-summary-label">Connected Sensors</div><div class="sc-summary-val">${connectedCount}</div></div>
-      <div class="sc-summary-card"><div class="sc-summary-label">Manual Parameters</div><div class="sc-summary-val">${scManualParams.length}</div></div>
-      <div class="sc-summary-card"><div class="sc-summary-label">Unconfigured Steps</div><div class="sc-summary-val">${unconfiguredSteps}</div></div>
-    `;
+    line.textContent = `${assignedSensorIds.size} Assigned • ${connectedCount} Connected • ${scManualParams.length} Manual • ${unconfiguredSteps} Unconfigured`;
   }
 
   function renderStepsGrid() {
@@ -310,11 +303,11 @@
     if (badge) badge.textContent = String(steps.length);
 
     if (!flow) {
-      container.innerHTML = `<div class="pf-empty-card">Select a medicine and process flow above (or create one on <a href="manufacturing-process.html">Process Workflow</a>) to configure steps.</div>`;
+      container.innerHTML = `<div class="hierarchy-empty-note" style="grid-column:1/-1;text-align:center;padding:24px;">Select a medicine and process flow above (or create one on <a href="manufacturing-process.html">Process Workflow</a>).</div>`;
       return;
     }
     if (steps.length === 0) {
-      container.innerHTML = `<div class="pf-empty-card">No steps configured in <strong>${esc(flow.flowName)}</strong> yet. Add steps on <a href="manufacturing-process.html">Process Workflow</a>.</div>`;
+      container.innerHTML = `<div class="hierarchy-empty-note" style="grid-column:1/-1;text-align:center;padding:24px;">No steps configured in <strong>${esc(flow.flowName)}</strong> yet. Add steps on <a href="manufacturing-process.html">Process Workflow</a>.</div>`;
       return;
     }
 
@@ -335,18 +328,17 @@
           else connSummary = 'Not Tested';
         }
 
-        const isActive = st.id === selectedStepId;
         return `
-          <div class="sc-step-card ${isActive ? 'sc-step-card--active' : ''}" onclick="selectScStep('${esc(st.id)}')">
-            <div class="sc-step-card-top">
-              <span class="pf-step-num">Step ${idx + 1}</span>
-              ${statusBadgeHtml(connSummary)}
+          <div class="medicine-compact-box" onclick="selectScStep('${esc(st.id)}')">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                <span style="font-size:0.75rem;font-weight:700;color:#64748b;">Step ${idx + 1}</span>
+                ${statusBadgeHtml(connSummary)}
+              </div>
+              <div class="medicine-compact-name">${esc(st.stepName)}</div>
             </div>
-            <div class="sc-step-card-name">${esc(st.stepName)}</div>
-            <div class="sc-step-card-meta">
-              <span><strong>${stepAssigns.length}</strong> Sensor${stepAssigns.length !== 1 ? 's' : ''}</span>
-              <span><strong>${paramCount}</strong> Parameter${paramCount !== 1 ? 's' : ''}</span>
-              <span>Manual: <strong>${stepManuals.length > 0 ? `${stepManuals.length} configured` : 'None'}</strong></span>
+            <div class="medicine-compact-counts">
+              ${stepAssigns.length} Sensor${stepAssigns.length !== 1 ? 's' : ''} • ${paramCount} Param${paramCount !== 1 ? 's' : ''} • ${stepManuals.length} Manual
             </div>
           </div>
         `;
@@ -354,25 +346,34 @@
       .join('');
   }
 
+  let activeStepPopupId = null;
+
   window.selectScStep = function selectScStep(stepId) {
     selectedStepId = stepId;
-    renderStepsGrid();
-    renderStepWorkspace();
+    activeStepPopupId = stepId;
+    openStepConfigPopup();
   };
 
-  function renderStepWorkspace() {
-    const ws = document.getElementById('scStepWorkspace');
-    if (!ws) return;
+  function openStepConfigPopup() {
     const flow = getSelectedFlow();
     const step = getSelectedStep();
+    if (!flow || !step) return;
+    const panel = document.getElementById('modalPanel');
+    if (panel) panel.classList.add('modal--wide');
+    openModal(`Step ${step.stepOrder}: ${esc(step.stepName)}`, buildStepWorkspaceHtml(flow, step));
+  }
 
-    if (!flow || !step) {
-      ws.classList.add('hidden');
-      ws.innerHTML = '';
-      return;
+  function renderStepWorkspace() {
+    if (activeStepPopupId && document.getElementById('modalPanel') && !document.getElementById('modalPanel').classList.contains('hidden')) {
+      const flow = getSelectedFlow();
+      const step = getSelectedStep();
+      if (flow && step && step.id === activeStepPopupId) {
+        openStepConfigPopup();
+      }
     }
+  }
 
-    ws.classList.remove('hidden');
+  function buildStepWorkspaceHtml(flow, step) {
     const stepAssigns = scAssignments.filter((a) => a.stepId === step.id);
     const assignedSensorIds = new Set(stepAssigns.map((a) => a.sensorId));
     const availableSensors = scSensors.filter((s) => !assignedSensorIds.has(s.id));
@@ -390,25 +391,25 @@
 
     const assignedRows =
       stepAssigns.length === 0
-        ? `<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:18px;">No online sensors assigned to this process step yet.</td></tr>`
+        ? `<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:14px;">No online sensors assigned yet.</td></tr>`
         : stepAssigns
             .map((a) => {
               const s = a.sensor || {};
               const paramsList = (s.parameters || []).map((p) => `${p.parameterName}${p.unit ? ` (${p.unit})` : ''}`).join(', ') || s.measurementParameter;
               const readingText =
                 s.lastReadingValue !== null && s.lastReadingValue !== undefined && s.lastReadingValue !== ''
-                  ? `${esc(s.lastReadingValue)} ${esc(s.lastReadingUnit || s.measurementUnit || '')}<div style="font-size:0.75rem;color:#64748b;">${s.lastReadingAt ? new Date(s.lastReadingAt).toLocaleString() : ''}</div>`
-                  : `<span style="color:#94a3b8;">No reading yet</span>`;
+                  ? `${esc(s.lastReadingValue)} ${esc(s.lastReadingUnit || s.measurementUnit || '')}`
+                  : `<span style="color:#94a3b8;">Not available</span>`;
 
               return `
                 <tr>
                   <td><strong>${esc(s.sensorName)}</strong><div style="font-size:0.78rem;color:#64748b;">${esc(s.sensorCode)} • ${esc(s.protocol)}</div></td>
                   <td>${esc(paramsList)}</td>
-                  <td>${statusBadgeHtml(s.connectionStatus)}${s.lastError ? `<div style="font-size:0.75rem;color:#b91c1c;margin-top:2px;">${esc(s.lastError)}</div>` : ''}</td>
+                  <td>${statusBadgeHtml(s.connectionStatus)}</td>
                   <td>${readingText}</td>
                   <td style="white-space:nowrap;">
                     <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test</button>
-                    <button type="button" class="button button--secondary btn-xs" onclick="openSensorParametersModal('${esc(s.id)}')">Parameters</button>
+                    <button type="button" class="button button--secondary btn-xs" onclick="openSensorParametersModal('${esc(s.id)}')">Params</button>
                     <button type="button" class="table-action-button danger" title="Remove Assignment" onclick="removeStepSensorAssignment('${esc(a.id)}')">&#128465;</button>
                   </td>
                 </tr>
@@ -418,14 +419,13 @@
 
     const manualRows =
       stepManuals.length === 0
-        ? `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:18px;">No manual data entry parameters configured for this step.</td></tr>`
+        ? `<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:14px;">No manual parameters configured yet.</td></tr>`
         : stepManuals
             .map(
               (m) => `
                 <tr>
-                  <td><strong>${esc(m.parameterName)}</strong>${m.description ? `<div style="font-size:0.78rem;color:#64748b;">${esc(m.description)}</div>` : ''}</td>
+                  <td><strong>${esc(m.parameterName)}</strong></td>
                   <td>${esc(m.unit || '-')}</td>
-                  <td>${esc(step.stepName)}</td>
                   <td>${esc(m.inputType)}</td>
                   <td>${esc(m.entryFrequency)}</td>
                   <td>${m.isRequired ? 'Required' : 'Optional'}</td>
@@ -438,33 +438,24 @@
             )
             .join('');
 
-    ws.innerHTML = `
-      <div class="pf-workspace-header">
-        <div>
-          <div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;color:#64748b;">Selected Process Step</div>
-          <h4 style="margin:4px 0 2px;font-size:1.1rem;color:#0f172a;">Step ${esc(step.stepOrder)}: ${esc(step.stepName)}</h4>
-          ${step.description ? `<p style="margin:0;font-size:0.86rem;color:#64748b;">${esc(step.description)}</p>` : ''}
-        </div>
-      </div>
-
-      <!-- D. Online Sensor Assignment Section -->
-      <div class="sc-subsection">
+    return `
+      <div class="sc-subsection" style="margin-top:0;">
         <div class="pf-block-header">
-          <h4>Online Sensor Assignments (${stepAssigns.length})</h4>
+          <h4>Online Sensors (${stepAssigns.length})</h4>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <select id="scAssignSensorSelect" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.85rem;min-width:240px;">
+            <select id="scAssignSensorSelect" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.85rem;min-width:220px;">
               ${assignOptions}
             </select>
             <button type="button" class="button button--primary btn-xs" ${availableSensors.length === 0 ? 'disabled' : ''} onclick="assignSensorToSelectedStep()">+ Assign Sensor</button>
           </div>
         </div>
         <div class="data-table-wrapper">
-          <table class="data-table" style="font-size:0.86rem;">
+          <table class="data-table" style="font-size:0.85rem;">
             <thead>
               <tr>
                 <th>Sensor</th>
-                <th>Configured Parameters</th>
-                <th>Connection Status</th>
+                <th>Parameters</th>
+                <th>Status</th>
                 <th>Latest Reading</th>
                 <th>Actions</th>
               </tr>
@@ -474,19 +465,17 @@
         </div>
       </div>
 
-      <!-- E. Separate Manual Data Entry Configuration Section -->
-      <div class="sc-subsection" style="margin-top:22px;padding-top:18px;border-top:1px solid #e2e8f0;">
+      <div class="sc-subsection" style="margin-top:20px;padding-top:16px;border-top:1px solid #e2e8f0;">
         <div class="pf-block-header">
           <h4>Manual Data Entry Parameters (${stepManuals.length})</h4>
           <button type="button" class="button button--secondary btn-xs" onclick="openManualParamModal()">+ Add Manual Parameter</button>
         </div>
         <div class="data-table-wrapper">
-          <table class="data-table" style="font-size:0.86rem;">
+          <table class="data-table" style="font-size:0.85rem;">
             <thead>
               <tr>
                 <th>Parameter</th>
                 <th>Unit</th>
-                <th>Assigned Step</th>
                 <th>Input Type</th>
                 <th>Frequency</th>
                 <th>Requirement</th>
@@ -496,6 +485,10 @@
             <tbody>${manualRows}</tbody>
           </table>
         </div>
+      </div>
+
+      <div class="form-actions" style="margin-top:18px;">
+        <button type="button" class="button button--secondary" onclick="activeStepPopupId=null; closeModal()">Close</button>
       </div>
     `;
   }
@@ -544,6 +537,7 @@
   // =========================================================================
 
   window.openSensorMasterModal = function openSensorMasterModal(sensorId = null) {
+    document.getElementById('modalPanel')?.classList.remove('modal--wide');
     const existing = sensorId ? scSensors.find((s) => s.id === sensorId) : null;
     const d = existing || {
       sensorName: '',
@@ -662,6 +656,7 @@
   }
 
   window.viewSensorDetails = function viewSensorDetails(sensorId) {
+    document.getElementById('modalPanel')?.classList.remove('modal--wide');
     const s = scSensors.find((x) => x.id === sensorId);
     if (!s) return;
     const paramsHtml = (s.parameters || [])
@@ -730,6 +725,7 @@
 
   // --- Sensor Parameters Management Modal ---
   window.openSensorParametersModal = function openSensorParametersModal(sensorId) {
+    document.getElementById('modalPanel')?.classList.remove('modal--wide');
     const s = scSensors.find((x) => x.id === sensorId);
     if (!s) return;
     const listHtml = (s.parameters || [])
@@ -847,6 +843,7 @@
   // =========================================================================
 
   window.openManualParamModal = function openManualParamModal(paramId = null) {
+    document.getElementById('modalPanel')?.classList.remove('modal--wide');
     const flow = getSelectedFlow();
     const step = getSelectedStep();
     if (!flow || !step) return;

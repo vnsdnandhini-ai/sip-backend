@@ -87,7 +87,6 @@
           <div class="section-header" style="margin-bottom: 16px;">
             <div>
               <h3>Sensor &amp; Data Configuration</h3>
-              <p>Connect registered sensors or manual data entry parameters to each configured process step.</p>
             </div>
             <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
           </div>
@@ -96,19 +95,19 @@
           <div class="pf-selector-card">
             <div class="sc-selection-grid">
               <div class="form-group">
-                <label for="scMedicineSelect">1. Medicine *</label>
+                <label for="scMedicineSelect">Medicine</label>
                 <select id="scMedicineSelect" onchange="onScMedicineChange(this.value)">
                   <option value="">Loading medicines...</option>
                 </select>
               </div>
               <div class="form-group">
-                <label for="scComboSelect">2. Raw Material Combination *</label>
+                <label for="scComboSelect">Raw Material Combination</label>
                 <select id="scComboSelect" onchange="onScComboChange(this.value)">
                   <option value="">Select medicine first</option>
                 </select>
               </div>
               <div class="form-group">
-                <label for="scFlowSelect">3. Process Flow *</label>
+                <label for="scFlowSelect">Process Flow</label>
                 <select id="scFlowSelect" onchange="onScFlowChange(this.value)">
                   <option value="">Select combination first</option>
                 </select>
@@ -116,25 +115,19 @@
             </div>
           </div>
 
-          <!-- G. Configuration Summary -->
-          <div id="scSummaryGrid" class="sc-summary-grid"></div>
-
-          <!-- B. Process Step Selection -->
+          <!-- B. Compact Process Step Boxes (click any box to configure sensors & manual parameters) -->
           <div class="pf-section-block">
             <div class="pf-block-header">
               <h4>Process Steps <span id="scStepCountBadge" class="pf-count-pill">0</span></h4>
+              <span id="scFlowSummaryLine" style="font-size:0.84rem;color:#64748b;"></span>
             </div>
-            <div id="scStepsContainer" class="sc-steps-grid"></div>
+            <div id="scStepsContainer" class="medicine-hierarchy-container"></div>
           </div>
 
-          <!-- Selected Step Workspace: D (Sensor Assignment) + E (Manual Data Entry) -->
-          <div id="scStepWorkspace" class="sc-step-workspace hidden"></div>
-
-          <!-- C & F. Sensor Master List & Connectivity Verification -->
-          <div class="pf-section-block" style="margin-top: 26px;">
+          <!-- C & F. Registered Sensors List -->
+          <div class="pf-section-block" style="margin-top: 24px;">
             <div class="pf-block-header">
-              <h4>Registered Sensors (Sensor Master) <span id="scSensorMasterCount" class="pf-count-pill">0</span></h4>
-              <button type="button" class="button button--primary btn-xs" onclick="openSensorMasterModal()">+ Add Sensor</button>
+              <h4>Registered Sensors <span id="scSensorMasterCount" class="pf-count-pill">0</span></h4>
             </div>
             <div class="data-table-wrapper">
               <table class="data-table" id="scSensorMasterTable">
@@ -144,7 +137,7 @@
                     <th>Sensor ID / Device ID</th>
                     <th>Parameter &amp; Unit</th>
                     <th>Protocol &amp; Address</th>
-                    <th>Connection Status</th>
+                    <th>Status</th>
                     <th>Latest Reading</th>
                     <th style="text-align:right;">Actions</th>
                   </tr>
