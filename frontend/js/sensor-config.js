@@ -368,7 +368,7 @@
 
     const assignedRows =
       stepAssigns.length === 0
-        ? `<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:18px;">No sensors assigned to this step yet. Click <strong>+ Assign Existing Sensor</strong> or <strong>+ Add Sensor to Master</strong>.</td></tr>`
+        ? `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:16px;">No sensors assigned yet.</td></tr>`
         : stepAssigns
             .map((a) => {
               const s = a.sensor || {};
@@ -376,20 +376,18 @@
                 (s.parameters || [])
                   .map((p) => `${p.parameterName}${p.unit ? ` (${p.unit})` : ''}`)
                   .join(', ') || s.measurementParameter;
-              const readingText =
+              const readingBadge =
                 s.lastReadingValue !== null && s.lastReadingValue !== undefined && s.lastReadingValue !== ''
-                  ? `${esc(s.lastReadingValue)} ${esc(s.lastReadingUnit || s.measurementUnit || '')}<div style="font-size:0.75rem;color:#64748b;">${s.lastReadingAt ? new Date(s.lastReadingAt).toLocaleString() : ''}</div>`
-                  : `<span style="color:#94a3b8;">Not available</span>`;
+                  ? ` <span style="font-size:0.78rem;color:#475569;">• ${esc(s.lastReadingValue)} ${esc(s.lastReadingUnit || s.measurementUnit || '')}</span>`
+                  : '';
 
               return `
                 <tr>
-                  <td><strong>${esc(s.sensorName)}</strong><div style="font-size:0.78rem;color:#64748b;">${esc(s.sensorCode)} • ${esc(s.sensorType)}</div></td>
-                  <td>${esc(s.protocol)}<div style="font-size:0.78rem;color:#64748b;">${esc(s.addressPort || '-')}</div></td>
+                  <td><strong>${esc(s.sensorName)}</strong><div style="font-size:0.78rem;color:#64748b;">${esc(s.sensorCode)} • ${esc(s.protocol)}</div></td>
                   <td>${esc(paramsList)}</td>
-                  <td>${statusBadgeHtml(s.connectionStatus)}${s.lastError ? `<div style="font-size:0.74rem;color:#b91c1c;margin-top:2px;">${esc(s.lastError)}</div>` : ''}</td>
-                  <td>${readingText}</td>
+                  <td>${statusBadgeHtml(s.connectionStatus)}${readingBadge}</td>
                   <td style="text-align:right;white-space:nowrap;">
-                    <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test Connection</button>
+                    <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test</button>
                     <button type="button" class="button button--secondary btn-xs" onclick="openSensorParametersModal('${esc(s.id)}')">Params</button>
                     <button type="button" class="table-action-button" title="Edit Assignment" onclick="openEditAssignmentModal('${esc(a.id)}')">&#9998;</button>
                     <button type="button" class="table-action-button danger" title="Remove Assignment" onclick="removeStepSensorAssignment('${esc(a.id)}')">&#128465;</button>
@@ -401,16 +399,14 @@
 
     const manualRows =
       stepManuals.length === 0
-        ? `<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:18px;">No manual parameters configured for this step yet. Click <strong>+ Add Parameter</strong>.</td></tr>`
+        ? `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:16px;">No manual parameters configured yet.</td></tr>`
         : stepManuals
             .map(
               (m) => `
                 <tr>
-                  <td><strong>${esc(m.parameterName)}</strong>${m.description ? `<div style="font-size:0.78rem;color:#64748b;">${esc(m.description)}</div>` : ''}</td>
-                  <td>${esc(m.unit || '-')}</td>
-                  <td>${esc(m.inputType)}</td>
-                  <td>${esc(m.entryFrequency)}</td>
-                  <td>${m.isRequired ? 'Required' : 'Optional'}</td>
+                  <td><strong>${esc(m.parameterName)}</strong></td>
+                  <td>${esc(m.unit || '-')} <span style="color:#64748b;">• ${esc(m.inputType)}</span></td>
+                  <td>${esc(m.entryFrequency)} <span style="color:#64748b;">• ${m.isRequired ? 'Required' : 'Optional'}</span></td>
                   <td style="text-align:right;white-space:nowrap;">
                     <button type="button" class="table-action-button" title="Edit Parameter" onclick="openManualParamModal('${esc(m.id)}')">&#9998;</button>
                     <button type="button" class="table-action-button danger" title="Remove Parameter" onclick="deleteManualParam('${esc(m.id)}')">&#128465;</button>
@@ -421,34 +417,25 @@
             .join('');
 
     ws.innerHTML = `
-      <!-- SECTION 3: Selected Process Step -->
       <div class="pf-workspace-header">
         <div>
-          <div class="sc-section-label" style="margin-bottom:4px;">Section 3 • Selected Process Step</div>
-          <h4 style="margin:0 0 4px;font-size:1.1rem;color:#0f172a;">Step ${esc(step.stepOrder)}: ${esc(step.stepName)}</h4>
-          ${step.description ? `<p style="margin:0 0 6px;font-size:0.86rem;color:#64748b;">${esc(step.description)}</p>` : ''}
-          ${stepRmNames ? `<div class="pf-flow-rm-row" style="margin-top:4px;"><span class="pf-rm-row-label">Step Raw Materials:</span><div class="pf-rm-chips">${stepRmNames}</div></div>` : ''}
+          <h4 style="margin:0 0 6px;font-size:1.08rem;color:#0f172a;">Step ${esc(step.stepOrder)}: ${esc(step.stepName)}</h4>
+          ${stepRmNames ? `<div class="pf-rm-chips">${stepRmNames}</div>` : ''}
         </div>
       </div>
 
-      <!-- SECTION 4: Sensor Configuration -->
       <div class="sc-subsection">
         <div class="pf-block-header">
-          <h4>Section 4 • Sensor Configuration (${stepAssigns.length})</h4>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="button button--secondary btn-xs" onclick="openSensorMasterModal()">+ Add Sensor to Master</button>
-            <button type="button" class="button button--primary btn-xs" onclick="openAssignSensorModal()">+ Assign Existing Sensor</button>
-          </div>
+          <h4>Assigned Sensors <span class="pf-count-pill">${stepAssigns.length}</span></h4>
+          <button type="button" class="button button--primary btn-xs" onclick="openAssignSensorModal()">+ Assign Sensor</button>
         </div>
         <div class="data-table-wrapper">
           <table class="data-table" style="font-size:0.86rem;">
             <thead>
               <tr>
                 <th>Sensor</th>
-                <th>Protocol &amp; Address</th>
                 <th>Parameters</th>
-                <th>Connection Status</th>
-                <th>Latest Reading</th>
+                <th>Status</th>
                 <th style="text-align:right;">Actions</th>
               </tr>
             </thead>
@@ -457,10 +444,9 @@
         </div>
       </div>
 
-      <!-- SECTION 5: Manual Data Entry -->
-      <div class="sc-subsection" style="margin-top:22px;padding-top:18px;border-top:1px solid #e2e8f0;">
+      <div class="sc-subsection" style="margin-top:20px;padding-top:16px;border-top:1px solid #e2e8f0;">
         <div class="pf-block-header">
-          <h4>Section 5 • Manual Data Entry (${stepManuals.length})</h4>
+          <h4>Manual Parameters <span class="pf-count-pill">${stepManuals.length}</span></h4>
           <button type="button" class="button button--secondary btn-xs" onclick="openManualParamModal()">+ Add Parameter</button>
         </div>
         <div class="data-table-wrapper">
@@ -468,10 +454,8 @@
             <thead>
               <tr>
                 <th>Parameter</th>
-                <th>Unit</th>
-                <th>Input Type</th>
+                <th>Unit &amp; Type</th>
                 <th>Frequency</th>
-                <th>Requirement</th>
                 <th style="text-align:right;">Actions</th>
               </tr>
             </thead>
