@@ -42,7 +42,7 @@ if (!rawUrl || isV1SharedDb) {
     max: 20,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 2000,
-    options: `-c search_path=${DB_SCHEMA},public`,
+    options: `-c search_path=${DB_SCHEMA === 'public' ? 'public' : DB_SCHEMA}`,
   });
 
   pool.on('error', (err) => {

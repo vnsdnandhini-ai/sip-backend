@@ -3,6 +3,11 @@ const pool = require('./db');
 async function runMigrations() {
   try {
     console.log('Checking database schema...');
+    const dbSchema = (process.env.DB_SCHEMA || 'public').replace(/[^a-zA-Z0-9_]/g, '');
+    if (dbSchema && dbSchema !== 'public') {
+      await pool.query(`CREATE SCHEMA IF NOT EXISTS "${dbSchema}";`);
+      await pool.query(`SET search_path TO "${dbSchema}";`);
+    }
 
     const safeAlter = async (query) => {
       try {
