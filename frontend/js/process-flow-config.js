@@ -952,31 +952,6 @@
         return;
       }
 
-      if (!flowId && templateId && body && body.id) {
-        const tpl = getPredefinedTemplates().find((t) => t.id === templateId);
-        if (tpl && Array.isArray(tpl.stages) && tpl.stages.length > 0) {
-          const seededSteps = tpl.stages.map((st, idx) => ({
-            stepOrder: idx + 1,
-            stepName: st.name,
-            description: st.sub ? `${st.sub}${st.device ? ` • ${st.device}` : ''}` : '',
-            assignedRawMaterialIds: idx === 0 ? selectedRawMaterialIds : [],
-          }));
-          await fetch(`${base}/api/process-flows/${encodeURIComponent(body.id)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              flowName,
-              flowCode,
-              versionTag,
-              dosageForm,
-              description,
-              selectedRawMaterialIds,
-              steps: seededSteps,
-            }),
-          }).catch(() => {});
-        }
-      }
-
       if (typeof recordAudit === 'function') {
         recordAudit(
           `Process Workflow Saved: ${flow.flowName} (${draftSteps.length} steps)`,
