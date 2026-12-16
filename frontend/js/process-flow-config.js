@@ -162,27 +162,16 @@
     }
 
     const selectedSet = new Set(selectedComboRmIds);
-    box.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-        <div class="pf-rm-label" style="margin:0;">Raw Material Combination (${selectedComboRmIds.length}/${rms.length})</div>
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;color:#64748b;cursor:pointer;">
-          <input type="checkbox" id="pfFilterByComboToggle" ${filterByCombo ? 'checked' : ''} onchange="onPfFilterComboToggle(this.checked)" />
-          <span>Filter matching flows</span>
-        </label>
-      </div>
-      <div class="pf-rm-chips">
-        ${rms
-          .map(
-            (rm) => `
-              <label class="pf-rm-chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                <input type="checkbox" value="${esc(rm.id)}" ${selectedSet.has(rm.id) ? 'checked' : ''} onchange="onPfSectionComboChange(this)" />
-                <span><strong>${esc(rm.materialName)}</strong>${rm.specification ? ` • ${esc(rm.specification)}` : ''}</span>
-              </label>
-            `
-          )
-          .join('')}
-      </div>
-    `;
+    box.innerHTML = rms
+      .map(
+        (rm) => `
+          <label class="pf-rm-chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+            <input type="checkbox" value="${esc(rm.id)}" ${selectedSet.has(rm.id) ? 'checked' : ''} onchange="onPfSectionComboChange(this)" />
+            <span>${esc(rm.materialName)}</span>
+          </label>
+        `
+      )
+      .join('');
   }
 
   window.onPfSectionComboChange = function onPfSectionComboChange(checkbox) {
@@ -266,30 +255,38 @@
           .map((rm) => `<span class="pf-rm-chip pf-rm-chip--small">${esc(rm.materialName)}</span>`)
           .join('');
 
+        const rmText = (flow.selectedRawMaterialIds || [])
+          .map((id) => rmMap.get(id))
+          .filter(Boolean)
+          .map((rm) => rm.materialName)
+          .join(' + ');
+
         return `
-          <article class="pf-flow-card ${isActive ? 'pf-flow-card--active' : ''}" style="cursor:pointer;" onclick="selectProcessFlow('${esc(flow.id)}')">
-            <div class="pf-flow-card-top">
-              <div>
-                <div class="pf-flow-title-row">
-                  <h5 class="pf-flow-title">${esc(flow.flowName)}</h5>
-                  <span class="medicine-id-pill">${esc(flow.flowCode || flow.id)}</span>
-                  <span class="sc-status-badge ${statusCls}">${statusLabel}</span>
-                  <span style="font-size:0.8rem;color:#64748b;">${stepCount} Steps</span>
+          <div class="medicine-compact-box ${isActive ? 'sc-step-card--active' : ''}" style="cursor:pointer;" onclick="selectProcessFlow('${esc(flow.id)}')">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                <div class="medicine-compact-name">${esc(flow.flowName)}</div>
+                <div class="medicine-actions" onclick="event.stopPropagation()">
+                  <button type="button" class="table-action-button" title="Edit Flow" onclick="openCreateProcessFlowModal('${esc(flow.id)}')">&#9998;</button>
+                  <button type="button" class="table-action-button danger" title="Delete Flow" onclick="deleteProcessFlow('${esc(flow.id)}')">&#128465;</button>
                 </div>
-                <div class="pf-rm-chips" style="margin-top:8px;">${rmNames || '<span style="color:#94a3b8;font-size:0.8rem;">No materials</span>'}</div>
               </div>
-              <div class="medicine-actions" onclick="event.stopPropagation()">
-                <button type="button" class="table-action-button" title="Edit Process Flow" onclick="openCreateProcessFlowModal('${esc(flow.id)}')">&#9998;</button>
-                <button type="button" class="table-action-button danger" title="Delete Process Flow" onclick="deleteProcessFlow('${esc(flow.id)}')">&#128465;</button>
-              </div>
+              <div class="medicine-compact-sub">${esc(flow.flowCode || flow.id)} • ${stepCount} Step${stepCount !== 1 ? 's' : ''}</div>
             </div>
-          </article>
+            <div class="medicine-compact-counts">
+              ${esc(rmText || 'No materials')}
+            </div>
+          </div>
         `;
       })
       .join('');
   }
 
   window.selectProcessFlow = function selectProcessFlow(flowId) {
+    if (activeFlowId === flowId) {
+      closeProcessFlowWorkspace();
+      return;
+    }
     if (
       activeFlowId &&
       activeFlowId !== flowId &&

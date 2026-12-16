@@ -61,8 +61,7 @@
     <main class="main-content">
       <header class="topbar">
         <div class="topbar-left">
-          <h2 id="pageTitle">Process Workflow & Monitoring Studio</h2>
-          <div class="topbar-breadcrumb">Cloud-Connected Pharmaceutical QMS & Generic Workflow Engine</div>
+          <h2 id="pageTitle">Process Workflow</h2>
         </div>
         <div class="topbar-right">
           <button class="button button--secondary" id="signOutButton">Sign Out</button>
@@ -89,26 +88,22 @@
             <button type="button" class="button button--primary" onclick="openCreateProcessFlowModal()">+ Create Process Flow</button>
           </div>
 
-          <!-- Medicine & Raw Material Selection -->
-          <div class="pf-selector-card">
-            <div class="pf-selector-row">
-              <div class="form-group" style="flex: 1; min-width: 240px;">
-                <label for="pfMedicineSelect">Medicine</label>
-                <select id="pfMedicineSelect" onchange="onPfMedicineChange(this.value)">
-                  <option value="">Loading medicines...</option>
-                </select>
-              </div>
-              <div id="pfMedicineMeta" class="pf-medicine-meta"></div>
+          <!-- Compact Medicine & Combination Bar -->
+          <div class="pf-selector-card" style="padding:12px 16px;">
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+              <select id="pfMedicineSelect" onchange="onPfMedicineChange(this.value)" style="min-width:220px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.88rem;">
+                <option value="">Loading medicines...</option>
+              </select>
+              <div id="pfMedicineRawMaterialsBox" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"></div>
             </div>
-            <div id="pfMedicineRawMaterialsBox" class="pf-rm-overview"></div>
           </div>
 
-          <!-- Process Flows -->
+          <!-- Process Flows (Compact Boxes) -->
           <div class="pf-section-block" id="pfFlowsListSection">
             <div class="pf-block-header">
               <h4>Process Flows <span id="pfFlowCountBadge" class="pf-count-pill">0</span></h4>
             </div>
-            <div id="pfFlowsGrid" class="pf-flows-grid"></div>
+            <div id="pfFlowsGrid" class="medicine-hierarchy-container"></div>
           </div>
 
           <!-- SCADA Visual Process Pipeline & Step Configuration -->
