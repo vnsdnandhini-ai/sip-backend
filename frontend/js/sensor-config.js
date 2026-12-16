@@ -512,9 +512,6 @@
               <div class="medicine-compact-name">${esc(s.sensorName)}</div>
               <div class="medicine-compact-sub">${esc(s.sensorCode)} • ${esc(s.measurementParameter)}${s.measurementUnit ? ` (${esc(s.measurementUnit)})` : ''}</div>
             </div>
-            <div class="medicine-compact-counts">
-              ${esc(s.protocol)}${s.processStage ? ` • ${esc(s.processStage)}` : ''}${s.manufacturingLine ? ` (${esc(s.manufacturingLine)})` : ''} • ${esc(s.connectionStatus || 'Not Tested')}
-            </div>
           </div>
         `
       )
