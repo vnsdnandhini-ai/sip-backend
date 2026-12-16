@@ -764,7 +764,7 @@
         </div>
         <div class="form-group">
           <label>Manufacturing Line</label>
-          <select id="pfStepLineInput">${lineOpts}</select>
+          <input id="pfStepLineInput" type="text" placeholder="e.g. Line 1 / Granulation Suite" value="${esc(existing ? existing.manufacturingLine || '' : '')}" />
         </div>
         <div class="form-group">
           <label>Station / Location</label>

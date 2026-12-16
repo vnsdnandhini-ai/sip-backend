@@ -4690,3 +4690,8 @@ body.dark-mode .upload-modal-cancel-btn {
   font-size: 1rem;
   font-weight: 700;
 }
+select,
+select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}

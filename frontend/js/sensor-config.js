@@ -860,7 +860,7 @@
           </div>
           <div class="form-group">
             <label>Manufacturing Line *</label>
-            <select id="scWizLine">${lineOpts}</select>
+            <input id="scWizLine" type="text" placeholder="e.g. Line 1 / Granulation Suite" value="${esc(d.manufacturingLine || '')}" required />
           </div>
           <div class="form-group" style="grid-column:1/-1;">
             <label>Station / Location</label>
