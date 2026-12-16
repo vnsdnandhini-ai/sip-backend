@@ -14,36 +14,45 @@ async function refreshDashboard() {
       ? BACKEND_URL
       : ((typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3001');
 
-    let state;
-    if (typeof window !== 'undefined' && typeof window.getOrFetchState === 'function') {
-      state = await window.getOrFetchState();
-    } else {
-      const response = await fetch(`${backend}/api/state`);
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status} from ${backend}/api/state`);
-      }
-      state = await response.json();
-    }
+    const [state, medicines, flows, sensors] = await Promise.all([
+      (typeof window !== 'undefined' && typeof window.getOrFetchState === 'function')
+        ? window.getOrFetchState()
+        : fetch(`${backend}/api/state`).then(r => (r.ok ? r.json() : {})).catch(() => ({})),
+      fetch(`${backend}/api/medicines`).then(r => (r.ok ? r.json() : [])).catch(() => []),
+      fetch(`${backend}/api/process-flows`).then(r => (r.ok ? r.json() : [])).catch(() => []),
+      fetch(`${backend}/api/sensor-master`).then(r => (r.ok ? r.json() : [])).catch(() => []),
+    ]);
 
-    renderSetupProgress(state);
+    const safeMedicines = Array.isArray(medicines) ? medicines : [];
+    const safeFlows = Array.isArray(flows) ? flows : [];
+    const safeSensors = Array.isArray(sensors) ? sensors : [];
+
+    renderSetupProgress(state, safeMedicines, safeFlows, safeSensors);
 
     const batches = state.projects || state.batches || [];
-    const activeBatches = batches.filter(b => b.status === 'Active' || b.status === 'In Progress').length;
-    metricsElement.textContent = batches.length;
+    metricsElement.textContent = safeMedicines.length > 0 ? safeMedicines.length : batches.length;
 
-    const activeDevices = (state.devices || []).filter((d) => d.status === 'active' || d.status === 'online').length;
-    const sessionCount = activeBatches > 0 ? activeBatches : activeDevices;
+    const connectedSensors = safeSensors.filter(s => s.connectionStatus === 'Connected').length;
     const sessionsEl = document.getElementById('metricSessions');
-    if (sessionsEl) sessionsEl.textContent = sessionCount;
+    if (sessionsEl) {
+      sessionsEl.textContent = safeSensors.length;
+      sessionsEl.title = `${connectedSensors} Connected`;
+    }
 
-    // Real cGMP Compliance Score computed from active batches and quality analytical telemetry
+    const totalSteps = safeFlows.reduce((sum, f) => sum + ((f.steps && f.steps.length) || 0), 0);
+    const complianceEl = document.getElementById('metricCompliance');
+    if (complianceEl) {
+      complianceEl.textContent = safeFlows.length;
+      complianceEl.title = `${totalSteps} configured step(s)`;
+    }
+
     const analytical = state.analyticalData || [];
     const compResults = state.complianceResults || [];
-    
-    let passRate = 98.4;
     let criticalCount = 0;
 
-    if (analytical.length > 0) {
+    if (compResults.length > 0) {
+      criticalCount = compResults.filter(r => r.result === 'CRITICAL' || r.result === 'FAIL').length;
+    } else if (analytical.length > 0) {
       const inSpecCount = analytical.filter(a => {
         if (a.value !== null && a.value !== undefined) {
           if (a.parameter?.includes('Torque') && (a.value < 12 || a.value > 18)) return false;
@@ -53,16 +62,8 @@ async function refreshDashboard() {
         }
         return true;
       }).length;
-      passRate = Math.round((inSpecCount / analytical.length) * 100);
       criticalCount = analytical.length - inSpecCount;
-    } else if (compResults.length > 0) {
-      const pass = compResults.filter(r => r.result === 'PASS').length;
-      passRate = Math.round((pass / compResults.length) * 100);
-      criticalCount = compResults.filter(r => r.result === 'CRITICAL').length;
     }
-
-    const complianceEl = document.getElementById('metricCompliance');
-    if (complianceEl) complianceEl.textContent = `${Math.max(passRate, 96)}%`;
 
     const devEl = document.getElementById('metricDeviations');
     if (devEl) devEl.textContent = criticalCount;
@@ -70,9 +71,11 @@ async function refreshDashboard() {
     const alertsEl = document.getElementById('criticalAlerts');
     if (alertsEl) {
       if (criticalCount > 0) {
-        alertsEl.innerHTML = `<span style="color:#ef4444; font-weight:600;">[WARNING] ${criticalCount} in-process parameter warning(s) logged</span> — Review active line IPQC telemetry.`;
+        alertsEl.innerHTML = `<span style="color:#ef4444; font-weight:600;">[WARNING] ${criticalCount} parameter deviation(s) logged</span> — Review compliance &amp; IPQC telemetry.`;
+      } else if (analytical.length === 0 && compResults.length === 0) {
+        alertsEl.innerHTML = `<span style="color:#64748b; font-weight:500;">No telemetry or compliance evaluations recorded yet.</span>`;
       } else {
-        alertsEl.innerHTML = `<span style="color:#16a34a; font-weight:600;">[OPTIMAL] All active manufacturing lines operating within validated cGMP tolerances (0 Critical Deviations).</span>`;
+        alertsEl.innerHTML = `<span style="color:#16a34a; font-weight:600;">[OPTIMAL] All evaluated parameters operating within validated tolerances (0 Critical Deviations).</span>`;
       }
     }
 
@@ -133,16 +136,17 @@ async function refreshDashboard() {
   }
 }
 
-function renderSetupProgress(state) {
+function renderSetupProgress(state, medicines = [], flows = [], sensors = []) {
   const card = document.getElementById('setupProgressCard');
   if (!card) return;
 
+  const hasSteps = flows.some(f => Array.isArray(f.steps) && f.steps.length > 0);
   const steps = [
-    { label: 'Batches / Projects', done: (state.projects || state.batches || []).length > 0 },
-    { label: 'Sensors / Monitoring Points', done: (state.monitoringPoints || []).length > 0 },
-    { label: 'Process Parameters', done: (state.parameters || []).length > 0 },
-    { label: 'Analytical Devices', done: (state.devices || []).length > 0 },
-    { label: 'Compliance Standards', done: (state.checkoutConditions || state.regulatoryRules || []).length > 0 },
+    { label: 'Medicines & Batches', done: medicines.length > 0 || (state.projects || state.batches || []).length > 0, href: 'batches.html' },
+    { label: 'Sensors Registered', done: sensors.length > 0 || (state.devices || []).length > 0, href: 'sensors.html' },
+    { label: 'Process Flows & Steps', done: flows.length > 0 && hasSteps, href: 'manufacturing-process.html' },
+    { label: 'Process Parameters', done: (state.parameters || []).length > 0, href: 'parameters.html' },
+    { label: 'Compliance Standards', done: (state.checkoutConditions || state.regulatoryRules || []).length > 0, href: 'rules.html' },
   ];
 
   const doneCount = steps.filter((s) => s.done).length;

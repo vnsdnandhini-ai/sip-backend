@@ -21,7 +21,7 @@
       </div>
                     <nav class="nav-menu" id="navMenu">
           <button class="nav-link" data-page="dashboard">Dashboard</button>
-          <button class="nav-link" data-page="batches">Medicine & Batch Type</button>
+          <button class="nav-link" data-page="batches">Medicine & Batch Entry</button>
           <button class="nav-link" data-page="sensors">Sensor Data Entry</button>
           <button class="nav-link" data-page="workflow">Process Workflow</button>
           <div class="nav-collapsible" id="navParametersGroup">
@@ -79,19 +79,19 @@
           <div class="setup-checklist" id="setupChecklist"></div>
         </div>
         <div class="grid grid--4cards">
-          <article class="card card--metric">
-            <div class="card-title">Total Batches</div>
+          <article class="card card--metric" style="cursor:pointer;" onclick="window.location.href='batches.html'">
+            <div class="card-title">Registered Medicines</div>
             <div class="card-value" id="metricProjects">0</div>
           </article>
-          <article class="card card--metric">
-            <div class="card-title">Active Lines / Batches</div>
+          <article class="card card--metric" style="cursor:pointer;" onclick="window.location.href='sensors.html'">
+            <div class="card-title">Registered Sensors</div>
             <div class="card-value" id="metricSessions">0</div>
           </article>
-          <article class="card card--metric">
-            <div class="card-title">cGMP Audit Readiness</div>
-            <div class="card-value" id="metricCompliance">98.4%</div>
+          <article class="card card--metric" style="cursor:pointer;" onclick="window.location.href='manufacturing-process.html'">
+            <div class="card-title">Configured Process Flows</div>
+            <div class="card-value" id="metricCompliance">0</div>
           </article>
-          <article class="card card--metric">
+          <article class="card card--metric" style="cursor:pointer;" onclick="window.location.href='compliance.html'">
             <div class="card-title">Active Deviations</div>
             <div class="card-value" id="metricDeviations">0</div>
           </article>
