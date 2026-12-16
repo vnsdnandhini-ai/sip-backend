@@ -69,16 +69,6 @@
       </header>
 
       <section class="content-section">
-        <!-- Studio Mode Switcher -->
-        <div class="pf-mode-tabs">
-          <button type="button" class="pf-mode-tab active" id="tabProcessFlowConfig" onclick="switchWorkflowStudioMode('config')">
-            Process Flow &amp; Step Configuration
-          </button>
-          <button type="button" class="pf-mode-tab" id="tabBatchExecution" onclick="switchWorkflowStudioMode('execution')">
-            Batch Execution Studio
-          </button>
-        </div>
-
         <!-- Milestone 1: Process Flow Management & Step Configuration -->
         <div id="processFlowConfigPanel">
           <div class="section-header" style="margin-bottom: 14px;">
@@ -110,91 +100,6 @@
           <div id="pfStepConfigWorkspace" class="pf-step-workspace hidden"></div>
         </div>
 
-        <!-- Existing Batch Execution Studio (Preserved Intact) -->
-        <div id="batchExecutionStudioPanel" class="hidden">
-        <!-- Batch Quality & Workflow Header Card -->
-        <div class="batch-studio-header">
-          <div class="batch-studio-top">
-            <div class="batch-title-group">
-              <div class="batch-label-row">
-                <span class="batch-code-tag" id="headerBatchCodeTag">NO ACTIVE BATCH</span>
-                <span id="headerStatusBadge" class="badge">Standby</span>
-                <span id="headerQcBadge" class="badge">QC: Standby</span>
-                <span id="workflowBadge" class="badge" style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0;font-weight:600;">Standard Workflow</span>
-              </div>
-              <h3 id="batchHeaderTitle" class="batch-main-title">Pharmaceutical Process & Sensor Studio</h3>
-              <p id="batchMetaSummary" class="batch-meta-desc">Select an active batch and advance through its configured process stages.</p>
-            </div>
-            
-            <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;">
-              <div class="batch-selector-box">
-                <label for="batchSelectDropdown" class="selector-label">Active Batch</label>
-                <select id="batchSelectDropdown" class="batch-select-input" onchange="onBatchSelectChange(this.value)">
-                  <option value="">Loading batches...</option>
-                </select>
-              </div>
-
-              <div class="batch-selector-box">
-                <label for="workflowTemplateSelect" class="selector-label">Workflow Template</label>
-                <select id="workflowTemplateSelect" class="batch-select-input" onchange="onWorkflowTemplateChange(this.value)">
-                  <option value="wf-tablet-8step">8-Step Tablet Manufacturing (USP)</option>
-                  <option value="wf-liquid-4step">4-Step Liquid Oral Suspension</option>
-                  <option value="wf-capsule-5step">5-Step Capsule Production</option>
-                  <option value="wf-ointment-3step">3-Step Topical Ointment</option>
-                  <option value="custom">Custom Configured Flow</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Dynamic Filter Stepper Bar -->
-        <div class="stepper-section-wrapper">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <div class="stepper-section-title" id="stepperTitle">Process Workflow Stages</div>
-            <button class="button button--secondary" style="padding: 3px 10px; font-size: 0.8rem;" onclick="openAddStageModal()">+ Add Stage</button>
-          </div>
-          <div class="filter-buttons" id="workflowStepper">
-            <!-- Dynamically populated by JS -->
-          </div>
-        </div>
-
-        <!-- Active Stage Main Workspace Studio -->
-        <div id="stageStudioContainer">
-          <!-- Dynamically populated by JS based on selected stage -->
-        </div>
-
-        <!-- Analytical & In-Process Quality Controls Telemetry Table -->
-        <div class="data-table-wrapper" style="margin-top: 1.5rem;">
-          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface);">
-            <div style="font-weight: 700; font-size: 0.95rem; color: var(--text);">
-              In-Process Quality Controls (IPQC) Telemetry Log
-            </div>
-            <div style="display: flex; gap: 10px; align-items: center;">
-              <button class="button button--secondary" style="padding: 0.5rem 1rem; font-size: 0.85rem;" onclick="simulateStageTelemetry()">Ingest Live Sensor Stream</button>
-              <button class="button button--secondary" style="padding: 0.5rem 1rem; font-size: 0.85rem;" onclick="renderStageLogTable()">Refresh</button>
-              <button class="button button--primary" style="padding: 0.5rem 1rem; font-size: 0.85rem;" onclick="openManualTelemetryEntryModal()">+ Add Reading</button>
-            </div>
-          </div>
-          <table class="data-table" id="workflowDataTable">
-            <thead>
-              <tr>
-                <th>PARAMETER</th>
-                <th>INSTRUMENT / SENSOR</th>
-                <th>VALUE</th>
-                <th>UNIT</th>
-                <th>TIMESTAMP</th>
-                <th>RESULT</th>
-              </tr>
-            </thead>
-            <tbody id="workflowDataTableBody">
-              <!-- Dynamically populated -->
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Workflow Step Navigator Footer -->
-        </div>
         <div style="display:flex;justify-content:flex-start;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
           <button class="button button--secondary" onclick="window.location.href='sensors.html'">
             ← Back to Sensor Data Entry
@@ -213,8 +118,7 @@
 
   <script src="js/app.js?v=2.6"></script>
   <script src="js/nav.js?v=2.6"></script>
-  <script src="js/manufacturing-process.js?v=2.6"></script>
-  <script src="js/process-flow-config.js?v=1.0"></script>
+  <script src="js/process-flow-config.js?v=1.1"></script>
 </body>
 </html>
 

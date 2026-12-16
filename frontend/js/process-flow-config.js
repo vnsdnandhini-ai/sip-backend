@@ -276,7 +276,7 @@
                   <button type="button" class="table-action-button danger" title="Delete Flow" onclick="deleteProcessFlow('${esc(flow.id)}')">&#128465;</button>
                 </div>
               </div>
-              <div class="medicine-compact-sub">${esc(flow.flowCode || flow.id)} • ${stepCount} Step${stepCount !== 1 ? 's' : ''}</div>
+              <div class="medicine-compact-sub">${flow.flowCode ? `${esc(flow.flowCode)} • ` : ''}${stepCount} Step${stepCount !== 1 ? 's' : ''}</div>
             </div>
             <div class="medicine-compact-counts">
               ${esc(rmText || 'No materials')}
@@ -398,7 +398,7 @@
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <button type="button" class="button button--secondary btn-xs" onclick="closeProcessFlowWorkspace()">← Flows</button>
             <h4 style="margin:0;font-size:1.05rem;color:#0f172a;">${esc(flow.flowName)}</h4>
-            <span class="medicine-id-pill">${esc(flow.flowCode || flow.id)}</span>
+            ${flow.flowCode ? `<span class="medicine-id-pill">${esc(flow.flowCode)}</span>` : ''}
             <span class="sc-status-badge ${draftSteps.length > 0 ? 'sc-status--connected' : 'sc-status--untested'}">${esc(completionStatus)}</span>
           </div>
           <div style="font-size:0.8rem;color:#64748b;margin-top:6px;">
