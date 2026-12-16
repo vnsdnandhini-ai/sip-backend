@@ -4589,3 +4589,104 @@ body.dark-mode .upload-modal-cancel-btn {
   font-weight: 700;
   color: #94a3b8;
 }
+
+/* --- SCADA Horizontal Process Pipeline --- */
+.scada-pipeline {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: stretch;
+  padding: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+.scada-node-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.scada-node {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-top: 3px solid #0f172a;
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 175px;
+  max-width: 215px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.scada-node:hover {
+  border-color: #64748b;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+.scada-node-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.scada-node-num {
+  font-family: monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.scada-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.scada-dot--ok {
+  background: #16a34a;
+}
+.scada-dot--idle {
+  background: #cbd5e1;
+}
+.scada-node-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 3px;
+}
+.scada-icon-btn {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  padding: 1px 5px;
+  cursor: pointer;
+  color: #334155;
+}
+.scada-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.scada-icon-btn--del:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.scada-node-title {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: #0f172a;
+  line-height: 1.25;
+}
+.scada-node-rms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.scada-pipe {
+  color: #94a3b8;
+  font-size: 1rem;
+  font-weight: 700;
+}

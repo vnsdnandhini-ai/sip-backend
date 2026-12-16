@@ -164,10 +164,10 @@
     const selectedSet = new Set(selectedComboRmIds);
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-        <div class="pf-rm-label" style="margin:0;">Select Raw Material Combination (${selectedComboRmIds.length} / ${rms.length} selected):</div>
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;color:#475569;cursor:pointer;">
+        <div class="pf-rm-label" style="margin:0;">Raw Material Combination (${selectedComboRmIds.length}/${rms.length})</div>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;color:#64748b;cursor:pointer;">
           <input type="checkbox" id="pfFilterByComboToggle" ${filterByCombo ? 'checked' : ''} onchange="onPfFilterComboToggle(this.checked)" />
-          <span>Show only flows matching this exact combination</span>
+          <span>Filter matching flows</span>
         </label>
       </div>
       <div class="pf-rm-chips">
@@ -176,7 +176,7 @@
             (rm) => `
               <label class="pf-rm-chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
                 <input type="checkbox" value="${esc(rm.id)}" ${selectedSet.has(rm.id) ? 'checked' : ''} onchange="onPfSectionComboChange(this)" />
-                <span><strong>${esc(rm.materialName)}</strong>${rm.specification ? ` (${esc(rm.specification)})` : ''}${rm.quantityPerBatch ? ` • ${esc(rm.quantityPerBatch)}` : ''}</span>
+                <span><strong>${esc(rm.materialName)}</strong>${rm.specification ? ` • ${esc(rm.specification)}` : ''}</span>
               </label>
             `
           )
@@ -267,31 +267,21 @@
           .join('');
 
         return `
-          <article class="pf-flow-card ${isActive ? 'pf-flow-card--active' : ''}">
+          <article class="pf-flow-card ${isActive ? 'pf-flow-card--active' : ''}" style="cursor:pointer;" onclick="selectProcessFlow('${esc(flow.id)}')">
             <div class="pf-flow-card-top">
               <div>
                 <div class="pf-flow-title-row">
                   <h5 class="pf-flow-title">${esc(flow.flowName)}</h5>
                   <span class="medicine-id-pill">${esc(flow.flowCode || flow.id)}</span>
-                  <span class="medicine-id-pill">${esc(flow.versionTag || 'v1.0')}</span>
                   <span class="sc-status-badge ${statusCls}">${statusLabel}</span>
+                  <span style="font-size:0.8rem;color:#64748b;">${stepCount} Steps</span>
                 </div>
-                ${flow.description ? `<p class="pf-flow-desc">${esc(flow.description)}</p>` : ''}
-                <div style="font-size:0.8rem;color:#64748b;margin-top:6px;">
-                  <strong>Medicine:</strong> ${esc(med.medicineName)} • <strong>Steps:</strong> ${stepCount} • <strong>Created:</strong> ${esc(createdText)}
-                </div>
+                <div class="pf-rm-chips" style="margin-top:8px;">${rmNames || '<span style="color:#94a3b8;font-size:0.8rem;">No materials</span>'}</div>
               </div>
-              <div class="medicine-actions">
-                <button type="button" class="button ${isActive ? 'button--primary' : 'button--secondary'} btn-xs" onclick="selectProcessFlow('${esc(flow.id)}')">
-                  ${isActive ? 'Viewing Flow' : `View / Configure Steps (${stepCount})`}
-                </button>
+              <div class="medicine-actions" onclick="event.stopPropagation()">
                 <button type="button" class="table-action-button" title="Edit Process Flow" onclick="openCreateProcessFlowModal('${esc(flow.id)}')">&#9998;</button>
                 <button type="button" class="table-action-button danger" title="Delete Process Flow" onclick="deleteProcessFlow('${esc(flow.id)}')">&#128465;</button>
               </div>
-            </div>
-            <div class="pf-flow-rm-row">
-              <span class="pf-rm-row-label">Raw Material Combination:</span>
-              <div class="pf-rm-chips">${rmNames || '<span style="color:#94a3b8;">None selected</span>'}</div>
             </div>
           </article>
         `;
@@ -359,8 +349,8 @@
 
     const stepsHtml =
       draftSteps.length === 0
-        ? `<div class="pf-empty-card" style="margin-top:12px;">No manufacturing steps configured yet. Click <strong>+ Add Process Step</strong> to build the sequence for <strong>${esc(flow.flowName)}</strong>.</div>`
-        : `<div class="pf-steps-sequence">
+        ? `<div class="pf-empty-card" style="margin-top:12px;">No steps yet. Click <strong>+ Add Step</strong> to build the pipeline.</div>`
+        : `<div class="scada-pipeline">
             ${draftSteps
               .map((step, idx) => {
                 const assignedList = (step.assignedRawMaterialIds || [])
@@ -369,36 +359,24 @@
                 const assignedBadges = assignedList
                   .map((rm) => `<span class="pf-rm-chip pf-rm-chip--small">${esc(rm.materialName)}</span>`)
                   .join('');
-                const stepStatus = assignedList.length > 0 ? 'Configured' : 'Pending Materials';
-                const stepStatusCls = assignedList.length > 0 ? 'sc-status--connected' : 'sc-status--untested';
+                const isReady = assignedList.length > 0;
 
                 return `
-                  <div class="pf-step-row">
-                    <div class="pf-step-card" style="cursor:pointer;" onclick="openStepConfigModal(${idx})">
-                      <div class="pf-step-card-header">
-                        <div class="pf-step-title-wrap">
-                          <span class="pf-step-num">Step ${idx + 1}</span>
-                          <div>
-                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                              <div class="pf-step-name">${esc(step.stepName)}</div>
-                              <span class="sc-status-badge ${stepStatusCls}">${stepStatus}</span>
-                            </div>
-                            ${step.description ? `<div class="pf-step-desc">${esc(step.description)}</div>` : ''}
-                          </div>
-                        </div>
-                        <div class="medicine-actions" onclick="event.stopPropagation()">
-                          <button type="button" class="table-action-button" title="Move Up" ${idx === 0 ? 'disabled' : ''} onclick="movePfStep(${idx}, -1)">&#8593;</button>
-                          <button type="button" class="table-action-button" title="Move Down" ${idx === draftSteps.length - 1 ? 'disabled' : ''} onclick="movePfStep(${idx}, 1)">&#8595;</button>
-                          <button type="button" class="table-action-button" title="Edit Step" onclick="openStepConfigModal(${idx})">&#9998;</button>
-                          <button type="button" class="table-action-button danger" title="Remove Step" onclick="removePfStep(${idx})">&#128465;</button>
+                  <div class="scada-node-wrap">
+                    <div class="scada-node" onclick="openStepConfigModal(${idx})">
+                      <div class="scada-node-top">
+                        <span class="scada-node-num">${String(idx + 1).padStart(2, '0')}</span>
+                        <span class="scada-dot ${isReady ? 'scada-dot--ok' : 'scada-dot--idle'}" title="${isReady ? 'Configured' : 'No Raw Materials'}"></span>
+                        <div class="scada-node-actions" onclick="event.stopPropagation()">
+                          <button type="button" class="scada-icon-btn" title="Move Left" ${idx === 0 ? 'disabled' : ''} onclick="movePfStep(${idx}, -1)">&#8592;</button>
+                          <button type="button" class="scada-icon-btn" title="Move Right" ${idx === draftSteps.length - 1 ? 'disabled' : ''} onclick="movePfStep(${idx}, 1)">&#8594;</button>
+                          <button type="button" class="scada-icon-btn scada-icon-btn--del" title="Remove" onclick="removePfStep(${idx})">&#10005;</button>
                         </div>
                       </div>
-                      <div class="pf-step-rms">
-                        <span class="pf-rm-row-label">Assigned Raw Materials:</span>
-                        <div class="pf-rm-chips">${assignedBadges || '<span style="color:#94a3b8;font-size:0.82rem;">No raw materials assigned to this step</span>'}</div>
-                      </div>
+                      <div class="scada-node-title">${esc(step.stepName)}</div>
+                      <div class="scada-node-rms">${assignedBadges || '<span style="color:#94a3b8;font-size:0.75rem;">Click to assign RM</span>'}</div>
                     </div>
-                    ${idx < draftSteps.length - 1 ? '<div class="pf-step-connector">&#8595;</div>' : ''}
+                    ${idx < draftSteps.length - 1 ? '<div class="scada-pipe">&#10132;</div>' : ''}
                   </div>
                 `;
               })
@@ -406,36 +384,26 @@
           </div>`;
 
     ws.innerHTML = `
-      <!-- SECTION 5: Process Flow Overview -->
       <div class="pf-workspace-header">
         <div>
-          <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
-            <button type="button" class="button button--secondary btn-xs" onclick="closeProcessFlowWorkspace()">← Back to Process Flow List</button>
-            <span class="sc-section-label" style="margin:0;">Sections 3–5 • Process Flow Overview &amp; Sequential Steps</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="button button--secondary btn-xs" onclick="closeProcessFlowWorkspace()">← Flows</button>
+            <h4 style="margin:0;font-size:1.05rem;color:#0f172a;">${esc(flow.flowName)}</h4>
+            <span class="medicine-id-pill">${esc(flow.flowCode || flow.id)}</span>
+            <span class="sc-status-badge ${draftSteps.length > 0 ? 'sc-status--connected' : 'sc-status--untested'}">${esc(completionStatus)}</span>
           </div>
-          <h4 style="margin:4px 0 6px;font-size:1.1rem;color:#0f172a;">
-            ${esc(flow.flowName)} <span class="medicine-id-pill">${esc(flow.flowCode || flow.id)}</span>
-          </h4>
-          <div class="pf-flow-rm-row">
-            <span class="pf-rm-row-label">Medicine:</span> <strong>${esc(med.medicineName)}</strong>
-            <span class="pf-rm-row-label" style="margin-left:8px;">Combination:</span>
-            <div class="pf-rm-chips">${flowRmChips}</div>
+          <div style="font-size:0.8rem;color:#64748b;margin-top:6px;">
+            ${esc(med.medicineName)} • ${draftSteps.length} Steps • ${uniqueAssignedRmIds.size} Assigned RMs
           </div>
         </div>
         <div class="medicine-actions">
-          <button type="button" class="button button--secondary" onclick="openStepConfigModal(null)">+ Add Process Step</button>
-          ${hasUnsavedStepChanges ? '<button type="button" class="button button--secondary" onclick="discardPfStepChanges()">Cancel Changes</button>' : ''}
-          <button type="button" class="button button--primary" onclick="saveCompleteProcessWorkflow()">Save Complete Process Workflow</button>
+          <button type="button" class="button button--secondary btn-xs" onclick="openStepConfigModal(null)">+ Add Step</button>
+          ${hasUnsavedStepChanges ? '<button type="button" class="button button--secondary btn-xs" onclick="discardPfStepChanges()">Cancel</button>' : ''}
+          <button type="button" class="button button--primary btn-xs" onclick="saveCompleteProcessWorkflow()">Save Workflow</button>
         </div>
       </div>
 
-      <div class="sc-summary-grid" style="margin-top:14px;margin-bottom:4px;">
-        <div class="sc-summary-card"><div class="sc-summary-label">Total Steps</div><div class="sc-summary-val">${draftSteps.length}</div></div>
-        <div class="sc-summary-card"><div class="sc-summary-label">Assigned Raw Materials</div><div class="sc-summary-val">${uniqueAssignedRmIds.size}</div></div>
-        <div class="sc-summary-card"><div class="sc-summary-label">Completion Status</div><div class="sc-summary-val" style="font-size:1rem;padding-top:4px;">${esc(completionStatus)}</div></div>
-      </div>
-
-      ${hasUnsavedStepChanges ? '<div class="pf-unsaved-bar">You have unsaved step changes. Click <strong>Save Complete Process Workflow</strong> to persist them.</div>' : ''}
+      ${hasUnsavedStepChanges ? '<div class="pf-unsaved-bar">Unsaved changes — click <strong>Save Workflow</strong> to persist.</div>' : ''}
       ${stepsHtml}
     `;
   }
