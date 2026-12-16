@@ -46,6 +46,7 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
     if (!Array.isArray(store.rawMaterials)) store.rawMaterials = [];
     if (!Array.isArray(store.medicineProcessFlows)) store.medicineProcessFlows = [];
     if (!Array.isArray(store.medicineProcessSteps)) store.medicineProcessSteps = [];
+    if (!Array.isArray(store.processStepSensors)) store.processStepSensors = [];
     return store;
   }
 
@@ -96,6 +97,10 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
       stepOrder: Number(r.step_order) || 1,
       stepName: r.step_name,
       description: r.description || '',
+      qualityChecks: r.quality_checks || '',
+      manufacturingLine: r.manufacturing_line || '',
+      stationLocation: r.station_location || '',
+      integratedSensorIds: parseJsonArray(r.integrated_sensor_ids),
       assignedRawMaterialIds: parseJsonArray(r.assigned_raw_material_ids),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
@@ -375,6 +380,12 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
           const stepId = st.id && String(st.id).startsWith('mps-') ? String(st.id) : `mps-${generateId()}`;
           const stepName = String(st.stepName || '').trim();
           const stepDesc = String(st.description || '').trim();
+          const qualityChecks = String(st.qualityChecks || '').trim();
+          const manufacturingLine = String(st.manufacturingLine || '').trim();
+          const stationLocation = String(st.stationLocation || '').trim();
+          const integratedSensorIds = Array.isArray(st.integratedSensorIds)
+            ? Array.from(new Set(st.integratedSensorIds.map((x) => String(x).trim()).filter(Boolean)))
+            : [];
           const assignedIds = Array.isArray(st.assignedRawMaterialIds)
             ? Array.from(
                 new Set(st.assignedRawMaterialIds.map((x) => String(x).trim()).filter((x) => flowRmSet.has(x)))
@@ -382,10 +393,31 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
             : [];
           await pool.query(
             `INSERT INTO medicine_process_steps
-             (id, flow_id, step_order, step_name, description, assigned_raw_material_ids, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
-            [stepId, id, i + 1, stepName, stepDesc, JSON.stringify(assignedIds), now]
+             (id, flow_id, step_order, step_name, description, quality_checks, manufacturing_line, station_location, integrated_sensor_ids, assigned_raw_material_ids, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
+            [
+              stepId,
+              id,
+              i + 1,
+              stepName,
+              stepDesc,
+              qualityChecks,
+              manufacturingLine,
+              stationLocation,
+              JSON.stringify(integratedSensorIds),
+              JSON.stringify(assignedIds),
+              now,
+            ]
           );
+          for (const sid of integratedSensorIds) {
+            await pool
+              .query(
+                `INSERT INTO process_step_sensors (id, flow_id, step_id, sensor_id, assigned_at)
+                 VALUES ($1, $2, $3, $4, $5) ON CONFLICT (step_id, sensor_id) DO NOTHING`,
+                [`pss-${generateId()}`, id, stepId, sid, now]
+              )
+              .catch(() => {});
+          }
         }
       } else if (hasSelectedIds) {
         // Prune removed raw material IDs from existing steps of this flow
@@ -445,9 +477,13 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
             }
           }
           store.medicineProcessSteps = store.medicineProcessSteps.filter((s) => s.flowId !== id);
+          store.processStepSensors = store.processStepSensors.filter((a) => a.flowId !== id);
           req.body.steps.forEach((st, i) => {
             const stepId =
               st.id && String(st.id).startsWith('mps-') ? String(st.id) : `mps-${generateId()}`;
+            const integratedSensorIds = Array.isArray(st.integratedSensorIds)
+              ? Array.from(new Set(st.integratedSensorIds.map((x) => String(x).trim()).filter(Boolean)))
+              : [];
             const assignedIds = Array.isArray(st.assignedRawMaterialIds)
               ? Array.from(
                   new Set(
@@ -461,9 +497,22 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
               stepOrder: i + 1,
               stepName: String(st.stepName || '').trim(),
               description: String(st.description || '').trim(),
+              qualityChecks: String(st.qualityChecks || '').trim(),
+              manufacturingLine: String(st.manufacturingLine || '').trim(),
+              stationLocation: String(st.stationLocation || '').trim(),
+              integratedSensorIds,
               assignedRawMaterialIds: assignedIds,
               createdAt: st.createdAt || now,
               updatedAt: now,
+            });
+            integratedSensorIds.forEach((sid) => {
+              store.processStepSensors.push({
+                id: `pss-${generateId()}`,
+                flowId: id,
+                stepId,
+                sensorId: sid,
+                assignedAt: now,
+              });
             });
           });
         } else if (hasSelectedIds) {

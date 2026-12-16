@@ -594,6 +594,10 @@ async function runMigrations() {
         step_order INTEGER NOT NULL,
         step_name VARCHAR(255) NOT NULL,
         description TEXT,
+        quality_checks TEXT,
+        manufacturing_line VARCHAR(255),
+        station_location VARCHAR(255),
+        integrated_sensor_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
         assigned_raw_material_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
         created_at TIMESTAMPTZ DEFAULT now(),
         updated_at TIMESTAMPTZ DEFAULT now()

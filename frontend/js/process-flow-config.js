@@ -6,6 +6,7 @@
 (function () {
   let pfMedicines = [];
   let pfFlows = [];
+  let pfSensors = [];
   let selectedMedicinePk = '';
   let selectedComboRmIds = [];
   let filterByCombo = false;
@@ -88,18 +89,22 @@
   async function loadMedicinesAndFlows() {
     const base = getApiBase();
     try {
-      const [medRes, flowRes] = await Promise.all([
+      const [medRes, flowRes, sensRes] = await Promise.all([
         fetch(`${base}/api/medicines`),
         fetch(`${base}/api/process-flows`),
+        fetch(`${base}/api/sensor-master`),
       ]);
       pfMedicines = medRes.ok ? await medRes.json() : [];
       pfFlows = flowRes.ok ? await flowRes.json() : [];
+      pfSensors = sensRes.ok ? await sensRes.json() : [];
       if (!Array.isArray(pfMedicines)) pfMedicines = [];
       if (!Array.isArray(pfFlows)) pfFlows = [];
+      if (!Array.isArray(pfSensors)) pfSensors = [];
     } catch (err) {
       console.error('Failed loading medicines/process flows:', err);
       pfMedicines = [];
       pfFlows = [];
+      pfSensors = [];
     }
 
     if (pfMedicines.length > 0 && !pfMedicines.some((m) => m.id === selectedMedicinePk)) {
@@ -356,14 +361,20 @@
                 const assignedBadges = assignedList
                   .map((rm) => `<span class="pf-rm-chip pf-rm-chip--small">${esc(rm.materialName)}</span>`)
                   .join('');
-                const isReady = assignedList.length > 0;
+                const sensorCount = (step.integratedSensorIds || []).length;
+                const metaParts = [];
+                if (step.manufacturingLine) metaParts.push(step.manufacturingLine);
+                if (step.stationLocation) metaParts.push(step.stationLocation);
+                if (sensorCount > 0) metaParts.push(`${sensorCount} Sensor${sensorCount !== 1 ? 's' : ''}`);
+                if (step.qualityChecks) metaParts.push(`QC`);
+                const isReady = assignedList.length > 0 || sensorCount > 0 || Boolean(step.qualityChecks);
 
                 return `
                   <div class="scada-node-wrap">
                     <div class="scada-node" onclick="openStepConfigModal(${idx})">
                       <div class="scada-node-top">
                         <span class="scada-node-num">${String(idx + 1).padStart(2, '0')}</span>
-                        <span class="scada-dot ${isReady ? 'scada-dot--ok' : 'scada-dot--idle'}" title="${isReady ? 'Configured' : 'No Raw Materials'}"></span>
+                        <span class="scada-dot ${isReady ? 'scada-dot--ok' : 'scada-dot--idle'}" title="${isReady ? 'Configured' : 'Pending'}"></span>
                         <div class="scada-node-actions" onclick="event.stopPropagation()">
                           <button type="button" class="scada-icon-btn" title="Move Left" ${idx === 0 ? 'disabled' : ''} onclick="movePfStep(${idx}, -1)">&#8592;</button>
                           <button type="button" class="scada-icon-btn" title="Move Right" ${idx === draftSteps.length - 1 ? 'disabled' : ''} onclick="movePfStep(${idx}, 1)">&#8594;</button>
@@ -371,7 +382,8 @@
                         </div>
                       </div>
                       <div class="scada-node-title">${esc(step.stepName)}</div>
-                      <div class="scada-node-rms">${assignedBadges || '<span style="color:#94a3b8;font-size:0.75rem;">Click to assign RM</span>'}</div>
+                      ${metaParts.length > 0 ? `<div style="font-size:0.74rem;color:#64748b;">${esc(metaParts.join(' • '))}</div>` : ''}
+                      <div class="scada-node-rms">${assignedBadges || '<span style="color:#94a3b8;font-size:0.75rem;">Click to configure</span>'}</div>
                     </div>
                     ${idx < draftSteps.length - 1 ? '<div class="scada-pipe">&#10132;</div>' : ''}
                   </div>
@@ -702,9 +714,38 @@
       ...presetSteps.map((s) => `<option value="${esc(s.name)}" data-desc="${esc(s.desc)}">${esc(s.name)}</option>`),
     ].join('');
 
+    const sensorSet = new Set(existing ? existing.integratedSensorIds || [] : []);
+    const sensorCheckboxes =
+      pfSensors.length === 0
+        ? '<div style="color:#94a3b8;font-size:0.84rem;">No sensors registered yet (add sensors on Sensor Data Entry).</div>'
+        : pfSensors
+            .map(
+              (s) => `
+                <label class="pf-checkbox-item">
+                  <input type="checkbox" name="pfStepSensor" value="${esc(s.id)}" ${sensorSet.has(s.id) ? 'checked' : ''} />
+                  <span><strong>${esc(s.sensorName)}</strong> (${esc(s.sensorCode)} • ${esc(s.measurementParameter)})</span>
+                </label>
+              `
+            )
+            .join('');
+
+    const lineOpts = [
+      '',
+      'Line 1 - Granulation',
+      'Line 2 - Compression',
+      'Line 3 - Coating',
+      'Line 4 - Packaging',
+      'QC Lab / Analytical',
+    ]
+      .map(
+        (ln) =>
+          `<option value="${esc(ln)}" ${existing && existing.manufacturingLine === ln ? 'selected' : ''}>${ln || '-- Select Line --'}</option>`
+      )
+      .join('');
+
     openModal(
       existing ? `Edit Process Step ${stepIndex + 1} — ${esc(flow.flowName)}` : `Add Process Step — ${esc(flow.flowName)}`,
-      `<form id="pfStepForm" class="panel-form" style="display:grid; grid-template-columns: 2fr 1fr; gap: 14px;">
+      `<form id="pfStepForm" class="panel-form" style="display:grid; grid-template-columns: 2fr 1fr; gap: 12px;">
         ${
           !existing
             ? `<div class="form-group" style="grid-column:1/-1;">
@@ -721,9 +762,25 @@
           <label>Sequence Number *</label>
           <input id="pfStepSeqInput" type="number" min="1" max="${draftSteps.length + (existing ? 0 : 1)}" value="${defaultSeq}" required />
         </div>
+        <div class="form-group">
+          <label>Manufacturing Line</label>
+          <select id="pfStepLineInput">${lineOpts}</select>
+        </div>
+        <div class="form-group">
+          <label>Station / Location</label>
+          <input id="pfStepLocInput" type="text" placeholder="e.g. STATION-01 • Granulator Zone" value="${esc(existing ? existing.stationLocation || '' : '')}" />
+        </div>
+        <div class="form-group" style="grid-column:1/-1;">
+          <label>Quality Checks / IPQC Criteria</label>
+          <input id="pfStepQcInput" type="text" placeholder="e.g. LOD <= 2.0%, Blend Uniformity RSD <= 5%" value="${esc(existing ? existing.qualityChecks || '' : '')}" />
+        </div>
         <div class="form-group" style="grid-column:1/-1;">
           <label>Step Description</label>
-          <textarea id="pfStepDescInput" rows="2" placeholder="Describe process actions, equipment, or controls for this step...">${esc(existing ? existing.description : '')}</textarea>
+          <textarea id="pfStepDescInput" rows="2" placeholder="Describe process actions or controls...">${esc(existing ? existing.description : '')}</textarea>
+        </div>
+        <div class="form-group" style="grid-column:1/-1;">
+          <label>Integrate Sensors at This Step</label>
+          <div class="pf-checkbox-list">${sensorCheckboxes}</div>
         </div>
         <div class="form-group" style="grid-column:1/-1;">
           <label>Raw Materials Used in This Step</label>
@@ -749,7 +806,13 @@
   function submitStepForm(stepIndex) {
     const stepName = document.getElementById('pfStepNameInput').value.trim();
     const seqVal = parseInt(document.getElementById('pfStepSeqInput').value, 10);
+    const manufacturingLine = document.getElementById('pfStepLineInput').value;
+    const stationLocation = document.getElementById('pfStepLocInput').value.trim();
+    const qualityChecks = document.getElementById('pfStepQcInput').value.trim();
     const description = document.getElementById('pfStepDescInput').value.trim();
+    const integratedSensorIds = Array.from(
+      document.querySelectorAll('input[name="pfStepSensor"]:checked')
+    ).map((el) => el.value);
     const assignedRawMaterialIds = Array.from(
       document.querySelectorAll('input[name="pfStepRm"]:checked')
     ).map((el) => el.value);
@@ -761,8 +824,27 @@
 
     const updatedObj =
       stepIndex !== null && draftSteps[stepIndex]
-        ? { ...draftSteps[stepIndex], stepName, description, assignedRawMaterialIds }
-        : { id: null, stepOrder: draftSteps.length + 1, stepName, description, assignedRawMaterialIds };
+        ? {
+            ...draftSteps[stepIndex],
+            stepName,
+            manufacturingLine,
+            stationLocation,
+            qualityChecks,
+            description,
+            integratedSensorIds,
+            assignedRawMaterialIds,
+          }
+        : {
+            id: null,
+            stepOrder: draftSteps.length + 1,
+            stepName,
+            manufacturingLine,
+            stationLocation,
+            qualityChecks,
+            description,
+            integratedSensorIds,
+            assignedRawMaterialIds,
+          };
 
     if (stepIndex !== null && draftSteps[stepIndex]) {
       draftSteps.splice(stepIndex, 1);
@@ -836,6 +918,10 @@
             stepOrder: idx + 1,
             stepName: s.stepName,
             description: s.description || '',
+            qualityChecks: s.qualityChecks || '',
+            manufacturingLine: s.manufacturingLine || '',
+            stationLocation: s.stationLocation || '',
+            integratedSensorIds: s.integratedSensorIds || [],
             assignedRawMaterialIds: s.assignedRawMaterialIds || [],
           })),
         }),
