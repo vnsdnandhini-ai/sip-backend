@@ -595,6 +595,7 @@ async function runMigrations() {
         step_name VARCHAR(255) NOT NULL,
         description TEXT,
         quality_checks TEXT,
+        quality_checked_by VARCHAR(100),
         manufacturing_line VARCHAR(255),
         station_location VARCHAR(255),
         integrated_sensor_ids JSONB NOT NULL DEFAULT '[]'::jsonb,

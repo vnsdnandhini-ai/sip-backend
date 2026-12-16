@@ -98,6 +98,7 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
       stepName: r.step_name,
       description: r.description || '',
       qualityChecks: r.quality_checks || '',
+      qualityCheckedBy: r.quality_checked_by || '',
       manufacturingLine: r.manufacturing_line || '',
       stationLocation: r.station_location || '',
       integratedSensorIds: parseJsonArray(r.integrated_sensor_ids),
@@ -381,6 +382,7 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
           const stepName = String(st.stepName || '').trim();
           const stepDesc = String(st.description || '').trim();
           const qualityChecks = String(st.qualityChecks || '').trim();
+          const qualityCheckedBy = String(st.qualityCheckedBy || '').trim();
           const manufacturingLine = String(st.manufacturingLine || '').trim();
           const stationLocation = String(st.stationLocation || '').trim();
           const integratedSensorIds = Array.isArray(st.integratedSensorIds)
@@ -393,8 +395,8 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
             : [];
           await pool.query(
             `INSERT INTO medicine_process_steps
-             (id, flow_id, step_order, step_name, description, quality_checks, manufacturing_line, station_location, integrated_sensor_ids, assigned_raw_material_ids, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
+             (id, flow_id, step_order, step_name, description, quality_checks, quality_checked_by, manufacturing_line, station_location, integrated_sensor_ids, assigned_raw_material_ids, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)`,
             [
               stepId,
               id,
@@ -402,6 +404,7 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
               stepName,
               stepDesc,
               qualityChecks,
+              qualityCheckedBy,
               manufacturingLine,
               stationLocation,
               JSON.stringify(integratedSensorIds),
@@ -498,6 +501,7 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
               stepName: String(st.stepName || '').trim(),
               description: String(st.description || '').trim(),
               qualityChecks: String(st.qualityChecks || '').trim(),
+              qualityCheckedBy: String(st.qualityCheckedBy || '').trim(),
               manufacturingLine: String(st.manufacturingLine || '').trim(),
               stationLocation: String(st.stationLocation || '').trim(),
               integratedSensorIds,

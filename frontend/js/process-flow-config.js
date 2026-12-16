@@ -366,7 +366,7 @@
                 if (step.manufacturingLine) metaParts.push(step.manufacturingLine);
                 if (step.stationLocation) metaParts.push(step.stationLocation);
                 if (sensorCount > 0) metaParts.push(`${sensorCount} Sensor${sensorCount !== 1 ? 's' : ''}`);
-                if (step.qualityChecks) metaParts.push(`QC`);
+                if (step.qualityChecks) metaParts.push(step.qualityCheckedBy ? `QC (${step.qualityCheckedBy})` : 'QC');
                 const isReady = assignedList.length > 0 || sensorCount > 0 || Boolean(step.qualityChecks);
 
                 return `
@@ -743,9 +743,21 @@
       )
       .join('');
 
+    const checkedByOpts = [
+      'Automated Sensor',
+      'Production Operator (Manual)',
+      'QA Inspector',
+      'Sensor + QA Sign-off',
+    ]
+      .map(
+        (role) =>
+          `<option value="${esc(role)}" ${existing && existing.qualityCheckedBy === role ? 'selected' : ''}>${esc(role)}</option>`
+      )
+      .join('');
+
     openModal(
       existing ? `Edit Process Step ${stepIndex + 1} — ${esc(flow.flowName)}` : `Add Process Step — ${esc(flow.flowName)}`,
-      `<form id="pfStepForm" class="panel-form" style="display:grid; grid-template-columns: 2fr 1fr; gap: 12px;">
+      `<form id="pfStepForm" class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
         ${
           !existing
             ? `<div class="form-group" style="grid-column:1/-1;">
@@ -770,9 +782,13 @@
           <label>Station / Location</label>
           <input id="pfStepLocInput" type="text" placeholder="e.g. STATION-01 • Granulator Zone" value="${esc(existing ? existing.stationLocation || '' : '')}" />
         </div>
-        <div class="form-group" style="grid-column:1/-1;">
+        <div class="form-group">
           <label>Quality Checks / IPQC Criteria</label>
-          <input id="pfStepQcInput" type="text" placeholder="e.g. LOD <= 2.0%, Blend Uniformity RSD <= 5%" value="${esc(existing ? existing.qualityChecks || '' : '')}" />
+          <input id="pfStepQcInput" type="text" placeholder="e.g. LOD <= 2.0%, Blend RSD <= 5%" value="${esc(existing ? existing.qualityChecks || '' : '')}" />
+        </div>
+        <div class="form-group">
+          <label>Quality Checked By</label>
+          <select id="pfStepCheckedByInput">${checkedByOpts}</select>
         </div>
         <div class="form-group" style="grid-column:1/-1;">
           <label>Step Description</label>
@@ -809,6 +825,7 @@
     const manufacturingLine = document.getElementById('pfStepLineInput').value;
     const stationLocation = document.getElementById('pfStepLocInput').value.trim();
     const qualityChecks = document.getElementById('pfStepQcInput').value.trim();
+    const qualityCheckedBy = document.getElementById('pfStepCheckedByInput').value;
     const description = document.getElementById('pfStepDescInput').value.trim();
     const integratedSensorIds = Array.from(
       document.querySelectorAll('input[name="pfStepSensor"]:checked')
@@ -830,6 +847,7 @@
             manufacturingLine,
             stationLocation,
             qualityChecks,
+            qualityCheckedBy,
             description,
             integratedSensorIds,
             assignedRawMaterialIds,
@@ -841,6 +859,7 @@
             manufacturingLine,
             stationLocation,
             qualityChecks,
+            qualityCheckedBy,
             description,
             integratedSensorIds,
             assignedRawMaterialIds,
@@ -919,6 +938,7 @@
             stepName: s.stepName,
             description: s.description || '',
             qualityChecks: s.qualityChecks || '',
+            qualityCheckedBy: s.qualityCheckedBy || '',
             manufacturingLine: s.manufacturingLine || '',
             stationLocation: s.stationLocation || '',
             integratedSensorIds: s.integratedSensorIds || [],
