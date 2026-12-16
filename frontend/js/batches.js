@@ -417,23 +417,14 @@ function renderMedicineHierarchy() {
   }
 
   if (quickNav) {
-    if (filtered.length > 1) {
-      quickNav.innerHTML = filtered
-        .map(
-          (m) =>
-            `<button type="button" class="medicine-quick-chip" onclick="document.getElementById('med-card-${escapeHtml(m.id)}')?.scrollIntoView({behavior:'smooth',block:'start'})">${escapeHtml(m.medicineName)} (${escapeHtml(m.strength || m.medicineId)})</button>`
-        )
-        .join('');
-    } else {
-      quickNav.innerHTML = '';
-    }
+    quickNav.innerHTML = '';
   }
 
   if (filtered.length === 0) {
     container.innerHTML = `
-      <div class="hierarchy-empty-note" style="text-align:center;padding:34px 20px;">
+      <div class="hierarchy-empty-note" style="grid-column:1/-1;text-align:center;padding:30px 20px;">
         <div style="font-size:1rem;font-weight:700;color:#0f172a;margin-bottom:6px;">No medicines registered yet</div>
-        <div style="margin-bottom:14px;">Click <strong>+ Add New Medicine</strong> to register a medicine and build its independent Raw Material → Raw Material Batch → Production Batch hierarchy.</div>
+        <div style="margin-bottom:14px;">Click <strong>+ Add New Medicine</strong> to register a medicine.</div>
         <button class="button button--primary" onclick="openMedicineModal()">+ Add New Medicine</button>
       </div>
     `;
@@ -441,138 +432,186 @@ function renderMedicineHierarchy() {
   }
 
   container.innerHTML = filtered
-    .map((med, medIdx) => {
+    .map((med) => {
       const rawMaterials = med.rawMaterials || [];
       const prodBatches = med.productionBatches || [];
-
-      const rawMaterialsHtml =
-        rawMaterials.length === 0
-          ? `<div class="hierarchy-empty-note">No raw materials added for <strong>${escapeHtml(med.medicineName)}</strong> yet. Click <strong>+ Add Raw Material</strong> to add one.</div>`
-          : rawMaterials
-              .map((rm, rmIdx) => {
-                const batches = rm.batches || [];
-                const batchesHtml =
-                  batches.length === 0
-                    ? `<div class="hierarchy-empty-note">No incoming batches recorded for <strong>${escapeHtml(rm.materialName)}</strong>. Click <strong>+ Add Batch</strong> to add a lot.</div>`
-                    : batches
-                        .map(
-                          (b) => `
-                            <div class="rm-batch-card">
-                              <div class="rm-batch-fields">
-                                <span class="medicine-level-tag level-tag--rm-batch" style="margin:0;">RM Batch</span>
-                                <span><strong>Batch #:</strong> <span style="font-family:monospace;">${escapeHtml(b.batchNumber)}</span></span>
-                                <span><strong>Supplier:</strong> ${escapeHtml(b.supplierName || '-')}</span>
-                                <span><strong>Qty:</strong> ${escapeHtml(b.batchQuantity || '-')}</span>
-                                <span><strong>Mfg:</strong> ${escapeHtml(b.manufacturingDate || '-')}</span>
-                                <span><strong>Exp:</strong> ${escapeHtml(b.expiryDate || '-')}</span>
-                              </div>
-                              <div class="medicine-actions">
-                                <button type="button" class="table-action-button" title="Edit Raw Material Batch" onclick="openRmBatchModal('${escapeHtml(med.id)}','${escapeHtml(rm.id)}','${escapeHtml(b.id)}')">&#9998;</button>
-                                <button type="button" class="table-action-button danger" title="Delete Raw Material Batch" onclick="deleteRmBatch('${escapeHtml(b.id)}')">&#128465;</button>
-                              </div>
-                            </div>
-                          `
-                        )
-                        .join('');
-
-                return `
-                  <div class="raw-material-node">
-                    <div class="raw-material-header">
-                      <div>
-                        <span class="medicine-level-tag level-tag--rm">Level 2 • Raw Material ${rmIdx + 1}</span>
-                        <div class="raw-material-title">${escapeHtml(rm.materialName)}</div>
-                        <div class="raw-material-meta">
-                          <span><strong>Specification / Grade:</strong> ${escapeHtml(rm.specification || '-')}</span>
-                          <span><strong>Quantity / Medicine Batch:</strong> ${escapeHtml(rm.quantityPerBatch || '-')}</span>
-                          <span><strong>Linked Batches:</strong> ${batches.length}</span>
-                        </div>
-                      </div>
-                      <div class="medicine-actions">
-                        <button type="button" class="button button--primary btn-xs" onclick="openRmBatchModal('${escapeHtml(med.id)}','${escapeHtml(rm.id)}')">+ Add Batch</button>
-                        <button type="button" class="table-action-button" title="Edit Raw Material" onclick="openRawMaterialModal('${escapeHtml(med.id)}','${escapeHtml(rm.id)}')">&#9998;</button>
-                        <button type="button" class="table-action-button danger" title="Delete Raw Material" onclick="deleteRawMaterial('${escapeHtml(rm.id)}')">&#128465;</button>
-                      </div>
-                    </div>
-                    <div class="rm-batch-branch">
-                      ${batchesHtml}
-                    </div>
-                  </div>
-                `;
-              })
-              .join('');
-
-      const prodBatchesHtml =
-        prodBatches.length === 0
-          ? `<div class="hierarchy-empty-note">No production batch registered for <strong>${escapeHtml(med.medicineName)}</strong> yet. Click <strong>+ Add Production Batch</strong> below.</div>`
-          : prodBatches
-              .map(
-                (pb) => `
-                  <div class="prod-batch-card">
-                    <div class="rm-batch-fields">
-                      <span class="medicine-level-tag level-tag--prod-batch" style="margin:0;">Production Batch</span>
-                      <span><strong>Batch #:</strong> <span style="font-family:monospace;font-weight:700;">${escapeHtml(pb.productionBatchNumber)}</span></span>
-                      <span><strong>Target Qty:</strong> ${escapeHtml(pb.targetQuantity || '-')}</span>
-                      <span><strong>Mfg Date:</strong> ${escapeHtml(pb.manufacturingDate || '-')}</span>
-                      <span><strong>Expiry Date:</strong> ${escapeHtml(pb.expiryDate || '-')}</span>
-                    </div>
-                    <div class="medicine-actions">
-                      ${
-                        pb.linkedProjectId
-                          ? `<button type="button" class="button button--primary btn-xs" onclick="localStorage.setItem('sipActiveBatchId', '${escapeHtml(pb.linkedProjectId)}'); window.location.href='manufacturing-process.html?id=${escapeHtml(pb.linkedProjectId)}'">8-Step Studio ➔</button>
-                             <button type="button" class="button button--secondary btn-xs" onclick="localStorage.setItem('sipActiveBatchId', '${escapeHtml(pb.linkedProjectId)}'); window.location.href='batch-details.html?id=${escapeHtml(pb.linkedProjectId)}'">Passport</button>`
-                          : ''
-                      }
-                      <button type="button" class="table-action-button" title="Edit Production Batch" onclick="openProductionBatchModal('${escapeHtml(med.id)}','${escapeHtml(pb.id)}')">&#9998;</button>
-                      <button type="button" class="table-action-button danger" title="Delete Production Batch" onclick="deleteProductionBatch('${escapeHtml(pb.id)}')">&#128465;</button>
-                    </div>
-                  </div>
-                `
-              )
-              .join('');
-
       return `
-        <article class="medicine-card" id="med-card-${escapeHtml(med.id)}">
-          <div class="medicine-card-header">
-            <div>
-              <span class="medicine-level-tag level-tag--medicine">Level 1 • Medicine ${medIdx + 1}</span>
-              <div class="medicine-title-row">
-                <h4 class="medicine-title">${escapeHtml(med.medicineName)}</h4>
-                <span class="medicine-id-pill">${escapeHtml(med.medicineId)}</span>
-              </div>
-              <div class="medicine-meta-grid">
-                <span><strong>Category:</strong> ${escapeHtml(med.category || '-')}</span>
-                <span><strong>Strength / Dosage:</strong> ${escapeHtml(med.strength || '-')}</span>
-                <span><strong>Raw Materials:</strong> ${rawMaterials.length}</span>
-                <span><strong>Production Batches:</strong> ${prodBatches.length}</span>
-              </div>
-            </div>
-            <div class="medicine-actions">
-              <button type="button" class="button button--primary btn-xs" onclick="openRawMaterialModal('${escapeHtml(med.id)}')">+ Add Raw Material</button>
-              <button type="button" class="button button--secondary btn-xs" onclick="openProductionBatchModal('${escapeHtml(med.id)}')">+ Add Production Batch</button>
-              <button type="button" class="table-action-button" title="Edit Medicine" onclick="openMedicineModal('${escapeHtml(med.id)}')">&#9998;</button>
-              <button type="button" class="table-action-button danger" title="Delete Medicine" onclick="deleteMedicine('${escapeHtml(med.id)}')">&#128465;</button>
-            </div>
+        <div class="medicine-compact-box" id="med-card-${escapeHtml(med.id)}" onclick="openMedicineDetailPopup('${escapeHtml(med.id)}')">
+          <div>
+            <div class="medicine-compact-name">${escapeHtml(med.medicineName)}</div>
+            <div class="medicine-compact-sub">${escapeHtml(med.medicineId)}${med.strength ? ` • ${escapeHtml(med.strength)}` : ''}</div>
           </div>
-
-          <div class="hierarchy-branch">
-            <div class="hierarchy-section-header">
-              <span class="hierarchy-section-title">Raw Materials &amp; Individual Raw Material Batches (${rawMaterials.length})</span>
-              <button type="button" class="button button--secondary btn-xs" onclick="openRawMaterialModal('${escapeHtml(med.id)}')">+ Add Raw Material</button>
-            </div>
-            ${rawMaterialsHtml}
+          <div class="medicine-compact-counts">
+            ${rawMaterials.length} Raw Material${rawMaterials.length !== 1 ? 's' : ''} • ${prodBatches.length} Prod. Batch${prodBatches.length !== 1 ? 'es' : ''}
           </div>
-
-          <div class="production-branch">
-            <div class="hierarchy-section-header">
-              <span class="hierarchy-section-title">Level 4 • Medicine Production Batches (${prodBatches.length})</span>
-              <button type="button" class="button button--secondary btn-xs" onclick="openProductionBatchModal('${escapeHtml(med.id)}')">+ Add Production Batch</button>
-            </div>
-            ${prodBatchesHtml}
-          </div>
-        </article>
+        </div>
       `;
     })
     .join('');
+}
+
+let activeDetailMedicineId = null;
+
+function buildMedicineDetailHtml(med) {
+  const rawMaterials = med.rawMaterials || [];
+  const prodBatches = med.productionBatches || [];
+
+  const rawMaterialsHtml =
+    rawMaterials.length === 0
+      ? `<div class="hierarchy-empty-note">No raw materials added yet.</div>`
+      : rawMaterials
+          .map((rm) => {
+            const batches = rm.batches || [];
+            const batchesHtml =
+              batches.length === 0
+                ? `<div class="hierarchy-empty-note">No batches recorded for ${escapeHtml(rm.materialName)}.</div>`
+                : `
+                  <div class="data-table-wrapper" style="margin-top:8px;">
+                    <table class="data-table" style="font-size:0.84rem;">
+                      <thead>
+                        <tr>
+                          <th>Batch #</th>
+                          <th>Supplier</th>
+                          <th>Quantity</th>
+                          <th>Mfg Date</th>
+                          <th>Expiry Date</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${batches
+                          .map(
+                            (b) => `
+                              <tr>
+                                <td style="font-family:monospace;font-weight:600;">${escapeHtml(b.batchNumber)}</td>
+                                <td>${escapeHtml(b.supplierName || '-')}</td>
+                                <td>${escapeHtml(b.batchQuantity || '-')}</td>
+                                <td>${escapeHtml(b.manufacturingDate || '-')}</td>
+                                <td>${escapeHtml(b.expiryDate || '-')}</td>
+                                <td style="white-space:nowrap;">
+                                  <button type="button" class="table-action-button" title="Edit Batch" onclick="openRmBatchModal('${escapeHtml(med.id)}','${escapeHtml(rm.id)}','${escapeHtml(b.id)}')">&#9998;</button>
+                                  <button type="button" class="table-action-button danger" title="Delete Batch" onclick="deleteRmBatch('${escapeHtml(b.id)}')">&#128465;</button>
+                                </td>
+                              </tr>
+                            `
+                          )
+                          .join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `;
+
+            return `
+              <div class="raw-material-node">
+                <div class="raw-material-header">
+                  <div>
+                    <div class="raw-material-title">${escapeHtml(rm.materialName)}</div>
+                    <div class="raw-material-meta">
+                      <span><strong>Grade / Spec:</strong> ${escapeHtml(rm.specification || '-')}</span>
+                      <span><strong>Qty / Batch:</strong> ${escapeHtml(rm.quantityPerBatch || '-')}</span>
+                    </div>
+                  </div>
+                  <div class="medicine-actions">
+                    <button type="button" class="button button--primary btn-xs" onclick="openRmBatchModal('${escapeHtml(med.id)}','${escapeHtml(rm.id)}')">+ Add Batch</button>
+                    <button type="button" class="table-action-button" title="Edit Raw Material" onclick="openRawMaterialModal('${escapeHtml(med.id)}','${escapeHtml(rm.id)}')">&#9998;</button>
+                    <button type="button" class="table-action-button danger" title="Delete Raw Material" onclick="deleteRawMaterial('${escapeHtml(rm.id)}')">&#128465;</button>
+                  </div>
+                </div>
+                <div class="rm-batch-branch">
+                  ${batchesHtml}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+  const prodBatchesHtml =
+    prodBatches.length === 0
+      ? `<div class="hierarchy-empty-note">No production batches registered yet.</div>`
+      : `
+        <div class="data-table-wrapper">
+          <table class="data-table" style="font-size:0.85rem;">
+            <thead>
+              <tr>
+                <th>Production Batch #</th>
+                <th>Target Qty</th>
+                <th>Mfg Date</th>
+                <th>Expiry Date</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${prodBatches
+                .map(
+                  (pb) => `
+                    <tr>
+                      <td style="font-family:monospace;font-weight:700;">${escapeHtml(pb.productionBatchNumber)}</td>
+                      <td>${escapeHtml(pb.targetQuantity || '-')}</td>
+                      <td>${escapeHtml(pb.manufacturingDate || '-')}</td>
+                      <td>${escapeHtml(pb.expiryDate || '-')}</td>
+                      <td style="white-space:nowrap;">
+                        ${
+                          pb.linkedProjectId
+                            ? `<button type="button" class="button button--primary btn-xs" style="margin-right:4px;" onclick="localStorage.setItem('sipActiveBatchId', '${escapeHtml(pb.linkedProjectId)}'); window.location.href='manufacturing-process.html?id=${escapeHtml(pb.linkedProjectId)}'">8-Step Studio ➔</button>
+                               <button type="button" class="button button--secondary btn-xs" style="margin-right:4px;" onclick="localStorage.setItem('sipActiveBatchId', '${escapeHtml(pb.linkedProjectId)}'); window.location.href='batch-details.html?id=${escapeHtml(pb.linkedProjectId)}'">Passport</button>`
+                            : ''
+                        }
+                        <button type="button" class="table-action-button" title="Edit Production Batch" onclick="openProductionBatchModal('${escapeHtml(med.id)}','${escapeHtml(pb.id)}')">&#9998;</button>
+                        <button type="button" class="table-action-button danger" title="Delete Production Batch" onclick="deleteProductionBatch('${escapeHtml(pb.id)}')">&#128465;</button>
+                      </td>
+                    </tr>
+                  `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+  return `
+    <div class="medicine-card-header">
+      <div>
+        <div class="medicine-title-row">
+          <span class="medicine-id-pill">${escapeHtml(med.medicineId)}</span>
+          ${med.category ? `<span class="medicine-id-pill">${escapeHtml(med.category)}</span>` : ''}
+          ${med.strength ? `<span class="medicine-id-pill">${escapeHtml(med.strength)}</span>` : ''}
+        </div>
+      </div>
+      <div class="medicine-actions">
+        <button type="button" class="table-action-button" title="Edit Medicine" onclick="openMedicineModal('${escapeHtml(med.id)}')">&#9998;</button>
+        <button type="button" class="table-action-button danger" title="Delete Medicine" onclick="deleteMedicine('${escapeHtml(med.id)}')">&#128465;</button>
+      </div>
+    </div>
+
+    <div class="hierarchy-branch">
+      <div class="hierarchy-section-header">
+        <span class="hierarchy-section-title">Raw Materials (${rawMaterials.length})</span>
+        <button type="button" class="button button--primary btn-xs" onclick="openRawMaterialModal('${escapeHtml(med.id)}')">+ Add Raw Material</button>
+      </div>
+      ${rawMaterialsHtml}
+    </div>
+
+    <div class="production-branch">
+      <div class="hierarchy-section-header">
+        <span class="hierarchy-section-title">Production Batches (${prodBatches.length})</span>
+        <button type="button" class="button button--secondary btn-xs" onclick="openProductionBatchModal('${escapeHtml(med.id)}')">+ Add Production Batch</button>
+      </div>
+      ${prodBatchesHtml}
+    </div>
+
+    <div class="form-actions" style="margin-top:18px;">
+      <button type="button" class="button button--secondary" onclick="activeDetailMedicineId=null; closeModal()">Close</button>
+    </div>
+  `;
+}
+
+function openMedicineDetailPopup(medicinePk) {
+  const med = findMedicineById(medicinePk);
+  if (!med) return;
+  activeDetailMedicineId = medicinePk;
+  const panel = document.getElementById('modalPanel');
+  if (panel) panel.classList.add('modal--wide');
+  openModal(escapeHtml(med.medicineName), buildMedicineDetailHtml(med));
 }
 
 async function refreshMedicineHierarchy() {
@@ -595,6 +634,7 @@ async function refreshMedicineHierarchy() {
 
 // --- Level 1: Medicine Modal & Actions ---
 function openMedicineModal(id = null) {
+  document.getElementById('modalPanel')?.classList.remove('modal--wide');
   const med = id ? findMedicineById(id) : null;
   const data = med || { medicineName: '', medicineId: '', category: '', strength: '' };
 
@@ -675,6 +715,8 @@ async function deleteMedicine(id) {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     recordAudit(`Medicine Deleted: ${label}`, 'Medicine Registration');
+    activeDetailMedicineId = null;
+    closeModal();
     await refreshMedicineHierarchy();
   } catch (err) {
     console.error('Failed to delete medicine:', err);
@@ -684,6 +726,7 @@ async function deleteMedicine(id) {
 
 // --- Level 2: Raw Material Modal & Actions ---
 function openRawMaterialModal(medicinePk, rawMaterialId = null, guided = false) {
+  document.getElementById('modalPanel')?.classList.remove('modal--wide');
   const med = findMedicineById(medicinePk);
   const rm = rawMaterialId ? findRawMaterialById(medicinePk, rawMaterialId) : null;
   const data = rm || { materialName: '', specification: '', quantityPerBatch: '' };
@@ -765,6 +808,7 @@ async function deleteRawMaterial(rawMaterialId) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     recordAudit('Raw Material Deleted', 'Medicine Registration');
     await refreshMedicineHierarchy();
+    if (activeDetailMedicineId) openMedicineDetailPopup(activeDetailMedicineId);
   } catch (err) {
     console.error('Failed to delete raw material:', err);
     alert('Failed to delete raw material.');
@@ -773,6 +817,7 @@ async function deleteRawMaterial(rawMaterialId) {
 
 // --- Level 3: Individual Raw Material Batch Modal & Actions ---
 function openRmBatchModal(medicinePk, rawMaterialId, batchId = null, guided = false) {
+  document.getElementById('modalPanel')?.classList.remove('modal--wide');
   const med = findMedicineById(medicinePk);
   const rm = findRawMaterialById(medicinePk, rawMaterialId);
   const existing = batchId && rm ? (rm.batches || []).find((b) => b.id === batchId) : null;
@@ -881,6 +926,7 @@ async function deleteRmBatch(batchId) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     recordAudit('Raw Material Batch Deleted', 'Medicine Registration');
     await refreshMedicineHierarchy();
+    if (activeDetailMedicineId) openMedicineDetailPopup(activeDetailMedicineId);
   } catch (err) {
     console.error('Failed to delete raw material batch:', err);
     alert('Failed to delete raw material batch.');
@@ -889,6 +935,7 @@ async function deleteRmBatch(batchId) {
 
 // --- Level 4: Medicine Production Batch Modal & Actions ---
 function openProductionBatchModal(medicinePk, prodBatchId = null, guided = false) {
+  document.getElementById('modalPanel')?.classList.remove('modal--wide');
   const med = findMedicineById(medicinePk);
   const existing =
     prodBatchId && med ? (med.productionBatches || []).find((pb) => pb.id === prodBatchId) : null;
@@ -997,6 +1044,7 @@ async function deleteProductionBatch(prodBatchId) {
     }
     await refreshMedicineHierarchy();
     await refreshBatchTable();
+    if (activeDetailMedicineId) openMedicineDetailPopup(activeDetailMedicineId);
   } catch (err) {
     console.error('Failed to delete production batch:', err);
     alert('Failed to delete production batch.');

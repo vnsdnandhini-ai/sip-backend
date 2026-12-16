@@ -29,7 +29,7 @@
   function updatePageTitle(pageName) {
     const titles = {
       'dashboard': 'Dashboard',
-      'batches': 'Medicine & Batch Type',
+      'batches': 'Medicine & Batch Entry',
       'workflow': 'Process Workflow & Monitoring',
       'sensors': 'Sensor Data Entry',
       'devices': 'Sensor Data Entry',

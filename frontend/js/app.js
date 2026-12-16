@@ -175,8 +175,8 @@ function resolveImageUrl(url) {
   }
   const cleanPath = url.startsWith('/') ? url : `/${url}`;
   if (typeof window !== 'undefined' && window.location && window.location.hostname.includes('netlify.app')) {
-    const v2CloudBase = (window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com';
-    return `${v2CloudBase}${cleanPath}`;
+    const customV2 = window.localStorage && window.localStorage.getItem('sip_v2_backend_url');
+    return customV2 ? `${customV2}${cleanPath}` : cleanPath;
   }
   return `${BACKEND_URL || ''}${cleanPath}`;
 }
@@ -203,14 +203,22 @@ async function getOrFetchState(force = false) {
         data = await response.json().catch(() => null);
       }
       if (!data) {
-        const v2CloudBase = (typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com';
-        const renderRes = await fetch(`${v2CloudBase}/api/state`).catch(() => null);
-        if (renderRes && renderRes.ok) {
-          data = await renderRes.json().catch(() => null);
+        const customV2 = typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem('sip_v2_backend_url');
+        if (customV2) {
+          const renderRes = await fetch(`${customV2}/api/state`).catch(() => null);
+          if (renderRes && renderRes.ok) {
+            data = await renderRes.json().catch(() => null);
+          }
         }
       }
       if (!data) {
-        // Clean Version 2 blank state fallback (never pull Version 1 data)
+        // Load bundled Version 2 static state (50 V2 captures, audit trail, rules — zero V1 data)
+        const staticRes = await fetch('./v2_static_state.json').catch(() => null);
+        if (staticRes && staticRes.ok) {
+          data = await staticRes.json().catch(() => null);
+        }
+      }
+      if (!data) {
         data = {
           users: [], projects: [], batches: [], devices: [], monitoringPoints: [],
           parameters: [], checkoutConditions: [], regulatoryRules: [], analyticalData: [],
@@ -912,6 +920,7 @@ async function recordAudit(activity, module, user = appState.session?.user || 's
 function closeModal() {
   selectors.modalBackdrop.classList.add('hidden');
   selectors.modalPanel.classList.add('hidden');
+  selectors.modalPanel.classList.remove('modal--wide');
 }
 
 function generateId() {

@@ -12,11 +12,36 @@ async function executeComplianceEvaluation() {
 
   statusEl.textContent = 'Running...';
   try {
-    await fetch(`${BACKEND_URL}/api/compliance/evaluate-all`, { method: 'POST' });
-    const response = await fetch(`${BACKEND_URL}/api/state`);
-    const state = await response.json();
+    let state = null;
+    const evalRes = await fetch(`${BACKEND_URL}/api/compliance/evaluate-all`, { method: 'POST' }).catch(() => null);
+    if (evalRes && evalRes.ok) {
+      const response = await fetch(`${BACKEND_URL}/api/state`).catch(() => null);
+      if (response && response.ok) state = await response.json().catch(() => null);
+    }
+    if (!state && typeof window.getOrFetchState === 'function') {
+      state = await window.getOrFetchState(true);
+    }
+    if (!state) throw new Error('No state available');
+
     complianceResultsCache = state.complianceResults || [];
     monitoringPointsCache = state.monitoringPoints || [];
+
+    // If running on static Netlify with no backend complianceResults, derive from V2 analyticalData image QA
+    if (complianceResultsCache.length === 0 && Array.isArray(state.analyticalData) && state.analyticalData.length > 0) {
+      complianceResultsCache = state.analyticalData.map((a) => {
+        const ia = a.imageAnalysis || {};
+        const isDef = Boolean(ia.isDefective);
+        const res = isDef ? (ia.defectPercent > 12 ? 'CRITICAL' : 'WARNING') : 'PASS';
+        return {
+          parameter: ia.rawMaterialClass || a.parameter || 'Optical QA',
+          monitoringPointName: a.deviceId || 'ESP32-CAM-01',
+          measuredValue: `${ia.defectPercent ?? 0}% Defect`,
+          limitStatus: isDef ? 'OUT_OF_SPEC' : 'WITHIN_LIMIT',
+          result: res,
+          correctiveAction: ia.conveyorAction || (isDef ? 'Divert to Reject Bin' : 'Cleared (Pass)')
+        };
+      });
+    }
 
     const total = complianceResultsCache.length;
     const passCount = complianceResultsCache.filter((r) => r.result === 'PASS').length;
@@ -118,9 +143,25 @@ async function loadCombinedVerdict() {
   tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#94a3b8;">Loading...</td></tr>`;
 
   try {
-    const response = await fetch(`${BACKEND_URL}/api/compliance/combined-verdict`);
-    const data = await response.json();
-    const verdicts = data.verdicts || [];
+    let verdicts = [];
+    const response = await fetch(`${BACKEND_URL}/api/compliance/combined-verdict`).catch(() => null);
+    if (response && response.ok) {
+      const data = await response.json().catch(() => null);
+      if (data && Array.isArray(data.verdicts)) verdicts = data.verdicts;
+    } else if (typeof window.getOrFetchState === 'function') {
+      const st = await window.getOrFetchState();
+      const latestImg = (st.analyticalData || []).find((a) => a.dataType === 'image' && a.imageAnalysis);
+      if (latestImg) {
+        const ia = latestImg.imageAnalysis;
+        const isDef = Boolean(ia.isDefective);
+        verdicts = [{
+          monitoringPointName: latestImg.deviceId || 'ESP32-CAM-01 (Conveyor Vision)',
+          spectral: { result: isDef ? 'WARNING' : 'PASS', parameter: ia.rawMaterialClass || 'Optical QA', measuredValue: `ExG ${ia.indices?.exg ?? '--'}` },
+          visual: { status: isDef ? 'CONTAMINATED' : 'CLEAN', contaminationPercent: ia.defectPercent ?? 0 },
+          overall: isDef ? 'CRITICAL' : 'PASS'
+        }];
+      }
+    }
 
     if (verdicts.length === 0) {
       tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#94a3b8;">No monitoring points defined yet.</td></tr>`;

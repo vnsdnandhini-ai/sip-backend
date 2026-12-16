@@ -27,3 +27,5 @@ backend/.env
 *.env
 .DS_Store
 backend/.uploads_v1_backup/
+
+.netlify/
