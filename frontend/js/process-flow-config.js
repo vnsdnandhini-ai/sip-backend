@@ -440,6 +440,13 @@
     `;
   }
 
+  function getPredefinedTemplates() {
+    if (typeof BUILTIN_WORKFLOW_TEMPLATES !== 'undefined' && Array.isArray(BUILTIN_WORKFLOW_TEMPLATES)) {
+      return BUILTIN_WORKFLOW_TEMPLATES;
+    }
+    return [];
+  }
+
   // --- Create / Edit Process Flow Modal ---
   window.openCreateProcessFlowModal = function openCreateProcessFlowModal(flowId = null) {
     const med = getSelectedMedicine();
@@ -473,9 +480,27 @@
       )
       .join('');
 
+    const templates = getPredefinedTemplates();
+    const templateOptions = !existing
+      ? [
+          '<option value="">-- Custom Process Flow (Start Empty) --</option>',
+          ...templates.map(
+            (t) => `<option value="${esc(t.id)}">${esc(t.name)} (${(t.stages || []).length} steps)</option>`
+          ),
+        ].join('')
+      : '';
+
     openModal(
       existing ? `Edit Process Flow — ${esc(med.medicineName)}` : `Create Process Flow — ${esc(med.medicineName)}`,
       `<form id="pfFlowForm" class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+        ${
+          !existing
+            ? `<div class="form-group" style="grid-column: 1/-1;">
+                 <label>Predefined Process Template (Optional)</label>
+                 <select id="pfTemplateSelect" onchange="onPfTemplateSelect(this.value)">${templateOptions}</select>
+               </div>`
+            : ''
+        }
         <div class="form-group">
           <label>Process Flow Name *</label>
           <input id="pfFlowNameInput" type="text" placeholder="e.g. Wet Granulation Tablet Line" value="${esc(existing ? existing.flowName : '')}" required />
@@ -506,10 +531,29 @@
     );
   };
 
+  window.onPfTemplateSelect = function onPfTemplateSelect(templateId) {
+    const tpl = getPredefinedTemplates().find((t) => t.id === templateId);
+    const nameInput = document.getElementById('pfFlowNameInput');
+    const dosageInput = document.getElementById('pfFlowDosageInput');
+    const descInput = document.getElementById('pfFlowDescInput');
+    if (!tpl) return;
+    if (nameInput && (!nameInput.value.trim() || nameInput.dataset.autoFilled === 'true')) {
+      nameInput.value = tpl.name;
+      nameInput.dataset.autoFilled = 'true';
+    }
+    if (dosageInput && tpl.category) {
+      dosageInput.value = tpl.category;
+    }
+    if (descInput && !descInput.value.trim()) {
+      descInput.value = `Configured from ${tpl.name} (${(tpl.stages || []).length} steps)`;
+    }
+  };
+
   async function submitProcessFlowForm(flowId) {
     const med = getSelectedMedicine();
     if (!med) return;
 
+    const templateId = !flowId ? (document.getElementById('pfTemplateSelect')?.value || '') : '';
     const flowName = document.getElementById('pfFlowNameInput').value.trim();
     const flowCode = document.getElementById('pfFlowCodeInput').value.trim();
     const versionTag = document.getElementById('pfFlowVersionInput').value.trim() || 'v1.0';
@@ -552,6 +596,31 @@
         return;
       }
 
+      if (!flowId && templateId && body && body.id) {
+        const tpl = getPredefinedTemplates().find((t) => t.id === templateId);
+        if (tpl && Array.isArray(tpl.stages) && tpl.stages.length > 0) {
+          const seededSteps = tpl.stages.map((st, idx) => ({
+            stepOrder: idx + 1,
+            stepName: st.name,
+            description: st.sub ? `${st.sub}${st.device ? ` • ${st.device}` : ''}` : '',
+            assignedRawMaterialIds: idx === 0 ? selectedRawMaterialIds : [],
+          }));
+          await fetch(`${base}/api/process-flows/${encodeURIComponent(body.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              flowName,
+              flowCode,
+              versionTag,
+              dosageForm,
+              description,
+              selectedRawMaterialIds,
+              steps: seededSteps,
+            }),
+          }).catch(() => {});
+        }
+      }
+
       if (typeof recordAudit === 'function') {
         recordAudit(
           flowId ? `Process Flow Updated: ${flowName} (${flowCode})` : `Process Flow Created: ${flowName} (${flowCode})`,
@@ -583,6 +652,31 @@
         method: 'DELETE',
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!flowId && templateId && body && body.id) {
+        const tpl = getPredefinedTemplates().find((t) => t.id === templateId);
+        if (tpl && Array.isArray(tpl.stages) && tpl.stages.length > 0) {
+          const seededSteps = tpl.stages.map((st, idx) => ({
+            stepOrder: idx + 1,
+            stepName: st.name,
+            description: st.sub ? `${st.sub}${st.device ? ` • ${st.device}` : ''}` : '',
+            assignedRawMaterialIds: idx === 0 ? selectedRawMaterialIds : [],
+          }));
+          await fetch(`${base}/api/process-flows/${encodeURIComponent(body.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              flowName,
+              flowCode,
+              versionTag,
+              dosageForm,
+              description,
+              selectedRawMaterialIds,
+              steps: seededSteps,
+            }),
+          }).catch(() => {});
+        }
+      }
+
       if (typeof recordAudit === 'function') {
         recordAudit(`Process Flow Deleted: ${flow ? flow.flowName : flowId}`, 'Process Workflow');
       }
@@ -625,9 +719,35 @@
             )
             .join('');
 
+    const presetSteps = [
+      { name: 'Raw Material Receipt', desc: 'Spectroscopy & ID Check' },
+      { name: 'Dispensing', desc: 'Gravimetric Weighing' },
+      { name: 'Blending', desc: 'Dry Mixing & PAT' },
+      { name: 'Wet Granulation', desc: 'Torque & Binder Spray' },
+      { name: 'Fluid Bed Drying', desc: 'Moisture LOD & Temp' },
+      { name: 'Final Blending', desc: 'Lubrication & RSD' },
+      { name: 'Compression', desc: 'Tablet Press Force & Hardness' },
+      { name: 'Coating', desc: 'Film / Sugar Coating' },
+      { name: 'Filling & Sealing', desc: 'Capsule / Liquid / Vial Filling' },
+      { name: 'Packaging', desc: 'Blister / Bottle Packaging' },
+      { name: 'Final QC', desc: 'Vision & QA Release' },
+    ];
+    const presetStepOpts = [
+      '<option value="">-- Custom Step --</option>',
+      ...presetSteps.map((s) => `<option value="${esc(s.name)}" data-desc="${esc(s.desc)}">${esc(s.name)}</option>`),
+    ].join('');
+
     openModal(
       existing ? `Edit Process Step ${stepIndex + 1} — ${esc(flow.flowName)}` : `Add Process Step — ${esc(flow.flowName)}`,
       `<form id="pfStepForm" class="panel-form" style="display:grid; grid-template-columns: 2fr 1fr; gap: 14px;">
+        ${
+          !existing
+            ? `<div class="form-group" style="grid-column:1/-1;">
+                 <label>Predefined Process Step (Optional)</label>
+                 <select id="pfStepPresetSelect" onchange="onPfStepPresetSelect(this)">${presetStepOpts}</select>
+               </div>`
+            : ''
+        }
         <div class="form-group">
           <label>Step Name *</label>
           <input id="pfStepNameInput" type="text" placeholder="e.g. Dry Blending / Wet Granulation / Compression" value="${esc(existing ? existing.stepName : '')}" required />
@@ -648,6 +768,17 @@
       existing ? 'Update Step' : 'Add Step',
       () => submitStepForm(stepIndex)
     );
+  };
+
+  window.onPfStepPresetSelect = function onPfStepPresetSelect(sel) {
+    if (!sel || !sel.value) return;
+    const nameInput = document.getElementById('pfStepNameInput');
+    const descInput = document.getElementById('pfStepDescInput');
+    const opt = sel.options[sel.selectedIndex];
+    if (nameInput) nameInput.value = sel.value;
+    if (descInput && opt && opt.dataset.desc && !descInput.value.trim()) {
+      descInput.value = opt.dataset.desc;
+    }
   };
 
   function submitStepForm(stepIndex) {
@@ -748,6 +879,31 @@
       if (!res.ok) {
         alert(body.error || `Failed to save workflow (HTTP ${res.status}).`);
         return;
+      }
+
+      if (!flowId && templateId && body && body.id) {
+        const tpl = getPredefinedTemplates().find((t) => t.id === templateId);
+        if (tpl && Array.isArray(tpl.stages) && tpl.stages.length > 0) {
+          const seededSteps = tpl.stages.map((st, idx) => ({
+            stepOrder: idx + 1,
+            stepName: st.name,
+            description: st.sub ? `${st.sub}${st.device ? ` • ${st.device}` : ''}` : '',
+            assignedRawMaterialIds: idx === 0 ? selectedRawMaterialIds : [],
+          }));
+          await fetch(`${base}/api/process-flows/${encodeURIComponent(body.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              flowName,
+              flowCode,
+              versionTag,
+              dosageForm,
+              description,
+              selectedRawMaterialIds,
+              steps: seededSteps,
+            }),
+          }).catch(() => {});
+        }
       }
 
       if (typeof recordAudit === 'function') {
