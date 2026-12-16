@@ -79,6 +79,7 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
       id: r.id,
       medicinePk: r.medicine_pk,
       flowName: r.flow_name,
+      flowCode: r.flow_code || r.id,
       description: r.description || '',
       dosageForm: r.dosage_form || '',
       versionTag: r.version_tag || 'v1.0',
@@ -172,6 +173,7 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
   router.post('/process-flows', async (req, res) => {
     const medicinePk = String(req.body.medicinePk || '').trim();
     const flowName = String(req.body.flowName || '').trim();
+    const rawFlowCode = String(req.body.flowCode || '').trim();
     const description = String(req.body.description || '').trim();
     const dosageForm = String(req.body.dosageForm || '').trim();
     const versionTag = String(req.body.versionTag || 'v1.0').trim() || 'v1.0';
@@ -189,12 +191,22 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
     }
 
     const id = `mpf-${generateId()}`;
+    const flowCode = rawFlowCode || `PF-${Date.now().toString().slice(-6)}`;
     const now = new Date().toISOString();
 
     try {
       const medCheck = await pool.query('SELECT id FROM medicines WHERE id = $1', [medicinePk]);
       if (medCheck.rows.length === 0) {
         return res.status(404).json({ error: 'Selected medicine not found.' });
+      }
+      if (rawFlowCode) {
+        const dupCode = await pool.query(
+          'SELECT id FROM medicine_process_flows WHERE LOWER(flow_code) = LOWER($1)',
+          [rawFlowCode]
+        );
+        if (dupCode.rows.length > 0) {
+          return res.status(409).json({ error: `Process Flow Code "${rawFlowCode}" already exists.` });
+        }
       }
       const rmRes = await pool.query('SELECT id FROM raw_materials WHERE medicine_pk = $1', [
         medicinePk,
@@ -210,12 +222,13 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
 
       const result = await pool.query(
         `INSERT INTO medicine_process_flows
-         (id, medicine_pk, flow_name, description, dosage_form, version_tag, selected_raw_material_ids, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) RETURNING *`,
+         (id, medicine_pk, flow_name, flow_code, description, dosage_form, version_tag, selected_raw_material_ids, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING *`,
         [
           id,
           medicinePk,
           flowName,
+          flowCode,
           description,
           dosageForm,
           versionTag,
@@ -233,6 +246,14 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
         if (!store.medicines.some((m) => m.id === medicinePk)) {
           return res.status(404).json({ error: 'Selected medicine not found.' });
         }
+        if (
+          rawFlowCode &&
+          store.medicineProcessFlows.some(
+            (f) => (f.flowCode || '').toLowerCase() === rawFlowCode.toLowerCase()
+          )
+        ) {
+          return res.status(409).json({ error: `Process Flow Code "${rawFlowCode}" already exists.` });
+        }
         const allowedRmIds = new Set(
           store.rawMaterials.filter((rm) => rm.medicinePk === medicinePk).map((rm) => rm.id)
         );
@@ -248,6 +269,7 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
           id,
           medicinePk,
           flowName,
+          flowCode,
           description,
           dosageForm,
           versionTag,
@@ -270,6 +292,7 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
   router.put('/process-flows/:id', async (req, res) => {
     const { id } = req.params;
     const flowName = String(req.body.flowName || '').trim();
+    const rawFlowCode = req.body.flowCode !== undefined ? String(req.body.flowCode || '').trim() : undefined;
     const description = String(req.body.description || '').trim();
     const dosageForm = String(req.body.dosageForm || '').trim();
     const versionTag = String(req.body.versionTag || 'v1.0').trim() || 'v1.0';
@@ -313,12 +336,24 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
       }
       const flowRmSet = new Set(validSelectedIds);
 
+      const flowCodeToSave = rawFlowCode !== undefined ? (rawFlowCode || existing.flowCode) : existing.flowCode;
+      if (rawFlowCode) {
+        const dupCode = await pool.query(
+          'SELECT id FROM medicine_process_flows WHERE id <> $1 AND LOWER(flow_code) = LOWER($2)',
+          [id, rawFlowCode]
+        );
+        if (dupCode.rows.length > 0) {
+          return res.status(409).json({ error: `Process Flow Code "${rawFlowCode}" already exists.` });
+        }
+      }
+
       await pool.query(
         `UPDATE medicine_process_flows
-         SET flow_name = $1, description = $2, dosage_form = $3, version_tag = $4, selected_raw_material_ids = $5, updated_at = $6
-         WHERE id = $7`,
+         SET flow_name = $1, flow_code = $2, description = $3, dosage_form = $4, version_tag = $5, selected_raw_material_ids = $6, updated_at = $7
+         WHERE id = $8`,
         [
           flowName,
+          flowCodeToSave,
           description,
           dosageForm,
           versionTag,
@@ -445,9 +480,20 @@ module.exports = function processFlowRoutes(pool, generateId, realTimeEvents) {
           );
         }
 
+        const flowCodeToSave = rawFlowCode !== undefined ? (rawFlowCode || existing.flowCode) : existing.flowCode;
+        if (
+          rawFlowCode &&
+          store.medicineProcessFlows.some(
+            (f) => f.id !== id && (f.flowCode || '').toLowerCase() === rawFlowCode.toLowerCase()
+          )
+        ) {
+          return res.status(409).json({ error: `Process Flow Code "${rawFlowCode}" already exists.` });
+        }
+
         store.medicineProcessFlows[idx] = {
           ...existing,
           flowName,
+          flowCode: flowCodeToSave,
           description,
           dosageForm,
           versionTag,

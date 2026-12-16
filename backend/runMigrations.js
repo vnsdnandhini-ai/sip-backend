@@ -577,6 +577,7 @@ async function runMigrations() {
         id VARCHAR(255) PRIMARY KEY,
         medicine_pk VARCHAR(255) NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
         flow_name VARCHAR(255) NOT NULL,
+        flow_code VARCHAR(255),
         description TEXT,
         dosage_form VARCHAR(255),
         version_tag VARCHAR(50) DEFAULT 'v1.0',

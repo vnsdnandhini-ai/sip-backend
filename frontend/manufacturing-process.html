@@ -85,15 +85,17 @@
           <div class="section-header" style="margin-bottom: 16px;">
             <div>
               <h3>Process Flow Management</h3>
-              <p>Select a registered medicine, define raw-material combinations, and configure independent sequential manufacturing steps.</p>
+              <p>Select a medicine and raw-material combination, create independent process flows, and configure sequential process steps.</p>
             </div>
-            <button type="button" class="button button--primary" onclick="openCreateProcessFlowModal()">+ New Process Flow</button>
+            <button type="button" class="button button--primary" onclick="openCreateProcessFlowModal()">+ Create Process Flow</button>
           </div>
 
+          <!-- SECTION 1: Medicine & Raw Material Selection -->
           <div class="pf-selector-card">
+            <div class="sc-section-label">Section 1 • Medicine &amp; Raw Material Selection</div>
             <div class="pf-selector-row">
               <div class="form-group" style="flex: 1; min-width: 240px;">
-                <label for="pfMedicineSelect">Registered Medicine *</label>
+                <label for="pfMedicineSelect">Select Medicine *</label>
                 <select id="pfMedicineSelect" onchange="onPfMedicineChange(this.value)">
                   <option value="">Loading medicines...</option>
                 </select>
@@ -103,13 +105,15 @@
             <div id="pfMedicineRawMaterialsBox" class="pf-rm-overview"></div>
           </div>
 
-          <div class="pf-section-block">
+          <!-- SECTION 2: Process Flow Management -->
+          <div class="pf-section-block" id="pfFlowsListSection">
             <div class="pf-block-header">
-              <h4>Configured Process Flows <span id="pfFlowCountBadge" class="pf-count-pill">0</span></h4>
+              <h4>Section 2 • Process Flows <span id="pfFlowCountBadge" class="pf-count-pill">0</span></h4>
             </div>
             <div id="pfFlowsGrid" class="pf-flows-grid"></div>
           </div>
 
+          <!-- SECTIONS 3, 4 & 5: Selected Process Flow Overview, Visual Workflow & Step Configuration -->
           <div id="pfStepConfigWorkspace" class="pf-step-workspace hidden"></div>
         </div>
 

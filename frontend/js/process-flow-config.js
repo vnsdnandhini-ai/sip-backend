@@ -7,6 +7,8 @@
   let pfMedicines = [];
   let pfFlows = [];
   let selectedMedicinePk = '';
+  let selectedComboRmIds = [];
+  let filterByCombo = false;
   let activeFlowId = '';
   let draftSteps = [];
   let hasUnsavedStepChanges = false;
@@ -59,6 +61,10 @@
     return map;
   }
 
+  function comboKey(ids) {
+    return (ids || []).slice().sort().join('|');
+  }
+
   window.switchWorkflowStudioMode = function switchWorkflowStudioMode(mode) {
     const configPanel = document.getElementById('processFlowConfigPanel');
     const execPanel = document.getElementById('batchExecutionStudioPanel');
@@ -98,8 +104,11 @@
 
     if (pfMedicines.length > 0 && !pfMedicines.some((m) => m.id === selectedMedicinePk)) {
       selectedMedicinePk = pfMedicines[0].id;
+      const med = getSelectedMedicine();
+      selectedComboRmIds = med && Array.isArray(med.rawMaterials) ? med.rawMaterials.map((r) => r.id) : [];
     } else if (pfMedicines.length === 0) {
       selectedMedicinePk = '';
+      selectedComboRmIds = [];
     }
 
     renderMedicineSelector();
@@ -152,29 +161,59 @@
       return;
     }
 
+    const selectedSet = new Set(selectedComboRmIds);
     box.innerHTML = `
-      <div class="pf-rm-label">Available Raw Materials for ${esc(med.medicineName)} (${rms.length}):</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+        <div class="pf-rm-label" style="margin:0;">Select Raw Material Combination (${selectedComboRmIds.length} / ${rms.length} selected):</div>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;color:#475569;cursor:pointer;">
+          <input type="checkbox" id="pfFilterByComboToggle" ${filterByCombo ? 'checked' : ''} onchange="onPfFilterComboToggle(this.checked)" />
+          <span>Show only flows matching this exact combination</span>
+        </label>
+      </div>
       <div class="pf-rm-chips">
         ${rms
           .map(
-            (rm) =>
-              `<span class="pf-rm-chip"><strong>${esc(rm.materialName)}</strong>${rm.specification ? ` <span>(${esc(rm.specification)})</span>` : ''}${rm.quantityPerBatch ? ` <span>• ${esc(rm.quantityPerBatch)}</span>` : ''}</span>`
+            (rm) => `
+              <label class="pf-rm-chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                <input type="checkbox" value="${esc(rm.id)}" ${selectedSet.has(rm.id) ? 'checked' : ''} onchange="onPfSectionComboChange(this)" />
+                <span><strong>${esc(rm.materialName)}</strong>${rm.specification ? ` (${esc(rm.specification)})` : ''}${rm.quantityPerBatch ? ` • ${esc(rm.quantityPerBatch)}` : ''}</span>
+              </label>
+            `
           )
           .join('')}
       </div>
     `;
   }
 
+  window.onPfSectionComboChange = function onPfSectionComboChange(checkbox) {
+    const id = checkbox.value;
+    if (checkbox.checked) {
+      if (!selectedComboRmIds.includes(id)) selectedComboRmIds.push(id);
+    } else {
+      selectedComboRmIds = selectedComboRmIds.filter((x) => x !== id);
+    }
+    renderMedicineRawMaterials();
+    renderFlowsList();
+  };
+
+  window.onPfFilterComboToggle = function onPfFilterComboToggle(checked) {
+    filterByCombo = Boolean(checked);
+    renderFlowsList();
+  };
+
   window.onPfMedicineChange = function onPfMedicineChange(medicinePk) {
     if (
       hasUnsavedStepChanges &&
-      !confirm('You have unsaved step order/changes in the current process flow. Switch medicine anyway?')
+      !confirm('You have unsaved step changes in the current process flow. Switch medicine anyway?')
     ) {
       const select = document.getElementById('pfMedicineSelect');
       if (select) select.value = selectedMedicinePk;
       return;
     }
     selectedMedicinePk = medicinePk;
+    const med = getSelectedMedicine();
+    selectedComboRmIds = med && Array.isArray(med.rawMaterials) ? med.rawMaterials.map((r) => r.id) : [];
+    filterByCombo = false;
     activeFlowId = '';
     draftSteps = [];
     hasUnsavedStepChanges = false;
@@ -190,7 +229,11 @@
     if (!grid) return;
 
     const med = getSelectedMedicine();
-    const medFlows = pfFlows.filter((f) => f.medicinePk === selectedMedicinePk);
+    let medFlows = pfFlows.filter((f) => f.medicinePk === selectedMedicinePk);
+    if (filterByCombo) {
+      const targetKey = comboKey(selectedComboRmIds);
+      medFlows = medFlows.filter((f) => comboKey(f.selectedRawMaterialIds) === targetKey);
+    }
     if (badge) badge.textContent = String(medFlows.length);
 
     if (!med) {
@@ -201,9 +244,9 @@
     if (medFlows.length === 0) {
       grid.innerHTML = `
         <div class="pf-empty-card">
-          <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">No process flows created for ${esc(med.medicineName)}</div>
-          <div style="color:#64748b;font-size:0.88rem;margin-bottom:12px;">Click <strong>+ New Process Flow</strong> to select a raw-material combination and define manufacturing steps.</div>
-          <button type="button" class="button button--primary btn-xs" onclick="openCreateProcessFlowModal()">+ New Process Flow</button>
+          <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">No process flows found for ${esc(med.medicineName)}${filterByCombo ? ' matching this raw material combination' : ''}</div>
+          <div style="color:#64748b;font-size:0.88rem;margin-bottom:12px;">Click <strong>+ Create Process Flow</strong> to create an independent process flow for the selected combination.</div>
+          <button type="button" class="button button--primary btn-xs" onclick="openCreateProcessFlowModal()">+ Create Process Flow</button>
         </div>
       `;
       return;
@@ -213,6 +256,10 @@
     grid.innerHTML = medFlows
       .map((flow) => {
         const isActive = flow.id === activeFlowId;
+        const stepCount = (flow.steps || []).length;
+        const statusLabel = stepCount > 0 ? 'Configured' : 'Draft';
+        const statusCls = stepCount > 0 ? 'sc-status--connected' : 'sc-status--untested';
+        const createdText = flow.createdAt ? new Date(flow.createdAt).toLocaleDateString() : '-';
         const rmNames = (flow.selectedRawMaterialIds || [])
           .map((id) => rmMap.get(id))
           .filter(Boolean)
@@ -225,14 +272,18 @@
               <div>
                 <div class="pf-flow-title-row">
                   <h5 class="pf-flow-title">${esc(flow.flowName)}</h5>
+                  <span class="medicine-id-pill">${esc(flow.flowCode || flow.id)}</span>
                   <span class="medicine-id-pill">${esc(flow.versionTag || 'v1.0')}</span>
-                  ${flow.dosageForm ? `<span class="medicine-id-pill">${esc(flow.dosageForm)}</span>` : ''}
+                  <span class="sc-status-badge ${statusCls}">${statusLabel}</span>
                 </div>
                 ${flow.description ? `<p class="pf-flow-desc">${esc(flow.description)}</p>` : ''}
+                <div style="font-size:0.8rem;color:#64748b;margin-top:6px;">
+                  <strong>Medicine:</strong> ${esc(med.medicineName)} • <strong>Steps:</strong> ${stepCount} • <strong>Created:</strong> ${esc(createdText)}
+                </div>
               </div>
               <div class="medicine-actions">
                 <button type="button" class="button ${isActive ? 'button--primary' : 'button--secondary'} btn-xs" onclick="selectProcessFlow('${esc(flow.id)}')">
-                  ${isActive ? 'Configuring Steps' : `Configure Steps (${(flow.steps || []).length})`}
+                  ${isActive ? 'Viewing Flow' : `View / Configure Steps (${stepCount})`}
                 </button>
                 <button type="button" class="table-action-button" title="Edit Process Flow" onclick="openCreateProcessFlowModal('${esc(flow.id)}')">&#9998;</button>
                 <button type="button" class="table-action-button danger" title="Delete Process Flow" onclick="deleteProcessFlow('${esc(flow.id)}')">&#128465;</button>
@@ -265,6 +316,20 @@
     syncActiveFlowWorkspace();
   };
 
+  window.closeProcessFlowWorkspace = function closeProcessFlowWorkspace() {
+    if (
+      hasUnsavedStepChanges &&
+      !confirm('Discard unsaved step changes on the current process flow?')
+    ) {
+      return;
+    }
+    activeFlowId = '';
+    draftSteps = [];
+    hasUnsavedStepChanges = false;
+    renderFlowsList();
+    syncActiveFlowWorkspace();
+  };
+
   function syncActiveFlowWorkspace() {
     const ws = document.getElementById('pfStepConfigWorkspace');
     if (!ws) return;
@@ -285,30 +350,43 @@
       .map((rm) => `<span class="pf-rm-chip pf-rm-chip--small">${esc(rm.materialName)}</span>`)
       .join('');
 
+    const uniqueAssignedRmIds = new Set();
+    draftSteps.forEach((s) => (s.assignedRawMaterialIds || []).forEach((id) => uniqueAssignedRmIds.add(id)));
+    const allStepsHaveMaterials =
+      draftSteps.length > 0 && draftSteps.every((s) => (s.assignedRawMaterialIds || []).length > 0);
+    const completionStatus =
+      draftSteps.length === 0 ? 'No Steps' : allStepsHaveMaterials ? 'Complete' : 'Steps Configured';
+
     const stepsHtml =
       draftSteps.length === 0
-        ? `<div class="pf-empty-card" style="margin-top:12px;">No manufacturing steps configured yet. Click <strong>+ Add Step</strong> to build the sequence for <strong>${esc(flow.flowName)}</strong>.</div>`
+        ? `<div class="pf-empty-card" style="margin-top:12px;">No manufacturing steps configured yet. Click <strong>+ Add Process Step</strong> to build the sequence for <strong>${esc(flow.flowName)}</strong>.</div>`
         : `<div class="pf-steps-sequence">
             ${draftSteps
               .map((step, idx) => {
-                const assignedBadges = (step.assignedRawMaterialIds || [])
+                const assignedList = (step.assignedRawMaterialIds || [])
                   .map((id) => rmMap.get(id))
-                  .filter(Boolean)
+                  .filter(Boolean);
+                const assignedBadges = assignedList
                   .map((rm) => `<span class="pf-rm-chip pf-rm-chip--small">${esc(rm.materialName)}</span>`)
                   .join('');
+                const stepStatus = assignedList.length > 0 ? 'Configured' : 'Pending Materials';
+                const stepStatusCls = assignedList.length > 0 ? 'sc-status--connected' : 'sc-status--untested';
 
                 return `
                   <div class="pf-step-row">
-                    <div class="pf-step-card">
+                    <div class="pf-step-card" style="cursor:pointer;" onclick="openStepConfigModal(${idx})">
                       <div class="pf-step-card-header">
                         <div class="pf-step-title-wrap">
                           <span class="pf-step-num">Step ${idx + 1}</span>
                           <div>
-                            <div class="pf-step-name">${esc(step.stepName)}</div>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                              <div class="pf-step-name">${esc(step.stepName)}</div>
+                              <span class="sc-status-badge ${stepStatusCls}">${stepStatus}</span>
+                            </div>
                             ${step.description ? `<div class="pf-step-desc">${esc(step.description)}</div>` : ''}
                           </div>
                         </div>
-                        <div class="medicine-actions">
+                        <div class="medicine-actions" onclick="event.stopPropagation()">
                           <button type="button" class="table-action-button" title="Move Up" ${idx === 0 ? 'disabled' : ''} onclick="movePfStep(${idx}, -1)">&#8593;</button>
                           <button type="button" class="table-action-button" title="Move Down" ${idx === draftSteps.length - 1 ? 'disabled' : ''} onclick="movePfStep(${idx}, 1)">&#8595;</button>
                           <button type="button" class="table-action-button" title="Edit Step" onclick="openStepConfigModal(${idx})">&#9998;</button>
@@ -328,23 +406,35 @@
           </div>`;
 
     ws.innerHTML = `
+      <!-- SECTION 5: Process Flow Overview -->
       <div class="pf-workspace-header">
         <div>
-          <div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:0.04em;">
-            Process Step Configuration • ${esc(med.medicineName)}
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
+            <button type="button" class="button button--secondary btn-xs" onclick="closeProcessFlowWorkspace()">← Back to Process Flow List</button>
+            <span class="sc-section-label" style="margin:0;">Sections 3–5 • Process Flow Overview &amp; Sequential Steps</span>
           </div>
-          <h4 style="margin:4px 0 6px;font-size:1.1rem;color:#0f172a;">${esc(flow.flowName)}</h4>
+          <h4 style="margin:4px 0 6px;font-size:1.1rem;color:#0f172a;">
+            ${esc(flow.flowName)} <span class="medicine-id-pill">${esc(flow.flowCode || flow.id)}</span>
+          </h4>
           <div class="pf-flow-rm-row">
-            <span class="pf-rm-row-label">Combination:</span>
+            <span class="pf-rm-row-label">Medicine:</span> <strong>${esc(med.medicineName)}</strong>
+            <span class="pf-rm-row-label" style="margin-left:8px;">Combination:</span>
             <div class="pf-rm-chips">${flowRmChips}</div>
           </div>
         </div>
         <div class="medicine-actions">
-          <button type="button" class="button button--secondary" onclick="openStepConfigModal(null)">+ Add Step</button>
+          <button type="button" class="button button--secondary" onclick="openStepConfigModal(null)">+ Add Process Step</button>
           ${hasUnsavedStepChanges ? '<button type="button" class="button button--secondary" onclick="discardPfStepChanges()">Cancel Changes</button>' : ''}
           <button type="button" class="button button--primary" onclick="saveCompleteProcessWorkflow()">Save Complete Process Workflow</button>
         </div>
       </div>
+
+      <div class="sc-summary-grid" style="margin-top:14px;margin-bottom:4px;">
+        <div class="sc-summary-card"><div class="sc-summary-label">Total Steps</div><div class="sc-summary-val">${draftSteps.length}</div></div>
+        <div class="sc-summary-card"><div class="sc-summary-label">Assigned Raw Materials</div><div class="sc-summary-val">${uniqueAssignedRmIds.size}</div></div>
+        <div class="sc-summary-card"><div class="sc-summary-label">Completion Status</div><div class="sc-summary-val" style="font-size:1rem;padding-top:4px;">${esc(completionStatus)}</div></div>
+      </div>
+
       ${hasUnsavedStepChanges ? '<div class="pf-unsaved-bar">You have unsaved step changes. Click <strong>Save Complete Process Workflow</strong> to persist them.</div>' : ''}
       ${stepsHtml}
     `;
@@ -364,7 +454,13 @@
     }
 
     const existing = flowId ? pfFlows.find((f) => f.id === flowId) : null;
-    const selectedSet = new Set(existing ? existing.selectedRawMaterialIds || [] : []);
+    const preselectedIds = existing
+      ? existing.selectedRawMaterialIds || []
+      : selectedComboRmIds.length > 0
+      ? selectedComboRmIds
+      : rms.map((r) => r.id);
+    const selectedSet = new Set(preselectedIds);
+    const suggestedCode = existing ? existing.flowCode || '' : `PF-${med.medicineId}-${pfFlows.filter((f) => f.medicinePk === med.id).length + 1}`;
 
     const rmCheckboxes = rms
       .map(
@@ -378,26 +474,30 @@
       .join('');
 
     openModal(
-      existing ? `Edit Process Flow — ${esc(med.medicineName)}` : `New Process Flow — ${esc(med.medicineName)}`,
+      existing ? `Edit Process Flow — ${esc(med.medicineName)}` : `Create Process Flow — ${esc(med.medicineName)}`,
       `<form id="pfFlowForm" class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 14px;">
         <div class="form-group">
           <label>Process Flow Name *</label>
           <input id="pfFlowNameInput" type="text" placeholder="e.g. Wet Granulation Tablet Line" value="${esc(existing ? existing.flowName : '')}" required />
         </div>
         <div class="form-group">
+          <label>Process Flow Code / ID *</label>
+          <input id="pfFlowCodeInput" type="text" placeholder="e.g. PF-DOLO-01" value="${esc(suggestedCode)}" required />
+        </div>
+        <div class="form-group">
           <label>Version / Revision</label>
           <input id="pfFlowVersionInput" type="text" placeholder="e.g. v1.0" value="${esc(existing ? existing.versionTag : 'v1.0')}" />
         </div>
-        <div class="form-group" style="grid-column: 1/-1;">
+        <div class="form-group">
           <label>Dosage Form / Process Type</label>
-          <input id="pfFlowDosageInput" type="text" placeholder="e.g. Solid Oral Tablet / Wet Granulation" value="${esc(existing ? existing.dosageForm : med.category || '')}" />
+          <input id="pfFlowDosageInput" type="text" placeholder="e.g. Solid Oral Tablet" value="${esc(existing ? existing.dosageForm : med.category || '')}" />
         </div>
         <div class="form-group" style="grid-column: 1/-1;">
           <label>Description</label>
           <textarea id="pfFlowDescInput" rows="2" placeholder="Describe the manufacturing route and purpose of this flow...">${esc(existing ? existing.description : '')}</textarea>
         </div>
         <div class="form-group" style="grid-column: 1/-1;">
-          <label>Select Raw Material Combination for this Flow *</label>
+          <label>Raw Material Combination *</label>
           <div class="pf-checkbox-list">${rmCheckboxes}</div>
         </div>
       </form>`,
@@ -411,6 +511,7 @@
     if (!med) return;
 
     const flowName = document.getElementById('pfFlowNameInput').value.trim();
+    const flowCode = document.getElementById('pfFlowCodeInput').value.trim();
     const versionTag = document.getElementById('pfFlowVersionInput').value.trim() || 'v1.0';
     const dosageForm = document.getElementById('pfFlowDosageInput').value.trim();
     const description = document.getElementById('pfFlowDescInput').value.trim();
@@ -418,8 +519,8 @@
       document.querySelectorAll('input[name="pfRmCombo"]:checked')
     ).map((el) => el.value);
 
-    if (!flowName) {
-      alert('Process Flow Name is required.');
+    if (!flowName || !flowCode) {
+      alert('Process Flow Name and Process Flow Code / ID are required.');
       return;
     }
     if (selectedRawMaterialIds.length === 0) {
@@ -438,6 +539,7 @@
         body: JSON.stringify({
           medicinePk: med.id,
           flowName,
+          flowCode,
           versionTag,
           dosageForm,
           description,
@@ -452,7 +554,7 @@
 
       if (typeof recordAudit === 'function') {
         recordAudit(
-          flowId ? `Process Flow Updated: ${flowName}` : `Process Flow Created: ${flowName}`,
+          flowId ? `Process Flow Updated: ${flowName} (${flowCode})` : `Process Flow Created: ${flowName} (${flowCode})`,
           'Process Workflow'
         );
       }
@@ -507,6 +609,7 @@
     const flowRms = (flow.selectedRawMaterialIds || []).map((id) => rmMap.get(id)).filter(Boolean);
     const existing = stepIndex !== null && draftSteps[stepIndex] ? draftSteps[stepIndex] : null;
     const assignedSet = new Set(existing ? existing.assignedRawMaterialIds || [] : []);
+    const defaultSeq = existing ? stepIndex + 1 : draftSteps.length + 1;
 
     const rmCheckboxes =
       flowRms.length === 0
@@ -523,18 +626,22 @@
             .join('');
 
     openModal(
-      existing ? `Edit Step ${stepIndex + 1} — ${esc(flow.flowName)}` : `Add Process Step — ${esc(flow.flowName)}`,
-      `<form id="pfStepForm" class="panel-form" style="display:grid; grid-template-columns: 1fr; gap: 14px;">
+      existing ? `Edit Process Step ${stepIndex + 1} — ${esc(flow.flowName)}` : `Add Process Step — ${esc(flow.flowName)}`,
+      `<form id="pfStepForm" class="panel-form" style="display:grid; grid-template-columns: 2fr 1fr; gap: 14px;">
         <div class="form-group">
           <label>Step Name *</label>
           <input id="pfStepNameInput" type="text" placeholder="e.g. Dry Blending / Wet Granulation / Compression" value="${esc(existing ? existing.stepName : '')}" required />
         </div>
         <div class="form-group">
+          <label>Sequence Number *</label>
+          <input id="pfStepSeqInput" type="number" min="1" max="${draftSteps.length + (existing ? 0 : 1)}" value="${defaultSeq}" required />
+        </div>
+        <div class="form-group" style="grid-column:1/-1;">
           <label>Step Description</label>
           <textarea id="pfStepDescInput" rows="2" placeholder="Describe process actions, equipment, or controls for this step...">${esc(existing ? existing.description : '')}</textarea>
         </div>
-        <div class="form-group">
-          <label>Assign Raw Materials for This Step</label>
+        <div class="form-group" style="grid-column:1/-1;">
+          <label>Raw Materials Used in This Step</label>
           <div class="pf-checkbox-list">${rmCheckboxes}</div>
         </div>
       </form>`,
@@ -545,6 +652,7 @@
 
   function submitStepForm(stepIndex) {
     const stepName = document.getElementById('pfStepNameInput').value.trim();
+    const seqVal = parseInt(document.getElementById('pfStepSeqInput').value, 10);
     const description = document.getElementById('pfStepDescInput').value.trim();
     const assignedRawMaterialIds = Array.from(
       document.querySelectorAll('input[name="pfStepRm"]:checked')
@@ -555,22 +663,21 @@
       return;
     }
 
+    const updatedObj =
+      stepIndex !== null && draftSteps[stepIndex]
+        ? { ...draftSteps[stepIndex], stepName, description, assignedRawMaterialIds }
+        : { id: null, stepOrder: draftSteps.length + 1, stepName, description, assignedRawMaterialIds };
+
     if (stepIndex !== null && draftSteps[stepIndex]) {
-      draftSteps[stepIndex] = {
-        ...draftSteps[stepIndex],
-        stepName,
-        description,
-        assignedRawMaterialIds,
-      };
-    } else {
-      draftSteps.push({
-        id: null,
-        stepOrder: draftSteps.length + 1,
-        stepName,
-        description,
-        assignedRawMaterialIds,
-      });
+      draftSteps.splice(stepIndex, 1);
     }
+
+    const maxIdx = draftSteps.length;
+    const targetIdx = Number.isFinite(seqVal) ? Math.max(0, Math.min(seqVal - 1, maxIdx)) : maxIdx;
+    draftSteps.splice(targetIdx, 0, updatedObj);
+    draftSteps.forEach((s, i) => {
+      s.stepOrder = i + 1;
+    });
 
     hasUnsavedStepChanges = true;
     closeModal();
@@ -582,6 +689,9 @@
     if (target < 0 || target >= draftSteps.length) return;
     const item = draftSteps.splice(index, 1)[0];
     draftSteps.splice(target, 0, item);
+    draftSteps.forEach((s, i) => {
+      s.stepOrder = i + 1;
+    });
     hasUnsavedStepChanges = true;
     syncActiveFlowWorkspace();
   };
@@ -591,6 +701,9 @@
     if (!st) return;
     if (!confirm(`Remove Step ${index + 1} ("${st.stepName}") from this process workflow?`)) return;
     draftSteps.splice(index, 1);
+    draftSteps.forEach((s, i) => {
+      s.stepOrder = i + 1;
+    });
     hasUnsavedStepChanges = true;
     syncActiveFlowWorkspace();
   };
@@ -617,6 +730,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           flowName: flow.flowName,
+          flowCode: flow.flowCode,
           description: flow.description,
           dosageForm: flow.dosageForm,
           versionTag: flow.versionTag,
