@@ -375,7 +375,11 @@
               const s = a.sensor || {};
               const paramsList =
                 (s.parameters || [])
-                  .map((p) => `${p.parameterName}${p.unit ? ` (${p.unit})` : ''}`)
+                  .map((p) => {
+                    const hasLimits = (p.minLimit !== null && p.minLimit !== undefined) || (p.maxLimit !== null && p.maxLimit !== undefined);
+                    const limStr = hasLimits ? ` [${p.minLimit ?? '–'}..${p.maxLimit ?? '–'}]` : '';
+                    return `${p.parameterName}${p.unit ? ` (${p.unit})` : ''}${limStr}`;
+                  })
                   .join(', ') || s.measurementParameter;
               const readingBadge =
                 s.lastReadingValue !== null && s.lastReadingValue !== undefined && s.lastReadingValue !== ''
@@ -403,17 +407,21 @@
         ? `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:16px;">No manual parameters configured yet.</td></tr>`
         : stepManuals
             .map(
-              (m) => `
+              (m) => {
+                const hasLimits = (m.minLimit !== null && m.minLimit !== undefined) || (m.maxLimit !== null && m.maxLimit !== undefined);
+                const limBadge = hasLimits ? ` <span style="color:#0369a1;font-weight:600;">[${esc(m.minLimit ?? '–')}..${esc(m.maxLimit ?? '–')}]</span>` : '';
+                return `
                 <tr>
                   <td><strong>${esc(m.parameterName)}</strong></td>
-                  <td>${esc(m.unit || '-')} <span style="color:#64748b;">• ${esc(m.inputType)}</span></td>
+                  <td>${esc(m.unit || '-')} <span style="color:#64748b;">• ${esc(m.inputType)}</span>${limBadge}</td>
                   <td>${esc(m.entryFrequency)} <span style="color:#64748b;">• ${m.isRequired ? 'Required' : 'Optional'}</span></td>
                   <td style="text-align:right;white-space:nowrap;">
                     <button type="button" class="table-action-button" title="Edit Parameter" onclick="openManualParamModal('${esc(m.id)}')">&#9998;</button>
                     <button type="button" class="table-action-button danger" title="Remove Parameter" onclick="deleteManualParam('${esc(m.id)}')">&#128465;</button>
                   </td>
                 </tr>
-              `
+              `;
+              }
             )
             .join('');
 
@@ -1409,6 +1417,8 @@
       inputType: 'Number',
       entryFrequency: 'Per Batch',
       isRequired: true,
+      minLimit: '',
+      maxLimit: '',
     };
 
     const inputTypes = ['Number', 'Text', 'Boolean / Pass-Fail', 'Select / Grade', 'Date / Time'];
@@ -1433,6 +1443,14 @@
           <label>Entry Frequency</label>
           <select id="scMFreq">${freqOpts.map((f) => `<option value="${f}" ${d.entryFrequency === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
         </div>
+        <div class="form-group">
+          <label>Min Limit</label>
+          <input id="scMMin" type="number" step="any" placeholder="Optional" value="${d.minLimit !== null && d.minLimit !== undefined ? esc(d.minLimit) : ''}" />
+        </div>
+        <div class="form-group">
+          <label>Max Limit</label>
+          <input id="scMMax" type="number" step="any" placeholder="Optional" value="${d.maxLimit !== null && d.maxLimit !== undefined ? esc(d.maxLimit) : ''}" />
+        </div>
         <div class="form-group" style="grid-column:1/-1;">
           <label>Requirement</label>
           <select id="scMReq">
@@ -1456,6 +1474,10 @@
     const inputType = document.getElementById('scMType').value;
     const entryFrequency = document.getElementById('scMFreq').value;
     const isRequired = document.getElementById('scMReq').value === 'true';
+    const minVal = document.getElementById('scMMin')?.value.trim();
+    const maxVal = document.getElementById('scMMax')?.value.trim();
+    const minLimit = minVal !== '' && minVal !== undefined ? Number(minVal) : null;
+    const maxLimit = maxVal !== '' && maxVal !== undefined ? Number(maxVal) : null;
     const description = document.getElementById('scMDesc').value.trim();
 
     if (!parameterName) {
@@ -1470,7 +1492,7 @@
     const res = await fetch(url, {
       method: paramId ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ parameterName, unit, stepId, inputType, entryFrequency, isRequired, description }),
+      body: JSON.stringify({ parameterName, unit, stepId, inputType, entryFrequency, isRequired, minLimit, maxLimit, description }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {

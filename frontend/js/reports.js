@@ -79,7 +79,188 @@ async function renderReportPanel() {
     activeReportType = 'image';
     selectReportCard(imageCard);
     generateImageInspectionReport();
+  } else {
+    openQualityReportPickerModal();
   }
+}
+
+window.openQualityReportPickerModal = async function openQualityReportPickerModal() {
+  if (typeof openModal !== 'function') return;
+  const backend = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
+  const meds = await fetch(`${backend}/api/medicines`).then(r => (r.ok ? r.json() : [])).catch(() => []);
+  const medOpts = `<option value="">All Medicines</option>` +
+    (Array.isArray(meds) ? meds : []).map(m => `<option value="${m.id}">${m.medicineName} (${m.medicineId})</option>`).join('');
+
+  openModal(
+    'Select Quality Report',
+    `<div style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-group" style="margin:0;">
+          <label>Report Type</label>
+          <select id="qrPickerType" onchange="document.getElementById('qrProcessOpts').style.display = this.value === 'process' ? 'grid' : 'none';">
+            <option value="process">Process Flow &amp; Sensor Report</option>
+            <option value="batch">Batch Report</option>
+            <option value="compliance">Compliance Report</option>
+            <option value="image">Image Inspection Report</option>
+            <option value="audit">Audit Trail</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label>Duration</label>
+          <select id="qrPickerDuration">
+            <option value="daily">Daily (Last 24 Hours)</option>
+            <option value="weekly" selected>Weekly (Last 7 Days)</option>
+            <option value="monthly">Monthly (Last 30 Days)</option>
+            <option value="all">All Time</option>
+          </select>
+        </div>
+      </div>
+      <div id="qrProcessOpts" style="display:grid;grid-template-columns:1fr;gap:10px;">
+        <div class="form-group" style="margin:0;">
+          <label>Medicine</label>
+          <select id="qrPickerMedicine">${medOpts}</select>
+        </div>
+      </div>
+    </div>`,
+    'Generate Report',
+    () => {
+      const rType = document.getElementById('qrPickerType')?.value || 'process';
+      const dur = document.getElementById('qrPickerDuration')?.value || 'weekly';
+      const medId = document.getElementById('qrPickerMedicine')?.value || '';
+      if (typeof closeModal === 'function') closeModal();
+      if (rType === 'process') {
+        activeReportType = 'process';
+        showProcessFlowQualityReport(medId, dur);
+      } else if (rType === 'batch') {
+        document.getElementById('cardBatchReport')?.click();
+      } else if (rType === 'compliance') {
+        document.getElementById('cardComplianceReport')?.click();
+      } else if (rType === 'image') {
+        document.getElementById('cardImageReport')?.click();
+      } else if (rType === 'audit') {
+        document.getElementById('cardAuditReport')?.click();
+      }
+    }
+  );
+};
+
+async function showProcessFlowQualityReport(selectedMedId = '', duration = 'weekly') {
+  const panel = document.getElementById('reportPanel');
+  if (!panel) return;
+  panel.innerHTML = `<p style="color:#64748b;">Generating step-by-step quality report...</p>`;
+
+  const backend = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
+  const [meds, flows, sensors, scCfg, state] = await Promise.all([
+    fetch(`${backend}/api/medicines`).then(r => (r.ok ? r.json() : [])).catch(() => []),
+    fetch(`${backend}/api/process-flows`).then(r => (r.ok ? r.json() : [])).catch(() => []),
+    fetch(`${backend}/api/sensor-master`).then(r => (r.ok ? r.json() : [])).catch(() => []),
+    fetch(`${backend}/api/sensor-config`).then(r => (r.ok ? r.json() : {})).catch(() => ({})),
+    typeof window.getOrFetchState === 'function' ? window.getOrFetchState() : fetch(`${backend}/api/state`).then(r => (r.ok ? r.json() : {})).catch(() => ({})),
+  ]);
+
+  const nowMs = Date.now();
+  const maxAgeMs = duration === 'daily' ? 86400000 : duration === 'weekly' ? 7 * 86400000 : duration === 'monthly' ? 30 * 86400000 : Infinity;
+  const inRange = (ts) => !ts || maxAgeMs === Infinity || (nowMs - new Date(ts).getTime()) <= maxAgeMs;
+
+  const targetMeds = selectedMedId ? (meds || []).filter(m => m.id === selectedMedId) : (meds || []);
+  const manualParams = Array.isArray(scCfg?.manualParameters) ? scCfg.manualParameters : [];
+  const compResults = (state?.complianceResults || []).filter(r => inRange(r.evaluatedAt || r.created_at));
+  const analytical = (state?.analyticalData || []).filter(a => inRange(a.timestamp || a.received_at));
+
+  if (targetMeds.length === 0) {
+    panel.innerHTML = `<div class="card" style="padding:20px;color:#64748b;">No medicines registered for this report.</div>`;
+    return;
+  }
+
+  let totalSteps = 0;
+  let discrepancyCount = 0;
+
+  const medSections = targetMeds.map((med) => {
+    const medFlows = (flows || []).filter(f => f.medicinePk === med.id);
+    if (medFlows.length === 0) {
+      return `<div class="card" style="padding:16px;margin-bottom:14px;"><h4 style="margin:0 0 6px;">${med.medicineName} (${med.medicineId})</h4><div style="color:#64748b;font-size:0.86rem;">No process flows configured.</div></div>`;
+    }
+
+    const flowsHtml = medFlows.map((flow) => {
+      const steps = Array.isArray(flow.steps) ? flow.steps : [];
+      totalSteps += steps.length;
+      const rows = steps.map((st) => {
+        const stepSensors = (st.integratedSensorIds || []).map(id => (sensors || []).find(s => s.id === id)).filter(Boolean);
+        const stepManuals = manualParams.filter(m => m.stepId === st.id);
+        const discrepancies = [];
+
+        const readingsText = stepSensors.map((s) => {
+          const val = s.lastReadingValue !== null && s.lastReadingValue !== undefined && s.lastReadingValue !== '' ? Number(s.lastReadingValue) : null;
+          const p0 = (s.parameters || [])[0];
+          const min = p0?.minLimit;
+          const max = p0?.maxLimit;
+          if (val !== null && ((min !== null && min !== undefined && val < min) || (max !== null && max !== undefined && val > max))) {
+            discrepancies.push(`${s.sensorName}: ${val} out of [${min ?? '–'}..${max ?? '–'}]`);
+          }
+          if (s.connectionStatus === 'Error' || s.connectionStatus === 'Disconnected') {
+            discrepancies.push(`${s.sensorName}: ${s.connectionStatus}`);
+          }
+          return `${s.sensorName}: ${val !== null ? val + (s.lastReadingUnit ? ' ' + s.lastReadingUnit : '') : (s.connectionStatus || 'Not Tested')}`;
+        });
+
+        stepManuals.forEach((m) => readingsText.push(`${m.parameterName} (Manual)`));
+        if (st.qualityResult === 'Fail') discrepancies.push('QC marked Fail');
+        discrepancyCount += discrepancies.length;
+
+        const discHtml = discrepancies.length > 0
+          ? `<span style="color:#dc2626;font-weight:600;">${discrepancies.join('; ')}</span>`
+          : `<span style="color:#16a34a;font-weight:600;">None</span>`;
+
+        return `
+          <tr>
+            <td><strong>${st.stepOrder}. ${st.stepName}</strong></td>
+            <td>${[st.manufacturingLine, st.stationLocation].filter(Boolean).join(' • ') || '—'}</td>
+            <td>${readingsText.join('<br/>') || '—'}</td>
+            <td>${st.qualityResult || 'Pending'} ${st.manualApproved ? '• Approved' : ''}</td>
+            <td>${discHtml}</td>
+          </tr>`;
+      }).join('');
+
+      return `
+        <div style="margin-top:12px;">
+          <div style="font-weight:700;color:#0f172a;margin-bottom:8px;">Process Flow: ${flow.flowName} (${steps.length} Steps)</div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Location</th>
+                <th>Sensors &amp; Readings</th>
+                <th>QC / Approval</th>
+                <th>Discrepancies</th>
+              </tr>
+            </thead>
+            <tbody>${rows || '<tr><td colspan="5" style="text-align:center;color:#94a3b8;">No steps</td></tr>'}</tbody>
+          </table>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="card" style="padding:16px;margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
+          <h4 style="margin:0;color:#0f172a;">${med.medicineName} (${med.medicineId}) • ${med.strength || ''}</h4>
+          <span style="font-size:0.82rem;color:#64748b;">Duration: ${duration.toUpperCase()}</span>
+        </div>
+        ${flowsHtml}
+      </div>`;
+  }).join('');
+
+  const passBarPct = totalSteps > 0 ? Math.max(0, Math.round(((totalSteps - Math.min(totalSteps, discrepancyCount)) / totalSteps) * 100)) : 100;
+  panel.innerHTML = `
+    <div class="card" style="padding:14px 16px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div><strong>Step-by-Step Quality &amp; Discrepancy Report</strong> <span style="color:#64748b;font-size:0.85rem;">(${duration.toUpperCase()} • ${totalSteps} Steps • ${discrepancyCount} Discrepancies • ${analytical.length} Readings • ${compResults.length} Compliance Checks)</span></div>
+      <div style="display:flex;align-items:center;gap:8px;min-width:180px;">
+        <div style="flex:1;height:8px;background:#fee2e2;border-radius:999px;overflow:hidden;">
+          <div style="height:100%;width:${passBarPct}%;background:#16a34a;"></div>
+        </div>
+        <span style="font-size:0.82rem;font-weight:700;color:#0f172a;">${passBarPct}%</span>
+      </div>
+    </div>
+    ${medSections}`;
 }
 
 async function populateReportBatchFilter() {

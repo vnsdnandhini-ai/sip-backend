@@ -264,8 +264,98 @@ async function loadInitialCompliance() {
   }
 }
 
+// Step & Location-Aware Compliance Check Selector
+let ceMedicines = [];
+let ceFlows = [];
+let ceSensors = [];
+let ceManualParams = [];
+let ceRules = [];
+
+async function initComplianceStepSelectors() {
+  const medSel = document.getElementById('ceMedicineSelect');
+  if (!medSel) return;
+  const base = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : '';
+  try {
+    const [mRes, fRes, sRes, scRes, stRes] = await Promise.all([
+      fetch(`${base}/api/medicines`).catch(() => null),
+      fetch(`${base}/api/process-flows`).catch(() => null),
+      fetch(`${base}/api/sensor-master`).catch(() => null),
+      fetch(`${base}/api/sensor-config`).catch(() => null),
+      fetch(`${base}/api/state`).catch(() => null),
+    ]);
+    ceMedicines = mRes && mRes.ok ? await mRes.json().catch(() => []) : [];
+    ceFlows = fRes && fRes.ok ? await fRes.json().catch(() => []) : [];
+    ceSensors = sRes && sRes.ok ? await sRes.json().catch(() => []) : [];
+    const scData = scRes && scRes.ok ? await scRes.json().catch(() => ({})) : {};
+    ceManualParams = Array.isArray(scData.manualParameters) ? scData.manualParameters : [];
+    const stData = stRes && stRes.ok ? await stRes.json().catch(() => ({})) : {};
+    ceRules = Array.isArray(stData.regulatoryRules) ? stData.regulatoryRules : [];
+
+    medSel.innerHTML = `<option value="">Select Medicine...</option>` +
+      ceMedicines.map((m) => `<option value="${m.id}">${m.medicineName} (${m.medicineId})</option>`).join('');
+  } catch (e) {
+    console.warn('Step selector init notice:', e.message);
+  }
+}
+
+window.onCeMedicineChange = function onCeMedicineChange(medId) {
+  const flowSel = document.getElementById('ceFlowSelect');
+  const stepSel = document.getElementById('ceStepSelect');
+  if (!flowSel || !stepSel) return;
+  const flows = ceFlows.filter((f) => f.medicinePk === medId);
+  flowSel.innerHTML = `<option value="">Select Process Flow...</option>` +
+    flows.map((f) => `<option value="${f.id}">${f.flowName}</option>`).join('');
+  stepSel.innerHTML = `<option value="">Select Step...</option>`;
+  document.getElementById('ceStepMetaPills').innerHTML = '';
+  document.getElementById('ceStepLimitsBox').innerHTML = '';
+};
+
+window.onCeFlowChange = function onCeFlowChange(flowId) {
+  const stepSel = document.getElementById('ceStepSelect');
+  if (!stepSel) return;
+  const flow = ceFlows.find((f) => f.id === flowId);
+  const steps = flow && Array.isArray(flow.steps) ? flow.steps : [];
+  stepSel.innerHTML = `<option value="">Select Step...</option>` +
+    steps.map((s) => `<option value="${s.id}">Step ${s.stepOrder}: ${s.stepName}</option>`).join('');
+  document.getElementById('ceStepMetaPills').innerHTML = '';
+  document.getElementById('ceStepLimitsBox').innerHTML = '';
+};
+
+window.onCeStepChange = function onCeStepChange(stepId) {
+  const pillsEl = document.getElementById('ceStepMetaPills');
+  const boxEl = document.getElementById('ceStepLimitsBox');
+  if (pillsEl) pillsEl.innerHTML = '';
+  if (boxEl) boxEl.innerHTML = '';
+};
+
+window.evaluateSingleStepParam = async function evaluateSingleStepParam(key, stepId, flowId, parameterName, unit, minLimit, maxLimit, location) {
+  const valInput = document.getElementById(`ceVal_${key}`);
+  const resSpan = document.getElementById(`ceRes_${key}`);
+  if (!valInput || !resSpan) return;
+  const val = valInput.value.trim();
+  if (val === '') {
+    resSpan.innerHTML = `<span style="color:#dc2626;">Enter value</span>`;
+    return;
+  }
+  const base = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : '';
+  const res = await fetch(`${base}/api/compliance/evaluate-step`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ stepId, flowId, parameterName, measuredValue: Number(val), unit, minLimit, maxLimit, location }),
+  }).catch(() => null);
+  const data = res && res.ok ? await res.json().catch(() => null) : null;
+  const outcome = data ? data.result : ((minLimit !== null && Number(val) < minLimit) || (maxLimit !== null && Number(val) > maxLimit) ? 'CRITICAL' : 'PASS');
+  const color = outcome === 'PASS' ? '#16a34a' : '#dc2626';
+  resSpan.innerHTML = `<span style="color:${color};">${outcome}</span>`;
+  if (data) {
+    complianceResultsCache.push(data);
+    renderComplianceTable();
+  }
+};
+
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
+    initComplianceStepSelectors();
     if (document.getElementById('complianceTable')) {
       loadInitialCompliance();
     }
@@ -274,6 +364,7 @@ if (document.readyState === 'loading') {
     }
   });
 } else {
+  initComplianceStepSelectors();
   if (document.getElementById('complianceTable')) {
     loadInitialCompliance();
   }

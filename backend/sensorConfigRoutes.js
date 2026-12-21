@@ -115,6 +115,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
       inputType: r.input_type || 'Number',
       entryFrequency: r.entry_frequency || 'Per Batch',
       isRequired: r.is_required !== false,
+      minLimit: r.min_limit !== null && r.min_limit !== undefined ? Number(r.min_limit) : null,
+      maxLimit: r.max_limit !== null && r.max_limit !== undefined ? Number(r.max_limit) : null,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
@@ -892,6 +894,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
     const inputType = String(req.body.inputType || 'Number').trim();
     const entryFrequency = String(req.body.entryFrequency || 'Per Batch').trim();
     const isRequired = req.body.isRequired !== false;
+    const minLimit = req.body.minLimit !== '' && req.body.minLimit !== undefined && req.body.minLimit !== null ? Number(req.body.minLimit) : null;
+    const maxLimit = req.body.maxLimit !== '' && req.body.maxLimit !== undefined && req.body.maxLimit !== null ? Number(req.body.maxLimit) : null;
 
     if (!parameterName) return res.status(400).json({ error: 'Parameter Name is required.' });
 
@@ -911,8 +915,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
 
       const result = await pool.query(
         `INSERT INTO manual_entry_parameters
-         (id, medicine_pk, flow_id, step_id, parameter_name, description, unit, input_type, entry_frequency, is_required, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING *`,
+         (id, medicine_pk, flow_id, step_id, parameter_name, description, unit, input_type, entry_frequency, is_required, min_limit, max_limit, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13) RETURNING *`,
         [
           id,
           medicinePk,
@@ -924,6 +928,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
           inputType,
           entryFrequency,
           isRequired,
+          Number.isFinite(minLimit) ? minLimit : null,
+          Number.isFinite(maxLimit) ? maxLimit : null,
           now,
         ]
       );
@@ -947,6 +953,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
           inputType,
           entryFrequency,
           isRequired,
+          minLimit: Number.isFinite(minLimit) ? minLimit : null,
+          maxLimit: Number.isFinite(maxLimit) ? maxLimit : null,
           createdAt: now,
           updatedAt: now,
         };
@@ -968,6 +976,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
     const entryFrequency = String(req.body.entryFrequency || 'Per Batch').trim();
     const isRequired = req.body.isRequired !== false;
     const stepId = req.body.stepId ? String(req.body.stepId).trim() : null;
+    const minLimit = req.body.minLimit !== '' && req.body.minLimit !== undefined && req.body.minLimit !== null ? Number(req.body.minLimit) : null;
+    const maxLimit = req.body.maxLimit !== '' && req.body.maxLimit !== undefined && req.body.maxLimit !== null ? Number(req.body.maxLimit) : null;
 
     if (!parameterName) return res.status(400).json({ error: 'Parameter Name is required.' });
     const now = new Date().toISOString();
@@ -976,9 +986,21 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
       const result = await pool.query(
         `UPDATE manual_entry_parameters
          SET parameter_name=$1, description=$2, unit=$3, input_type=$4, entry_frequency=$5, is_required=$6,
-             step_id=COALESCE($7, step_id), updated_at=$8
-         WHERE id=$9 RETURNING *`,
-        [parameterName, description, unit, inputType, entryFrequency, isRequired, stepId, now, id]
+             step_id=COALESCE($7, step_id), min_limit=$8, max_limit=$9, updated_at=$10
+         WHERE id=$11 RETURNING *`,
+        [
+          parameterName,
+          description,
+          unit,
+          inputType,
+          entryFrequency,
+          isRequired,
+          stepId,
+          Number.isFinite(minLimit) ? minLimit : null,
+          Number.isFinite(maxLimit) ? maxLimit : null,
+          now,
+          id,
+        ]
       );
       if (result.rows.length === 0) return res.status(404).json({ error: 'Manual parameter not found.' });
       return res.json(mapPgManualParam(result.rows[0]));
@@ -996,6 +1018,8 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
           entryFrequency,
           isRequired,
           stepId: stepId || store.manualEntryParameters[idx].stepId,
+          minLimit: Number.isFinite(minLimit) ? minLimit : null,
+          maxLimit: Number.isFinite(maxLimit) ? maxLimit : null,
           updatedAt: now,
         };
         writeLocalStore(store);

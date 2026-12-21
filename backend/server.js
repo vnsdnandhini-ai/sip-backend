@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
@@ -2053,31 +2054,104 @@ app.delete('/api/parameters/:id', async (req, res) => {
   }
 });
 
+function mutateLocalBackupList(key, mutator) {
+  const backupPath = path.join(__dirname, 'local_state_backup.json');
+  let data = {};
+  if (fs.existsSync(backupPath)) {
+    try { data = JSON.parse(fs.readFileSync(backupPath, 'utf8')); } catch (e) { }
+  }
+  if (!Array.isArray(data[key])) data[key] = [];
+  const result = mutator(data[key]);
+  fs.writeFileSync(backupPath, JSON.stringify(data, null, 2));
+  invalidateStateCache();
+  return result;
+}
+
 // --- Checkout Conditions ---
 app.post('/api/conditions', async (req, res) => {
-  const { parameter, monitoringPointId, acceptance, warning, critical, action, regulatoryRuleId } = req.body;
+  const {
+    parameter, monitoringPointId, acceptance, warning, critical, action, regulatoryRuleId,
+    applicableLocations, medicinePk, flowId, stepId, minLimit, maxLimit
+  } = req.body;
   const id = generateId();
+  const numMin = minLimit !== '' && minLimit !== undefined && minLimit !== null && Number.isFinite(Number(minLimit)) ? Number(minLimit) : null;
+  const numMax = maxLimit !== '' && maxLimit !== undefined && maxLimit !== null && Number.isFinite(Number(maxLimit)) ? Number(maxLimit) : null;
+  const record = {
+    id, parameter, monitoringPointId: monitoringPointId || null, acceptance, warning, critical, action,
+    regulatoryRuleId: regulatoryRuleId || null,
+    applicableLocations: applicableLocations || '',
+    medicinePk: medicinePk || '',
+    flowId: flowId || '',
+    stepId: stepId || '',
+    minLimit: numMin,
+    maxLimit: numMax,
+  };
   try {
     await pool.query(
-      'INSERT INTO checkout_conditions (id, parameter, monitoring_point_id, acceptance, warning, critical, action, regulatory_rule_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-      [id, parameter, monitoringPointId || null, acceptance, warning, critical, action, regulatoryRuleId || null]
+      `INSERT INTO checkout_conditions
+       (id, parameter, monitoring_point_id, acceptance, warning, critical, action, regulatory_rule_id,
+        applicable_locations, medicine_pk, flow_id, step_id, min_limit, max_limit)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [
+        id, parameter, monitoringPointId || null, acceptance, warning, critical, action, regulatoryRuleId || null,
+        applicableLocations || '', medicinePk || '', flowId || '', stepId || '', numMin, numMax
+      ]
     );
-    res.json({ id, parameter, monitoringPointId, acceptance, warning, critical, action, regulatoryRuleId });
+    invalidateStateCache();
+    res.json(record);
   } catch (err) {
+    if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') {
+      mutateLocalBackupList('checkoutConditions', (list) => { list.push(record); });
+      return res.json(record);
+    }
     console.error('Failed to create condition:', err);
     res.status(500).json({ error: 'Database error.' });
   }
 });
 app.put('/api/conditions/:id', async (req, res) => {
-  const { parameter, monitoringPointId, acceptance, warning, critical, action, regulatoryRuleId } = req.body;
+  const {
+    parameter, monitoringPointId, acceptance, warning, critical, action, regulatoryRuleId,
+    applicableLocations, medicinePk, flowId, stepId, minLimit, maxLimit
+  } = req.body;
+  const numMin = minLimit !== '' && minLimit !== undefined && minLimit !== null && Number.isFinite(Number(minLimit)) ? Number(minLimit) : null;
+  const numMax = maxLimit !== '' && maxLimit !== undefined && maxLimit !== null && Number.isFinite(Number(maxLimit)) ? Number(maxLimit) : null;
   try {
     const result = await pool.query(
-      'UPDATE checkout_conditions SET parameter=$1, monitoring_point_id=$2, acceptance=$3, warning=$4, critical=$5, action=$6, regulatory_rule_id=$7 WHERE id=$8 RETURNING *',
-      [parameter, monitoringPointId || null, acceptance, warning, critical, action, regulatoryRuleId || null, req.params.id]
+      `UPDATE checkout_conditions
+       SET parameter=$1, monitoring_point_id=$2, acceptance=$3, warning=$4, critical=$5, action=$6,
+           regulatory_rule_id=$7, applicable_locations=$8, medicine_pk=$9, flow_id=$10, step_id=$11,
+           min_limit=$12, max_limit=$13
+       WHERE id=$14 RETURNING *`,
+      [
+        parameter, monitoringPointId || null, acceptance, warning, critical, action,
+        regulatoryRuleId || null, applicableLocations || '', medicinePk || '', flowId || '', stepId || '',
+        numMin, numMax, req.params.id
+      ]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Condition not found.' });
+    invalidateStateCache();
     res.json(result.rows[0]);
   } catch (err) {
+    if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') {
+      const updated = mutateLocalBackupList('checkoutConditions', (list) => {
+        const idx = list.findIndex((c) => c.id === req.params.id);
+        if (idx === -1) return null;
+        list[idx] = {
+          ...list[idx],
+          parameter, monitoringPointId: monitoringPointId || null, acceptance, warning, critical, action,
+          regulatoryRuleId: regulatoryRuleId || null,
+          applicableLocations: applicableLocations || '',
+          medicinePk: medicinePk || '',
+          flowId: flowId || '',
+          stepId: stepId || '',
+          minLimit: numMin,
+          maxLimit: numMax,
+        };
+        return list[idx];
+      });
+      if (!updated) return res.status(404).json({ error: 'Condition not found.' });
+      return res.json(updated);
+    }
     console.error('Failed to update condition:', err);
     res.status(500).json({ error: 'Database error.' });
   }
@@ -2086,8 +2160,16 @@ app.put('/api/conditions/:id', async (req, res) => {
 app.delete('/api/conditions/:id', async (req, res) => {
   try {
     await pool.query('DELETE FROM checkout_conditions WHERE id=$1', [req.params.id]);
+    invalidateStateCache();
     res.json({ success: true });
   } catch (err) {
+    if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') {
+      mutateLocalBackupList('checkoutConditions', (list) => {
+        const idx = list.findIndex((c) => c.id === req.params.id);
+        if (idx !== -1) list.splice(idx, 1);
+      });
+      return res.json({ success: true });
+    }
     console.error('Failed to delete condition:', err);
     res.status(500).json({ error: 'Database error.' });
   }
@@ -2095,30 +2177,75 @@ app.delete('/api/conditions/:id', async (req, res) => {
 
 // --- Regulatory Rules ---
 app.post('/api/rules', async (req, res) => {
-  const { name, description, status } = req.body;
+  const { name, description, status, protocolCode, applicableLocations, medicinePk, flowId, stepId, severity } = req.body;
   const id = generateId();
+  const record = {
+    id, name, description, status: status || 'Active',
+    protocolCode: protocolCode || '',
+    applicableLocations: applicableLocations || '',
+    medicinePk: medicinePk || '',
+    flowId: flowId || '',
+    stepId: stepId || '',
+    severity: severity || 'Major',
+  };
   try {
     await pool.query(
-      'INSERT INTO regulatory_rules (id, name, description, status) VALUES ($1,$2,$3,$4)',
-      [id, name, description, status || 'Active']
+      `INSERT INTO regulatory_rules
+       (id, name, description, status, protocol_code, applicable_locations, medicine_pk, flow_id, step_id, severity)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        id, name, description, status || 'Active',
+        protocolCode || '', applicableLocations || '', medicinePk || '', flowId || '', stepId || '', severity || 'Major'
+      ]
     );
-    res.json({ id, name, description, status: status || 'Active' });
+    invalidateStateCache();
+    res.json(record);
   } catch (err) {
+    if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') {
+      mutateLocalBackupList('regulatoryRules', (list) => { list.push(record); });
+      return res.json(record);
+    }
     console.error('Failed to create rule:', err);
     res.status(500).json({ error: 'Database error.' });
   }
 });
 
 app.put('/api/rules/:id', async (req, res) => {
-  const { name, description, status } = req.body;
+  const { name, description, status, protocolCode, applicableLocations, medicinePk, flowId, stepId, severity } = req.body;
   try {
     const result = await pool.query(
-      'UPDATE regulatory_rules SET name=$1, description=$2, status=$3 WHERE id=$4 RETURNING *',
-      [name, description, status, req.params.id]
+      `UPDATE regulatory_rules
+       SET name=$1, description=$2, status=$3, protocol_code=$4, applicable_locations=$5,
+           medicine_pk=$6, flow_id=$7, step_id=$8, severity=$9
+       WHERE id=$10 RETURNING *`,
+      [
+        name, description, status, protocolCode || '', applicableLocations || '',
+        medicinePk || '', flowId || '', stepId || '', severity || 'Major', req.params.id
+      ]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Rule not found.' });
+    invalidateStateCache();
     res.json(result.rows[0]);
   } catch (err) {
+    if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') {
+      const updated = mutateLocalBackupList('regulatoryRules', (list) => {
+        const idx = list.findIndex((r) => r.id === req.params.id);
+        if (idx === -1) return null;
+        list[idx] = {
+          ...list[idx],
+          name, description, status,
+          protocolCode: protocolCode || '',
+          applicableLocations: applicableLocations || '',
+          medicinePk: medicinePk || '',
+          flowId: flowId || '',
+          stepId: stepId || '',
+          severity: severity || 'Major',
+        };
+        return list[idx];
+      });
+      if (!updated) return res.status(404).json({ error: 'Rule not found.' });
+      return res.json(updated);
+    }
     console.error('Failed to update rule:', err);
     res.status(500).json({ error: 'Database error.' });
   }
@@ -2127,8 +2254,16 @@ app.put('/api/rules/:id', async (req, res) => {
 app.delete('/api/rules/:id', async (req, res) => {
   try {
     await pool.query('DELETE FROM regulatory_rules WHERE id=$1', [req.params.id]);
+    invalidateStateCache();
     res.json({ success: true });
   } catch (err) {
+    if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') {
+      mutateLocalBackupList('regulatoryRules', (list) => {
+        const idx = list.findIndex((r) => r.id === req.params.id);
+        if (idx !== -1) list.splice(idx, 1);
+      });
+      return res.json({ success: true });
+    }
     console.error('Failed to delete rule:', err);
     res.status(500).json({ error: 'Database error.' });
   }

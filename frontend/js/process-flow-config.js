@@ -367,6 +367,12 @@
                 if (step.stationLocation) metaParts.push(step.stationLocation);
                 if (sensorCount > 0) metaParts.push(`${sensorCount} Sensor${sensorCount !== 1 ? 's' : ''}`);
                 if (step.qualityChecks) metaParts.push(step.qualityCheckedBy ? `QC (${step.qualityCheckedBy})` : 'QC');
+                const qcRes = step.qualityResult || 'Pending';
+                const qcColor = qcRes === 'Pass' ? '#16a34a' : qcRes === 'Fail' ? '#dc2626' : '#64748b';
+                const qcPill = `<span style="font-size:0.7rem;font-weight:600;color:${qcColor};background:${qcColor}14;padding:1px 6px;border-radius:999px;">QC: ${esc(qcRes)}</span>`;
+                const appPill = step.manualApproved
+                  ? `<span style="font-size:0.7rem;font-weight:600;color:#16a34a;background:#f0fdf4;border:1px solid #bbf7d0;padding:1px 6px;border-radius:999px;">Approved</span>`
+                  : `<span style="font-size:0.7rem;font-weight:600;color:#b45309;background:#fffbeb;border:1px solid #fde68a;padding:1px 6px;border-radius:999px;">Unapproved</span>`;
                 const isReady = assignedList.length > 0 || sensorCount > 0 || Boolean(step.qualityChecks);
 
                 return `
@@ -383,6 +389,7 @@
                       </div>
                       <div class="scada-node-title">${esc(step.stepName)}</div>
                       ${metaParts.length > 0 ? `<div style="font-size:0.74rem;color:#64748b;">${esc(metaParts.join(' • '))}</div>` : ''}
+                      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${qcPill}${appPill}</div>
                       <div class="scada-node-rms">${assignedBadges || '<span style="color:#94a3b8;font-size:0.75rem;">Click to configure</span>'}</div>
                     </div>
                     ${idx < draftSteps.length - 1 ? '<div class="scada-pipe">&#10132;</div>' : ''}
@@ -719,15 +726,30 @@
       pfSensors.length === 0
         ? '<div style="color:#94a3b8;font-size:0.84rem;">No sensors registered yet (add sensors on Sensor Data Entry).</div>'
         : pfSensors
-            .map(
-              (s) => `
-                <label class="pf-checkbox-item">
-                  <input type="checkbox" name="pfStepSensor" value="${esc(s.id)}" ${sensorSet.has(s.id) ? 'checked' : ''} />
-                  <span><strong>${esc(s.sensorName)}</strong> (${esc(s.sensorCode)} • ${esc(s.measurementParameter)})</span>
-                </label>
-              `
-            )
+            .map((s) => {
+              const st = s.connectionStatus || 'Not Tested';
+              const stColor = st === 'Connected' ? '#16a34a' : st === 'Error' || st === 'Disconnected' ? '#dc2626' : '#64748b';
+              return `
+                <div class="pf-checkbox-item" style="justify-content:space-between;width:100%;">
+                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;">
+                    <input type="checkbox" name="pfStepSensor" value="${esc(s.id)}" ${sensorSet.has(s.id) ? 'checked' : ''} />
+                    <span><strong>${esc(s.sensorName)}</strong> (${esc(s.sensorCode)} • ${esc(s.measurementParameter)})</span>
+                  </label>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span id="pfSensStatus_${esc(s.id)}" style="font-size:0.74rem;font-weight:600;color:${stColor};background:${stColor}14;padding:2px 8px;border-radius:999px;">${esc(st)}</span>
+                    <button type="button" class="button button--secondary btn-xs" onclick="testPfModalSensor('${esc(s.id)}', event)">Test</button>
+                  </div>
+                </div>
+              `;
+            })
             .join('');
+
+    const qcResultOpts = ['Pending', 'Pass', 'Fail']
+      .map(
+        (res) =>
+          `<option value="${res}" ${(existing && existing.qualityResult === res) || (!existing && res === 'Pending') ? 'selected' : ''}>${res}</option>`
+      )
+      .join('');
 
     const lineOpts = [
       '',
@@ -790,6 +812,16 @@
           <label>Quality Checked By</label>
           <select id="pfStepCheckedByInput">${checkedByOpts}</select>
         </div>
+        <div class="form-group">
+          <label>Quality Check Result</label>
+          <select id="pfStepQualityResultInput">${qcResultOpts}</select>
+        </div>
+        <div class="form-group" style="display:flex;align-items:flex-end;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;width:100%;font-weight:600;font-size:0.85rem;color:#0f172a;">
+            <input type="checkbox" id="pfStepManualApprovedInput" ${existing && existing.manualApproved ? 'checked' : ''} />
+            <span>Manual Approve Step</span>
+          </label>
+        </div>
         <div class="form-group" style="grid-column:1/-1;">
           <label>Step Description</label>
           <textarea id="pfStepDescInput" rows="2" placeholder="Describe process actions or controls...">${esc(existing ? existing.description : '')}</textarea>
@@ -819,6 +851,39 @@
     }
   };
 
+  window.testPfModalSensor = async function testPfModalSensor(sensorId, ev) {
+    if (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+    const badge = document.getElementById(`pfSensStatus_${sensorId}`);
+    if (badge) {
+      badge.textContent = 'Testing...';
+      badge.style.color = '#0284c7';
+    }
+    const base = getApiBase();
+    try {
+      const res = await fetch(`${base}/api/sensor-master/${encodeURIComponent(sensorId)}/test`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      const updated = data.sensor || data;
+      const st = updated.connectionStatus || (res.ok ? 'Connected' : 'Error');
+      const idx = pfSensors.findIndex((s) => s.id === sensorId);
+      if (idx !== -1 && updated.id) pfSensors[idx] = { ...pfSensors[idx], ...updated };
+      if (badge) {
+        const stColor = st === 'Connected' ? '#16a34a' : st === 'Error' || st === 'Disconnected' ? '#dc2626' : '#64748b';
+        badge.textContent = st;
+        badge.style.color = stColor;
+        badge.style.background = `${stColor}14`;
+        badge.title = updated.lastError || (updated.lastReadingValue !== null && updated.lastReadingValue !== undefined ? `Reading: ${updated.lastReadingValue}` : '');
+      }
+    } catch (err) {
+      if (badge) {
+        badge.textContent = 'Error';
+        badge.style.color = '#dc2626';
+      }
+    }
+  };
+
   function submitStepForm(stepIndex) {
     const stepName = document.getElementById('pfStepNameInput').value.trim();
     const seqVal = parseInt(document.getElementById('pfStepSeqInput').value, 10);
@@ -826,6 +891,9 @@
     const stationLocation = document.getElementById('pfStepLocInput').value.trim();
     const qualityChecks = document.getElementById('pfStepQcInput').value.trim();
     const qualityCheckedBy = document.getElementById('pfStepCheckedByInput').value;
+    const qualityResult = document.getElementById('pfStepQualityResultInput')?.value || 'Pending';
+    const manualApproved = Boolean(document.getElementById('pfStepManualApprovedInput')?.checked);
+    const approvedAt = manualApproved ? (draftSteps[stepIndex]?.approvedAt || new Date().toISOString()) : '';
     const description = document.getElementById('pfStepDescInput').value.trim();
     const integratedSensorIds = Array.from(
       document.querySelectorAll('input[name="pfStepSensor"]:checked')
@@ -848,6 +916,9 @@
             stationLocation,
             qualityChecks,
             qualityCheckedBy,
+            qualityResult,
+            manualApproved,
+            approvedAt,
             description,
             integratedSensorIds,
             assignedRawMaterialIds,
@@ -860,6 +931,9 @@
             stationLocation,
             qualityChecks,
             qualityCheckedBy,
+            qualityResult,
+            manualApproved,
+            approvedAt,
             description,
             integratedSensorIds,
             assignedRawMaterialIds,
@@ -920,6 +994,14 @@
       return;
     }
 
+    const unapprovedSteps = draftSteps.filter((s) => !s.manualApproved);
+    if (
+      unapprovedSteps.length > 0 &&
+      !confirm(`${unapprovedSteps.length} step(s) are not manually approved yet (${unapprovedSteps.map((s) => s.stepName).join(', ')}). Save workflow anyway?`)
+    ) {
+      return;
+    }
+
     const base = getApiBase();
     try {
       const res = await fetch(`${base}/api/process-flows/${encodeURIComponent(flow.id)}`, {
@@ -939,6 +1021,9 @@
             description: s.description || '',
             qualityChecks: s.qualityChecks || '',
             qualityCheckedBy: s.qualityCheckedBy || '',
+            qualityResult: s.qualityResult || 'Pending',
+            manualApproved: Boolean(s.manualApproved),
+            approvedAt: s.approvedAt || '',
             manufacturingLine: s.manufacturingLine || '',
             stationLocation: s.stationLocation || '',
             integratedSensorIds: s.integratedSensorIds || [],

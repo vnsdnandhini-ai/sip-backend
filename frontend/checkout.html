@@ -75,18 +75,16 @@
       <section class="content-section">
         <div class="section-header">
           <div>
-            <h3>Checkout Condition Management</h3>
-            <p>Define acceptance, warning, and critical limits with corrective actions for each parameter.</p>
+            <h3>Checkout Conditions &amp; Limits</h3>
           </div>
-          <button class="button button--primary" id="openConditionForm">Add Condition</button>
+          <button class="button button--primary" id="openConditionForm">+ Add Condition</button>
         </div>
 
-        <div class="card" style="padding:16px;margin-bottom:16px;background:#f8fafc;">
-          <h4 style="margin:0 0 8px 0;">Test a Value</h4>
-          <p style="margin:0 0 12px 0;color:#64748b;font-size:0.9rem;">Check what result a reading would get against a defined condition, without submitting real sensor data.</p>
+        <div class="card" style="padding:14px 16px;margin-bottom:16px;background:#f8fafc;">
           <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
-            <select id="testValueParameter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;min-width:180px;"></select>
-            <input id="testValueInput" type="number" step="any" placeholder="Enter a value..." style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;width:160px;" />
+            <strong style="font-size:0.9rem;color:#334155;">Quick Limit Check:</strong>
+            <select id="testValueParameter" style="padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;min-width:180px;"></select>
+            <input id="testValueInput" type="number" step="any" placeholder="Enter value..." style="padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;width:150px;" />
             <button class="button button--primary" id="runTestValue">Check Result</button>
             <span id="testValueResult"></span>
           </div>
@@ -97,12 +95,12 @@
           <thead>
   <tr>
     <th>Parameter</th>
-    <th>Monitoring Point</th>
-    <th>Regulatory Basis</th>
+    <th>Location / Point</th>
+    <th>Protocol</th>
     <th>Acceptance</th>
     <th>Warning</th>
     <th>Critical</th>
-    <th>Corrective Action</th>
+    <th>Action</th>
     <th>Actions</th>
   </tr>
 </thead>

@@ -74,12 +74,24 @@
         <div class="section-header">
           <div>
             <h3>Compliance Evaluation Engine</h3>
-            <p>Validate data against checkout conditions, identify deviations, and generate corrective guidance.</p>
           </div>
           <div style="display:flex; gap:8px;">
             <button class="button button--primary" id="runCompliance">Run Evaluation</button>
             <button class="button button--secondary" id="clearComplianceResults">Clear Results</button>
-            <button class="button button--secondary" onclick="window.location.href='cgmp-standards.html?tab=deviations'">View cGMP Deviations</button>
+            <button class="button button--secondary" onclick="window.location.href='cgmp-standards.html?tab=deviations'">Deviations</button>
+          </div>
+        </div>
+        <div class="card" style="padding:12px 14px;margin-bottom:16px;background:#f8fafc;width:fit-content;min-width:290px;max-width:420px;">
+          <div style="display:flex;flex-direction:column;gap:8px;width:270px;">
+            <select id="ceMedicineSelect" onchange="onCeMedicineChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.85rem;width:100%;">
+              <option value="">Select Medicine...</option>
+            </select>
+            <select id="ceFlowSelect" onchange="onCeFlowChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.85rem;width:100%;">
+              <option value="">Select Process Flow...</option>
+            </select>
+            <select id="ceStepSelect" onchange="onCeStepChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.85rem;width:100%;">
+              <option value="">Select Step...</option>
+            </select>
           </div>
         </div>
         <div class="filter-buttons">

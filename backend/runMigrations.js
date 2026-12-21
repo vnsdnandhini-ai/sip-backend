@@ -601,6 +601,9 @@ async function runMigrations() {
         description TEXT,
         quality_checks TEXT,
         quality_checked_by VARCHAR(100),
+        quality_result VARCHAR(40) DEFAULT 'Pending',
+        manual_approved BOOLEAN DEFAULT false,
+        approved_at TIMESTAMPTZ,
         manufacturing_line VARCHAR(255),
         station_location VARCHAR(255),
         integrated_sensor_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -609,6 +612,10 @@ async function runMigrations() {
         updated_at TIMESTAMPTZ DEFAULT now()
       );
     `);
+
+    await safeAlter(`ALTER TABLE medicine_process_steps ADD COLUMN IF NOT EXISTS quality_result VARCHAR(40) DEFAULT 'Pending';`);
+    await safeAlter(`ALTER TABLE medicine_process_steps ADD COLUMN IF NOT EXISTS manual_approved BOOLEAN DEFAULT false;`);
+    await safeAlter(`ALTER TABLE medicine_process_steps ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ;`);
 
     // Sensor & Data Configuration Tables
     await safeAlter(`
@@ -673,10 +680,29 @@ async function runMigrations() {
         input_type VARCHAR(100) DEFAULT 'Number',
         entry_frequency VARCHAR(100) DEFAULT 'Per Batch',
         is_required BOOLEAN DEFAULT true,
+        min_limit DOUBLE PRECISION,
+        max_limit DOUBLE PRECISION,
         created_at TIMESTAMPTZ DEFAULT now(),
         updated_at TIMESTAMPTZ DEFAULT now()
       );
     `);
+
+    await safeAlter(`ALTER TABLE manual_entry_parameters ADD COLUMN IF NOT EXISTS min_limit DOUBLE PRECISION;`);
+    await safeAlter(`ALTER TABLE manual_entry_parameters ADD COLUMN IF NOT EXISTS max_limit DOUBLE PRECISION;`);
+
+    await safeAlter(`ALTER TABLE regulatory_rules ADD COLUMN IF NOT EXISTS protocol_code VARCHAR(100);`);
+    await safeAlter(`ALTER TABLE regulatory_rules ADD COLUMN IF NOT EXISTS applicable_locations TEXT;`);
+    await safeAlter(`ALTER TABLE regulatory_rules ADD COLUMN IF NOT EXISTS medicine_pk VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE regulatory_rules ADD COLUMN IF NOT EXISTS flow_id VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE regulatory_rules ADD COLUMN IF NOT EXISTS step_id VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE regulatory_rules ADD COLUMN IF NOT EXISTS severity VARCHAR(40) DEFAULT 'Major';`);
+
+    await safeAlter(`ALTER TABLE checkout_conditions ADD COLUMN IF NOT EXISTS applicable_locations TEXT;`);
+    await safeAlter(`ALTER TABLE checkout_conditions ADD COLUMN IF NOT EXISTS medicine_pk VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE checkout_conditions ADD COLUMN IF NOT EXISTS flow_id VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE checkout_conditions ADD COLUMN IF NOT EXISTS step_id VARCHAR(255);`);
+    await safeAlter(`ALTER TABLE checkout_conditions ADD COLUMN IF NOT EXISTS min_limit DOUBLE PRECISION;`);
+    await safeAlter(`ALTER TABLE checkout_conditions ADD COLUMN IF NOT EXISTS max_limit DOUBLE PRECISION;`);
 
     console.log('Schema check & workflow seeding complete.');
   } catch (err) {

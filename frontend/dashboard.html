@@ -96,6 +96,30 @@
             <div class="card-value" id="metricDeviations">0</div>
           </article>
         </div>
+
+        <!-- SCADA-Style Interactive Process Flow Monitor -->
+        <article class="card" id="scadaDashboardCard" style="margin-bottom:16px;padding:14px 16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:0.98rem;font-weight:700;color:#0f172a;">Process SCADA</span>
+              <span id="dashScadaStatusBadge" class="badge" style="background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;font-size:0.72rem;font-weight:600;">Standby</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <select id="dashScadaMedSelect" onchange="onDashScadaMedChange(this.value)" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.82rem;max-width:165px;">
+                <option value="">Medicine...</option>
+              </select>
+              <select id="dashScadaFlowSelect" onchange="onDashScadaFlowChange(this.value)" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.82rem;max-width:220px;">
+                <option value="">Process Flow...</option>
+              </select>
+              <button type="button" class="button button--secondary btn-xs" onclick="window.location.href='manufacturing-process.html'">Edit</button>
+            </div>
+          </div>
+
+          <div id="dashScadaPipeline" style="display:flex;align-items:center;gap:6px;overflow-x:auto;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;"></div>
+
+          <div id="dashScadaInspector" style="margin-top:10px;"></div>
+        </article>
+
         <div class="grid grid--2cols">
           <article class="card card--chart">
             <div class="card-header">Critical Line Alerts</div>

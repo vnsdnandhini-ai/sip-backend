@@ -75,17 +75,22 @@
       <section class="content-section">
         <div class="section-header">
           <div>
-            <h3>Regulatory Rule Management</h3>
-            <p>Configure regulatory and SOP compliance frameworks for your quality governance.</p>
+            <h3>Compliance Protocols</h3>
           </div>
-         <button class="button button--primary" id="openRuleForm">Add Rule</button>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <select id="ruleLocationFilter" onchange="renderRulesRows()" style="padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.88rem;">
+              <option value="">All Locations</option>
+            </select>
+            <button class="button button--primary" id="openRuleForm">+ Add Protocol</button>
+          </div>
         </div>
         <div class="data-table-wrapper">
           <table class="data-table" id="rulesTable">
             <thead>
               <tr>
-                <th>Rule</th>
-                <th>Description</th>
+                <th>Protocol</th>
+                <th>Location / Scope</th>
+                <th>Severity</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>

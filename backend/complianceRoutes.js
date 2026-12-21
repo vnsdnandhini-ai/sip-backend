@@ -843,5 +843,66 @@ router.post('/reports/generate', async (req, res) => {
     }
   });
 
+
+  // 8. Step & Location-Aware Limit + Protocol Evaluation
+  router.post('/compliance/evaluate-step', async (req, res) => {
+    const {
+      stepId, flowId, parameterName, measuredValue, unit = '',
+      minLimit = null, maxLimit = null, location = '', applicableProtocols = [],
+    } = req.body || {};
+    const numVal = measuredValue !== '' && measuredValue !== undefined && measuredValue !== null ? Number(measuredValue) : null;
+    const min = minLimit !== '' && minLimit !== undefined && minLimit !== null ? Number(minLimit) : null;
+    const max = maxLimit !== '' && maxLimit !== undefined && maxLimit !== null ? Number(maxLimit) : null;
+    let result = 'PASS';
+    let reason = 'Within configured limits';
+    let recommendedAction = 'Cleared';
+    if (numVal === null || !Number.isFinite(numVal)) {
+      result = 'PENDING';
+      reason = 'No numeric reading available';
+      recommendedAction = 'Record sensor or manual value';
+    } else {
+      const belowMin = min !== null && Number.isFinite(min) && numVal < min;
+      const aboveMax = max !== null && Number.isFinite(max) && numVal > max;
+      if (belowMin || aboveMax) {
+        result = 'CRITICAL';
+        reason = belowMin ? `Below Min Limit (${numVal} < ${min})` : `Above Max Limit (${numVal} > ${max})`;
+        recommendedAction = 'Hold step & investigate deviation per SOP';
+      } else if (min === null && max === null) {
+        result = 'PASS';
+        reason = 'No numeric bounds set';
+      }
+    }
+    const evalRecord = {
+      id: generateId(),
+      stepId: stepId || null,
+      flowId: flowId || null,
+      parameter: parameterName || 'Parameter',
+      measuredValue: numVal,
+      unit,
+      minLimit: min,
+      maxLimit: max,
+      location: location || 'Unassigned',
+      protocols: Array.isArray(applicableProtocols) ? applicableProtocols : [],
+      result,
+      reason,
+      recommendedAction,
+      evaluatedAt: new Date().toISOString(),
+    };
+    try {
+      await pool.query(
+        `INSERT INTO compliance_results (id, parameter, measured_value, acceptance_criteria, result, recommended_action, reason) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [
+          evalRecord.id,
+          evalRecord.parameter,
+          numVal,
+          (min !== null || max !== null) ? `${min ?? '-inf'} to ${max ?? '+inf'}` : 'No limit set',
+          result,
+          recommendedAction,
+          `${reason}${location ? ' @ ' + location : ''}`,
+        ]
+      );
+    } catch (e) {}
+    return res.json(evalRecord);
+  });
   return router;
 };

@@ -31,6 +31,7 @@ function openConditionForm(id = null) {
     action: '',
     monitoringPointId: '',
     regulatoryRuleId: '',
+    applicableLocations: '',
   };
 
   const monitoringPointOptions = monitoringPointsForDropdown
@@ -44,9 +45,13 @@ function openConditionForm(id = null) {
   openModal(
     id ? 'Edit Checkout Condition' : 'Add Checkout Condition',
     `<form id="checkoutForm" class="panel-form">
-      <div class="form-group"><label>Parameter</label><input id="conditionParameter" type="text" value="${condition.parameter}" placeholder="e.g. concentration" required/></div>
+      <div class="form-group"><label>Parameter *</label><input id="conditionParameter" type="text" value="${condition.parameter}" placeholder="e.g. Temperature" required/></div>
       <div class="form-group">
-        <label>Monitoring Point (optional - leave blank to apply globally)</label>
+        <label>Applicable Location</label>
+        <input id="conditionLocation" type="text" value="${condition.applicableLocations || ''}" placeholder="e.g. Line 1 - Granulation (optional)" />
+      </div>
+      <div class="form-group">
+        <label>Monitoring Point (optional)</label>
         <select id="conditionMonitoringPoint">
           <option value="">Global (applies to all monitoring points)</option>
           ${monitoringPointOptions}
@@ -70,6 +75,7 @@ function openConditionForm(id = null) {
 }
 async function submitConditionForm(id) {
   const parameter = document.getElementById('conditionParameter').value.trim();
+  const applicableLocations = document.getElementById('conditionLocation')?.value.trim() || '';
   const monitoringPointId = document.getElementById('conditionMonitoringPoint').value;
   const regulatoryRuleId = document.getElementById('conditionRegulatoryRule').value;
   const acceptance = document.getElementById('conditionAcceptance').value.trim();
@@ -82,7 +88,7 @@ async function submitConditionForm(id) {
     return;
   }
 
-  const payload = { parameter, acceptance, warning, critical, action, monitoringPointId: monitoringPointId || null, regulatoryRuleId: regulatoryRuleId || null };
+  const payload = { parameter, applicableLocations, acceptance, warning, critical, action, monitoringPointId: monitoringPointId || null, regulatoryRuleId: regulatoryRuleId || null };
 
   try {
     if (id) {
@@ -241,9 +247,10 @@ function renderCheckoutRows(conditions) {
 
   conditions.forEach((condition) => {
     const mpName = monitoringPointsForDropdown.find((mp) => mp.id === condition.monitoringPointId)?.name;
-    const mpBadge = mpName
-      ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${mpName}</span>`
-      : `<span style="color:#94a3b8;font-size:0.8rem;">Global</span>`;
+    const locLabel = [condition.applicableLocations, mpName].filter(Boolean).join(' • ');
+    const mpBadge = locLabel
+      ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${locLabel}</span>`
+      : `<span style="color:#94a3b8;font-size:0.8rem;">All Locations</span>`;
 
     const ruleName = regulatoryRulesForDropdown.find((r) => r.id === condition.regulatoryRuleId)?.name;
     const ruleBadge = ruleName
