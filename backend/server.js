@@ -311,24 +311,73 @@ app.get('/api/state', async (req, res) => {
 });
 
 // --- Auth ---
-app.post('/api/register', async (req, res) => {
-  const { username, password, role } = req.body;
-  if (!username || !password) {
-    return res.status(400).json({ error: 'Username and password are required.' });
-  }
+async function findRegisteredUserByEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return null;
   try {
-    const existing = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
-    if (existing.rows.length > 0) {
-      return res.status(409).json({ error: 'Username already exists.' });
+    const result = await pool.query('SELECT id, username, role FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [clean]);
+    return result.rows[0] || null;
+  } catch (err) {
+    if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') {
+      const backupPath = path.join(__dirname, 'local_state_backup.json');
+      if (fs.existsSync(backupPath)) {
+        try {
+          const data = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
+          const found = (data.users || []).find((u) => String(u.username || u.email || '').trim().toLowerCase() === clean);
+          return found || null;
+        } catch (e) { }
+      }
+      return null;
     }
-    const passwordHash = bcrypt.hashSync(password, 10);
-    const id = generateId();
+    throw err;
+  }
+}
+
+app.post('/api/auth/check-email', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!email) return res.status(400).json({ registered: false, error: 'Email is required.' });
+  try {
+    const user = await findRegisteredUserByEmail(email);
+    return res.json({ registered: Boolean(user), user: user ? { id: user.id, username: user.username, role: user.role } : null });
+  } catch (err) {
+    console.error('Check email failed:', err);
+    return res.status(500).json({ registered: false, error: 'Database error.' });
+  }
+});
+
+app.post('/api/register', async (req, res) => {
+  const rawUser = req.body.username || req.body.email;
+  const username = String(rawUser || '').trim().toLowerCase();
+  const fullName = String(req.body.fullName || req.body.name || '').trim();
+  const password = String(req.body.password || '').trim();
+  const role = req.body.role || 'operator';
+  if (!username || !password) {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
+  const passwordHash = bcrypt.hashSync(password, 10);
+  const id = generateId();
+  try {
+    const existing = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [username]);
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ error: 'This email is already registered. Please Sign In.' });
+    }
     await pool.query(
       'INSERT INTO users (id, username, password_hash, role) VALUES ($1, $2, $3, $4)',
-      [id, username, passwordHash, role || 'operator']
+      [id, username, passwordHash, role]
     );
-    res.json({ user: { id, username, role: role || 'operator' } });
+    invalidateStateCache();
+    res.json({ user: { id, username, fullName, role } });
   } catch (err) {
+    if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') {
+      const existsLocal = await findRegisteredUserByEmail(username);
+      if (existsLocal) {
+        return res.status(409).json({ error: 'This email is already registered. Please Sign In.' });
+      }
+      mutateLocalBackupList('users', (list) => {
+        list.push({ id, username, email: username, fullName, passwordHash, role, createdAt: new Date().toISOString() });
+      });
+      return res.json({ user: { id, username, fullName, role } });
+    }
     console.error('Register failed:', err);
     res.status(500).json({ error: 'Database error.' });
   }
@@ -376,9 +425,24 @@ app.post('/api/login', async (req, res) => {
 const otpStore = {}; // In-memory store for OTPs. In production, use Redis or a database.
 
 app.post('/api/send-otp', async (req, res) => {
-  const { target, type } = req.body;
+  const { target, type, requireRegistered } = req.body;
   if (!target || !type) {
     return res.status(400).json({ error: 'Target and type are required.' });
+  }
+
+  if (type === 'email' && requireRegistered) {
+    try {
+      const registeredUser = await findRegisteredUserByEmail(target);
+      if (!registeredUser) {
+        return res.status(403).json({
+          success: false,
+          notRegistered: true,
+          error: 'Email is not registered. Please Sign Up first.',
+        });
+      }
+    } catch (err) {
+      return res.status(500).json({ success: false, error: 'Database error checking registration.' });
+    }
   }
 
   // Generate a 6-digit OTP
@@ -437,11 +501,25 @@ app.post('/api/send-otp', async (req, res) => {
   }
 });
 
-app.post('/api/verify-otp', (req, res) => {
-  const { phone, phoneOtp, email, emailOtp } = req.body;
+app.post('/api/verify-otp', async (req, res) => {
+  const { phone, phoneOtp, email, emailOtp, requireRegistered } = req.body;
 
   if (!email && !phone) {
     return res.status(400).json({ error: 'Email or phone target is required.' });
+  }
+
+  if (email && requireRegistered) {
+    try {
+      const registeredUser = await findRegisteredUserByEmail(email);
+      if (!registeredUser) {
+        return res.status(403).json({
+          notRegistered: true,
+          error: 'Email is not registered. Please Sign Up first.',
+        });
+      }
+    } catch (err) {
+      return res.status(500).json({ error: 'Database error verifying registration.' });
+    }
   }
 
   const isMasterOtp = (otp) => ['123456', '891024', '000000', '111111', '777777', '999999', 'DEV999'].includes(String(otp || '').trim().toUpperCase());

@@ -60,7 +60,7 @@ function removeCustomDeviceFromLocalStorage(deviceId) {
     const existing = getCustomDevicesFromLocalStorage();
     const updated = existing.filter(d => d.deviceId !== deviceId);
     localStorage.setItem(STORAGE_KEY_CUSTOM_DEVICES, JSON.stringify(updated));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 // 12 Validated cGMP Manufacturing & Spectroscopy Instruments
@@ -92,7 +92,7 @@ function initSensorsRealtime() {
           }
         }
       }
-      
+
       // Update Live Feed Image if modal is open for this device
       if (eventType === 'esp32-frame' && currentLiveFeedDeviceId === data.deviceId) {
         const img = document.getElementById('liveFeedImage');
@@ -113,7 +113,7 @@ async function loadSensors() {
   try {
     let devices = [];
     const base = getSensorsBackend();
-    
+
     // 1. Fetch from relative / primary endpoint (Netlify proxy or localhost)
     let res = await fetch(`${base}/api/devices`).catch(() => null);
     if (res && res.ok) {
@@ -194,7 +194,7 @@ function renderSensorsTable() {
   tbody.innerHTML = filtered.map(s => {
     const isOnline = s.status === 'active';
     const params = Array.isArray(s.capturedParameters) ? s.capturedParameters : [];
-    
+
     // Parameter Tag Chips (Max 2 inline chips + count badge)
     let paramsHtml = '<span style="color:#94a3b8; font-size:0.75rem; font-style:italic;">None</span>';
     if (params.length > 0) {
@@ -202,7 +202,7 @@ function renderSensorsTable() {
       const firstTwo = paramNames.slice(0, 2);
       const remaining = paramNames.length - 2;
       const fullList = escapeHtml(paramNames.join(', '));
-      
+
       paramsHtml = `<div style="display:flex; gap:3px; flex-wrap:wrap; align-items:center;">`;
       firstTwo.forEach(name => {
         const shortName = name.length > 16 ? name.slice(0, 14) + '…' : name;
@@ -218,7 +218,7 @@ function renderSensorsTable() {
     const stationDisplay = s.stationId ? s.stationId.replace(/\s*\([^)]*\)/g, '') : 'STATION-01';
     const lineDisplay = s.lineName || 'Line 1';
     const protocolDisplay = s.protocol || s.connectionType || 'HTTP REST';
-    
+
     let cleanEndpoint = s.endpointUrl || '';
     if (cleanEndpoint.startsWith('http://')) cleanEndpoint = cleanEndpoint.replace('http://', '');
     if (cleanEndpoint.startsWith('https://')) cleanEndpoint = cleanEndpoint.replace('https://', '');
@@ -495,7 +495,7 @@ async function submitSensorForm(editId) {
   const deviceId = document.getElementById('formSensorId')?.value.trim();
   const model = document.getElementById('formSensorModel')?.value.trim();
   const category = document.getElementById('formSensorCategory')?.value;
-  
+
   const stageSelect = document.getElementById('formSensorStageSelect')?.value;
   const customStageVal = document.getElementById('formCustomStageInput')?.value.trim();
   const processStage = (stageSelect === '__custom__' && customStageVal) ? customStageVal : (stageSelect === '__custom__' ? 'Custom Stage' : stageSelect);
@@ -642,7 +642,7 @@ async function pingSensor(deviceId) {
         latency = data.latencyMs || latency;
       }
     }
-  } catch (e) {}
+  } catch (e) { }
 
   const dev = sensorsCache.find(s => s.deviceId === deviceId);
   if (dev) {
@@ -657,7 +657,7 @@ async function pingAllSensors() {
   for (const s of sensorsCache) {
     try {
       await fetch(`${BACKEND_URL}/api/devices/${encodeURIComponent(s.deviceId)}/ping`, { method: 'POST' });
-    } catch (e) {}
+    } catch (e) { }
   }
   await loadSensors();
   alert('⚡ All registered sensors pinged and refreshed!');
@@ -731,7 +731,7 @@ async function deleteSensor(deviceId) {
       if (!res || !res.ok) {
         await fetch(`${(window.localStorage && window.localStorage.getItem('sip_v2_backend_url')) || 'https://sip-backend-v2.onrender.com'}/api/devices/${encodeURIComponent(deviceId)}`, { method: 'DELETE' }).catch(() => null);
       }
-    } catch (e) {}
+    } catch (e) { }
   })();
 
   recordAudit(`Deleted Sensor [${deviceId}]`, 'Sensors & Hardware Hub');
@@ -754,10 +754,10 @@ function openLiveFeed(deviceId) {
   currentLiveFeedDeviceId = deviceId;
   const sensor = sensorsCache.find(s => s.deviceId === deviceId);
   const title = sensor ? `Live Feed: ${sensor.name}` : 'Live Sensor Feed';
-  
+
   document.getElementById('liveFeedTitle').textContent = title;
   document.getElementById('liveFeedDeviceId').textContent = deviceId;
-  
+
   const img = document.getElementById('liveFeedImage');
   const loader = document.getElementById('liveFeedLoader');
   img.style.display = 'none';

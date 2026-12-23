@@ -1580,107 +1580,82 @@ async function openLiveView(recordId, mpName) {
 
   const modal = document.createElement('div');
   modal.id = 'liveViewModal';
-  modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.85); backdrop-filter:blur(8px); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:system-ui, -apple-system, sans-serif;';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.55); backdrop-filter:blur(4px); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:Inter, system-ui, -apple-system, sans-serif;';
 
   modal.innerHTML = `
-    <div style="background:#0f172a; border:1px solid #334155; border-radius:14px; width:100%; max-width:1100px; max-height:94vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 25px 50px -12px rgba(0,0,0,0.7);">
+    <div style="background:#0e2429; border:1px solid #1e4a52; border-radius:14px; width:100%; max-width:1040px; max-height:92vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 48px rgba(4,20,24,0.55);">
       
       <!-- Modal Header -->
-      <div style="padding:16px 22px; background:#1e293b; border-bottom:1px solid #334155; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-        <div style="display:flex; align-items:center; gap:12px;">
-          <div style="width:38px; height:38px; border-radius:8px; background:#334155; display:flex; align-items:center; justify-content:center; font-size:1.3rem;">🔬</div>
-          <div>
-            <h3 style="margin:0; color:#f8fafc; font-size:1.1rem; font-weight:700;">${rawMatClass} &bull; Anomaly Inspector</h3>
-            <p style="margin:2px 0 0; color:#94a3b8; font-size:0.8rem; font-family:monospace;">ID: ${record.id} &bull; ${hbGrade}</p>
-          </div>
+      <div style="padding:14px 20px; background:linear-gradient(90deg,#0b333a 0%,#11434b 100%); border-bottom:1px solid #1e4a52; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div style="padding-left:10px; border-left:3.5px solid #2dd4bf;">
+          <h3 style="margin:0; color:#f0fdfa; font-size:1.05rem; font-weight:700;">${rawMatClass}</h3>
+          <p style="margin:2px 0 0; color:#99f6e4; font-size:0.78rem;">${hbGrade}</p>
         </div>
-        <div style="display:flex; align-items:center; gap:12px;">
-          <span style="background:${badgeBg}; color:${badgeColor}; border:1px solid ${badgeBorder}; padding:6px 14px; border-radius:6px; font-size:0.82rem; font-weight:700; font-family:monospace; display:inline-flex; align-items:center; gap:6px;">
-            <span style="width:8px; height:8px; border-radius:50%; background:${badgeColor};"></span>
-            ${isDefective ? `DEFECT (${defectPercent}% Area)` : 'VERIFIED NORMAL (PASS)'}
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="background:${isDefective ? 'rgba(239,68,68,0.18)' : 'rgba(20,184,166,0.2)'}; color:${isDefective ? '#fca5a5' : '#5eead4'}; border:1px solid ${isDefective ? 'rgba(248,113,113,0.4)' : 'rgba(45,212,191,0.45)'}; padding:4px 12px; border-radius:999px; font-size:0.78rem; font-weight:700;">
+            ${isDefective ? `Defect (${defectPercent}%)` : 'Pass'}
           </span>
-          <button onclick="closeLiveView()" style="background:#334155; border:none; color:#f8fafc; width:34px; height:34px; border-radius:8px; cursor:pointer; font-size:1.2rem; display:flex; align-items:center; justify-content:center; transition:background 0.2s;" onmouseover="this.style.background='#475569'" onmouseout="this.style.background='#334155'">&times;</button>
+          <button onclick="closeLiveView()" style="background:#16424a; border:1px solid #235b65; color:#ccfbf1; width:32px; height:32px; border-radius:8px; cursor:pointer; font-size:1.15rem; display:flex; align-items:center; justify-content:center;">&times;</button>
         </div>
       </div>
 
       <!-- Modal Body (Two-Column Layout) -->
-      <div style="display:grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap:20px; padding:20px; overflow-y:auto; flex:1;">
+      <div style="display:grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr); gap:18px; padding:18px; overflow-y:auto; flex:1;">
         
         <!-- Left: Image Viewer & Mode Switcher -->
-        <div style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             ${currentHighlightedUrl ? `
-            <div style="display:flex; gap:6px; background:#1e293b; padding:4px; border-radius:8px; border:1px solid #334155; flex-wrap:wrap;">
-              <button id="specimenTabHeatmap" onclick="switchSpecimenView('heatmap')" style="background:#2563eb; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-size:0.8rem; font-weight:600; cursor:pointer; transition:all 0.15s;">
-                🎯 AI Region-Bound Analysis
+            <div style="display:flex; gap:4px; background:#0b333a; padding:4px; border-radius:8px; border:1px solid #1e4a52;">
+              <button id="specimenTabHeatmap" onclick="switchSpecimenView('heatmap')" style="background:#0d9488; color:#fff; border:none; padding:5px 12px; border-radius:6px; font-size:0.8rem; font-weight:600; cursor:pointer;">
+                AI Analysis
               </button>
-              <button id="specimenTabOriginal" onclick="switchSpecimenView('original')" style="background:transparent; color:#94a3b8; border:none; padding:6px 12px; border-radius:6px; font-size:0.8rem; font-weight:600; cursor:pointer; transition:all 0.15s;">
-                📸 Original Specimen
-              </button>
-              <button id="specimenTabHd" onclick="enhanceSpecimenToFullHd('${record.id}', '${rawOriginalPath}')" style="background:linear-gradient(135deg, #059669 0%, #10b981 100%); color:#fff; border:none; padding:6px 12px; border-radius:6px; font-size:0.8rem; font-weight:700; cursor:pointer; transition:all 0.15s; box-shadow:0 2px 8px rgba(16,185,129,0.3);">
-                ✨ Enhance to Full HD
+              <button id="specimenTabOriginal" onclick="switchSpecimenView('original')" style="background:transparent; color:#99f6e4; border:none; padding:5px 12px; border-radius:6px; font-size:0.8rem; font-weight:600; cursor:pointer;">
+                Original
               </button>
             </div>
-            ` : `
-            <div style="display:flex; gap:8px; align-items:center;">
-              <div style="color:#cbd5e1; font-size:0.85rem; font-weight:600;">Original Specimen Capture</div>
-              <button id="specimenTabHd" onclick="enhanceSpecimenToFullHd('${record.id}', '${rawOriginalPath}')" style="background:linear-gradient(135deg, #059669 0%, #10b981 100%); color:#fff; border:none; padding:5px 12px; border-radius:6px; font-size:0.78rem; font-weight:700; cursor:pointer;">
-                ✨ Enhance to Full HD
-              </button>
-            </div>
-            `}
-            <span id="specimenViewLabel" style="color:#64748b; font-size:0.78rem; font-family:monospace;">Displaying: ${currentHighlightedUrl ? 'AI Region-Bound Analysis' : 'Raw Capture'}</span>
+            ` : `<div style="color:#99f6e4; font-size:0.84rem; font-weight:600;">Original Capture</div>`}
+            <span id="specimenViewLabel" style="color:#5eead4; font-size:0.78rem;">${currentHighlightedUrl ? 'AI Analysis' : 'Raw Capture'}</span>
           </div>
 
           <!-- Image Display Stage -->
-          <div style="position:relative; width:100%; height:440px; background:#020617; border-radius:10px; overflow:hidden; display:flex; align-items:center; justify-content:center; border:1px solid #334155;">
+          <div style="position:relative; width:100%; height:410px; background:#081b1f; border-radius:10px; overflow:hidden; display:flex; align-items:center; justify-content:center; border:1px solid #1e4a52;">
             <img id="specimenActiveImage" src="${currentHighlightedUrl || currentOriginalUrl}" alt="Specimen Inspection" style="max-width:100%; max-height:100%; object-fit:contain;" />
           </div>
 
           <!-- Quick Actions & Metadata -->
-          <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; color:#64748b; padding-top:4px;">
-            <span>Conveyor Vision: ESP32-CAM OV2640</span>
-            <div style="display:flex; gap:14px;">
-              <a id="specimenDownloadLink" href="${currentHighlightedUrl || currentOriginalUrl}" download="specimen-${record.id}.jpg" target="_blank" style="color:#38bdf8; text-decoration:none; font-weight:600; display:flex; align-items:center; gap:4px;">
-                📥 Download
-              </a>
-              <a id="specimenTabLink" href="${currentHighlightedUrl || currentOriginalUrl}" target="_blank" style="color:#38bdf8; text-decoration:none; font-weight:600; display:flex; align-items:center; gap:4px;">
-                ↗ Full View
-              </a>
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.78rem; color:#99f6e4;">
+            <span>Camera: ESP32-CAM</span>
+            <div style="display:flex; gap:12px;">
+              <a id="specimenDownloadLink" href="${currentHighlightedUrl || currentOriginalUrl}" download="specimen-${record.id}.jpg" target="_blank" style="color:#2dd4bf; text-decoration:none; font-weight:600;">Download</a>
+              <a id="specimenTabLink" href="${currentHighlightedUrl || currentOriginalUrl}" target="_blank" style="color:#2dd4bf; text-decoration:none; font-weight:600;">Full View</a>
             </div>
           </div>
         </div>
 
-        <!-- Right: AI Inspection Diagnostics Panel -->
-        <div style="display:flex; flex-direction:column; gap:12px; background:#1e293b; padding:18px; border-radius:10px; border:1px solid #334155;">
-          <h4 style="margin:0; color:#f8fafc; font-size:0.95rem; font-weight:700; border-bottom:1px solid #334155; padding-bottom:8px;">AI Raw Material Diagnostics</h4>
-          
-          <!-- Defect Classification -->
-          <div style="background:#0f172a; padding:12px; border-radius:8px; border:1px solid #334155;">
-            <div style="color:#94a3b8; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.5px; font-weight:600;">Defect Diagnosis</div>
-            <div style="color:${isDefective ? '#f87171' : '#34d399'}; font-size:1.05rem; font-weight:700; margin-top:4px;">
+        <!-- Right: Aqua Lab Inspection Summary -->
+        <div style="display:flex; flex-direction:column; gap:12px; background:#123138; padding:16px; border-radius:10px; border:1px solid #1e4a52;">
+          <div style="background:#0d252b; padding:12px; border-radius:8px; border:1px solid ${isDefective ? 'rgba(248,113,113,0.4)' : 'rgba(45,212,191,0.4)'};">
+            <div style="color:#99f6e4; font-size:0.72rem; text-transform:uppercase; font-weight:700;">Diagnosis</div>
+            <div style="color:${isDefective ? '#fca5a5' : '#5eead4'}; font-size:0.98rem; font-weight:700; margin-top:4px;">
               ${detectedDefect}
-            </div>
-            <div style="color:#64748b; font-size:0.75rem; margin-top:4px; font-family:monospace;">
-              Material Class: <span style="color:#38bdf8;">${rawMatClass}</span>
             </div>
           </div>
 
-          <!-- Multi-Specimen Inspection Breakdown (if available) -->
           ${analysis.specimens && analysis.specimens.length > 0 ? `
-          <div style="background:#0f172a; padding:12px; border-radius:8px; border:1px solid #334155;">
-            <div style="color:#94a3b8; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.5px; font-weight:600; margin-bottom:8px;">
-              🎯 Multi-Specimen Sorter Breakdown (${analysis.specimens.length} Detected)
+          <div style="background:#0d252b; padding:12px; border-radius:8px; border:1px solid #1e4a52;">
+            <div style="color:#99f6e4; font-size:0.72rem; text-transform:uppercase; font-weight:700; margin-bottom:8px;">
+              Detected Items (${analysis.specimens.length})
             </div>
             <div style="display:flex; flex-direction:column; gap:6px;">
               ${analysis.specimens.map(s => `
-                <div style="display:flex; justify-content:space-between; align-items:center; background:#1e293b; padding:8px 10px; border-radius:6px; border-left:4px solid ${s.is_defective ? '#ef4444' : '#10b981'};">
+                <div style="display:flex; justify-content:space-between; align-items:center; background:#123138; padding:7px 10px; border-radius:6px; border:1px solid #1e4a52; border-left:3.5px solid ${s.is_defective ? '#f87171' : '#2dd4bf'};">
                   <div>
-                    <span style="color:#f8fafc; font-size:0.84rem; font-weight:700;">${s.is_defective ? '🔴' : '🟢'} #${s.id} ${s.class || 'Specimen'}</span>
-                    <span style="color:#94a3b8; font-size:0.76rem; margin-left:6px;">${s.defect_type || (s.status === 'DEFECT' ? 'Defect Detected' : 'Verified Clean')}</span>
+                    <span style="color:#f0fdfa; font-size:0.82rem; font-weight:600;">#${s.id} ${s.class || 'Item'}</span>
+                    <span style="color:#99f6e4; font-size:0.75rem; margin-left:6px;">${s.defect_type || (s.status === 'DEFECT' ? 'Defect' : 'Clean')}</span>
                   </div>
-                  <span style="color:${s.is_defective ? '#f87171' : '#34d399'}; font-size:0.8rem; font-family:monospace; font-weight:700;">
-                    ${s.is_defective ? `${s.defect_percent}% (Reject)` : 'Quality Pass'}
+                  <span style="background:${s.is_defective ? 'rgba(239,68,68,0.2)' : 'rgba(20,184,166,0.2)'}; color:${s.is_defective ? '#fca5a5' : '#5eead4'}; padding:2px 8px; border-radius:999px; font-size:0.74rem; font-weight:700;">
+                    ${s.is_defective ? `${s.defect_percent}% Reject` : 'Pass'}
                   </span>
                 </div>
               `).join('')}
@@ -1688,74 +1663,31 @@ async function openLiveView(recordId, mpName) {
           </div>
           ` : ''}
 
-          <!-- Multi-Index Chromatic Formula Matrix -->
-          <div style="background:#0f172a; padding:12px; border-radius:8px; border:1px solid #334155;">
-            <div style="color:#94a3b8; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.5px; font-weight:600; margin-bottom:8px;">
-              📐 Scientific Chromatic Formulas
-            </div>
-            <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; font-family:monospace;">
-              <div style="background:#1e293b; padding:6px 8px; border-radius:6px; border:1px solid #334155;">
-                <div style="color:#94a3b8; font-size:0.68rem;">VARI</div>
-                <div style="color:#38bdf8; font-weight:700; font-size:0.92rem;">${indices.vari !== undefined ? indices.vari : '--'}</div>
-              </div>
-              <div style="background:#1e293b; padding:6px 8px; border-radius:6px; border:1px solid #334155;">
-                <div style="color:#94a3b8; font-size:0.68rem;">GLI</div>
-                <div style="color:#34d399; font-weight:700; font-size:0.92rem;">${indices.gli !== undefined ? indices.gli : '--'}</div>
-              </div>
-              <div style="background:#1e293b; padding:6px 8px; border-radius:6px; border:1px solid #334155;">
-                <div style="color:#94a3b8; font-size:0.68rem;">ExG</div>
-                <div style="color:#a78bfa; font-weight:700; font-size:0.92rem;">${indices.exg !== undefined ? indices.exg : '--'}</div>
-              </div>
-              <div style="background:#1e293b; padding:6px 8px; border-radius:6px; border:1px solid #334155;">
-                <div style="color:#94a3b8; font-size:0.68rem;">TGI</div>
-                <div style="color:#fbbf24; font-weight:700; font-size:0.92rem;">${indices.tgi !== undefined ? indices.tgi : '--'}</div>
-              </div>
-              <div style="background:#1e293b; padding:6px 8px; border-radius:6px; border:1px solid #334155;">
-                <div style="color:#94a3b8; font-size:0.68rem;">ExR (Rust)</div>
-                <div style="color:#f87171; font-weight:700; font-size:0.92rem;">${indices.exr !== undefined ? indices.exr : (analysis.meanExr ?? '--')}</div>
-              </div>
-              <div style="background:#1e293b; padding:6px 8px; border-radius:6px; border:1px solid #334155;">
-                <div style="color:#94a3b8; font-size:0.68rem;">BNI (Brown)</div>
-                <div style="color:#fdba74; font-weight:700; font-size:0.92rem;">${indices.bni !== undefined ? indices.bni : (analysis.meanBni ?? '--')}</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Metrics 2x Grid -->
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-            <div style="background:#0f172a; padding:10px 12px; border-radius:8px; border:1px solid #334155;">
-              <div style="color:#94a3b8; font-size:0.72rem; text-transform:uppercase; font-weight:600;">Defect Area</div>
-              <div style="color:#f8fafc; font-size:1.1rem; font-weight:700; margin-top:2px;">${defectPercent}%</div>
+            <div style="background:#0d252b; padding:10px 12px; border-radius:8px; border:1px solid #1e4a52; border-top:3px solid #2dd4bf;">
+              <div style="color:#99f6e4; font-size:0.72rem; text-transform:uppercase; font-weight:600;">Defect Area</div>
+              <div style="color:#f0fdfa; font-size:1.05rem; font-weight:700; margin-top:2px;">${defectPercent}%</div>
             </div>
-            <div style="background:#0f172a; padding:10px 12px; border-radius:8px; border:1px solid #334155;">
-              <div style="color:#94a3b8; font-size:0.72rem; text-transform:uppercase; font-weight:600;">Severity Tier</div>
-              <div style="color:${isDefective ? '#fbbf24' : '#34d399'}; font-size:1.1rem; font-weight:700; margin-top:2px;">${severityTier}</div>
-            </div>
-          </div>
-
-          <!-- Phytopathological Rating -->
-          <div style="background:#0f172a; padding:10px 12px; border-radius:8px; border:1px solid #334155;">
-            <div style="color:#94a3b8; font-size:0.72rem; text-transform:uppercase; font-weight:600;">Phytopathological Standard (Horsfall-Barratt)</div>
-            <div style="color:#e2e8f0; font-size:0.85rem; font-weight:600; margin-top:2px; font-family:monospace;">${hbGrade}</div>
-          </div>
-
-          <!-- Conveyor Sorter Decision -->
-          <div style="background:#0f172a; padding:12px; border-radius:8px; border:1px solid #334155;">
-            <div style="color:#94a3b8; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.5px; font-weight:600;">Conveyor PLC Sorter Action</div>
-            <div style="color:${isDefective ? '#ef4444' : '#10b981'}; font-size:0.88rem; font-weight:600; margin-top:4px; display:flex; align-items:center; gap:6px;">
-              ${analysis.conveyorAction || (isDefective ? '🚨 Divert to Rework/Reject Bin (Reject)' : '✅ Cleared for Next Station (Pass)')}
+            <div style="background:#0d252b; padding:10px 12px; border-radius:8px; border:1px solid #1e4a52; border-top:3px solid ${isDefective ? '#fbbf24' : '#2dd4bf'};">
+              <div style="color:#99f6e4; font-size:0.72rem; text-transform:uppercase; font-weight:600;">Severity</div>
+              <div style="color:${isDefective ? '#fcd34d' : '#5eead4'}; font-size:1.05rem; font-weight:700; margin-top:2px;">${severityTier}</div>
             </div>
           </div>
 
-          <!-- Ingestion Timestamp -->
-          <div style="font-size:0.75rem; color:#64748b; font-family:monospace;">
+          <div style="background:#0d252b; padding:10px 12px; border-radius:8px; border:1px solid #1e4a52;">
+            <div style="color:#99f6e4; font-size:0.72rem; text-transform:uppercase; font-weight:700;">Action</div>
+            <div style="color:${isDefective ? '#fdba74' : '#5eead4'}; font-size:0.84rem; font-weight:700; margin-top:4px;">
+              ${(analysis.conveyorAction || (isDefective ? 'Divert to Reject Bin' : 'Cleared (Pass)')).replace(/[🚨✅]/g, '').trim()}
+            </div>
+          </div>
+
+          <div style="font-size:0.75rem; color:#5eead4;">
             Captured: ${new Date(record.receivedAt || record.deviceTimestamp || Date.now()).toLocaleString()}
           </div>
 
-          <!-- Bottom Close Button -->
-          <div style="margin-top:auto; padding-top:6px;">
-            <button onclick="closeLiveView()" style="width:100%; padding:10px; background:#334155; color:#f8fafc; border:none; border-radius:6px; font-weight:600; font-size:0.88rem; cursor:pointer; transition:background 0.2s;" onmouseover="this.style.background='#475569'" onmouseout="this.style.background='#334155'">
-              Close Inspector
+          <div style="margin-top:auto; padding-top:4px;">
+            <button onclick="closeLiveView()" style="width:100%; padding:9px; background:#0d9488; color:#ffffff; border:none; border-radius:8px; font-weight:600; font-size:0.86rem; cursor:pointer;">
+              Close
             </button>
           </div>
         </div>
@@ -2121,7 +2053,7 @@ function loadCamAdjustments() {
     if (saved) {
       window.camAdjustments = { ...DEFAULT_CAM_ADJUSTMENTS, ...JSON.parse(saved) };
     }
-  } catch (e) {}
+  } catch (e) { }
   syncCamAdjustmentControlsUI();
   applyCamAdjustmentsToStream();
 }
@@ -2129,7 +2061,7 @@ function loadCamAdjustments() {
 function saveCamAdjustments() {
   try {
     localStorage.setItem(CAM_ADJUST_STORAGE_KEY, JSON.stringify(window.camAdjustments));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function syncCamAdjustmentControlsUI() {
@@ -2211,9 +2143,9 @@ function applyCamAdjustmentsToStream() {
           const minF = caps.focusDistance.min || 0;
           const maxF = caps.focusDistance.max || 1;
           const valF = minF + (a.focus / 100) * (maxF - minF);
-          track.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: valF }] }).catch(() => {});
+          track.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: valF }] }).catch(() => { });
         }
-      } catch (e) {}
+      } catch (e) { }
     }
   }
 }

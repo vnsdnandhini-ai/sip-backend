@@ -14,10 +14,19 @@ async function renderReportPanel() {
 
   await populateReportBatchFilter();
 
+  const processCard = document.getElementById('cardProcessFlowReport');
   const batchCard = document.getElementById('cardBatchReport');
   const complianceCard = document.getElementById('cardComplianceReport');
   const imageCard = document.getElementById('cardImageReport');
   const auditCard = document.getElementById('cardAuditReport');
+
+  if (processCard) {
+    processCard.addEventListener('click', () => {
+      activeReportType = 'process';
+      selectReportCard(processCard);
+      showProcessFlowQualityReport('', 'weekly');
+    });
+  }
 
   if (batchCard) {
     batchCard.addEventListener('click', () => {
@@ -79,8 +88,6 @@ async function renderReportPanel() {
     activeReportType = 'image';
     selectReportCard(imageCard);
     generateImageInspectionReport();
-  } else {
-    openQualityReportPickerModal();
   }
 }
 
@@ -200,31 +207,53 @@ async function showProcessFlowQualityReport(selectedMedId = '', duration = 'week
           if (s.connectionStatus === 'Error' || s.connectionStatus === 'Disconnected') {
             discrepancies.push(`${s.sensorName}: ${s.connectionStatus}`);
           }
-          return `${s.sensorName}: ${val !== null ? val + (s.lastReadingUnit ? ' ' + s.lastReadingUnit : '') : (s.connectionStatus || 'Not Tested')}`;
+          const st = s.connectionStatus || 'Not Tested';
+          const pillBg = st === 'Connected' ? '#f0fdf4' : (st === 'Error' || st === 'Disconnected') ? '#fef2f2' : '#f1f5f9';
+          const pillCol = st === 'Connected' ? '#16a34a' : (st === 'Error' || st === 'Disconnected') ? '#dc2626' : '#475569';
+          const valLabel = val !== null ? `${val}${s.lastReadingUnit ? ' ' + s.lastReadingUnit : ''}` : st;
+          return `<span style="display:inline-flex;align-items:center;gap:5px;background:${pillBg};color:${pillCol};border:1px solid ${pillCol}26;padding:2px 9px;border-radius:999px;font-size:0.76rem;font-weight:600;margin:2px 4px 2px 0;">${s.sensorName}: ${valLabel}</span>`;
         });
 
-        stepManuals.forEach((m) => readingsText.push(`${m.parameterName} (Manual)`));
+        stepManuals.forEach((m) => {
+          readingsText.push(`<span style="display:inline-flex;align-items:center;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:2px 9px;border-radius:999px;font-size:0.76rem;font-weight:600;margin:2px 4px 2px 0;">${m.parameterName} (Manual)</span>`);
+        });
         if (st.qualityResult === 'Fail') discrepancies.push('QC marked Fail');
         discrepancyCount += discrepancies.length;
 
+        const qcVal = st.qualityResult || 'Pending';
+        const qcBg = qcVal === 'Pass' ? '#f0fdf4' : qcVal === 'Fail' ? '#fef2f2' : '#f1f5f9';
+        const qcCol = qcVal === 'Pass' ? '#16a34a' : qcVal === 'Fail' ? '#dc2626' : '#475569';
+        const qcBadge = `<span style="background:${qcBg};color:${qcCol};padding:2px 9px;border-radius:999px;font-size:0.76rem;font-weight:600;">${qcVal}</span>`;
+        const appBadge = st.manualApproved
+          ? ` <span style="background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;padding:2px 8px;border-radius:999px;font-size:0.74rem;font-weight:600;">Approved</span>`
+          : '';
+
         const discHtml = discrepancies.length > 0
-          ? `<span style="color:#dc2626;font-weight:600;">${discrepancies.join('; ')}</span>`
-          : `<span style="color:#16a34a;font-weight:600;">None</span>`;
+          ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;padding:2px 9px;border-radius:999px;font-size:0.76rem;font-weight:600;">${discrepancies.join('; ')}</span>`
+          : `<span style="background:#f0fdf4;color:#16a34a;padding:2px 9px;border-radius:999px;font-size:0.76rem;font-weight:600;">None</span>`;
+
+        const locStr = [st.manufacturingLine, st.stationLocation].filter(Boolean).join(' • ');
+        const locHtml = locStr
+          ? `<span style="background:#f1f5f9;color:#334155;padding:2px 8px;border-radius:6px;font-size:0.76rem;font-weight:500;">${locStr}</span>`
+          : `<span style="color:#94a3b8;">—</span>`;
 
         return `
           <tr>
-            <td><strong>${st.stepOrder}. ${st.stepName}</strong></td>
-            <td>${[st.manufacturingLine, st.stationLocation].filter(Boolean).join(' • ') || '—'}</td>
-            <td>${readingsText.join('<br/>') || '—'}</td>
-            <td>${st.qualityResult || 'Pending'} ${st.manualApproved ? '• Approved' : ''}</td>
+            <td><span style="display:inline-block;min-width:22px;text-align:center;background:#e0f2fe;color:#0369a1;font-weight:700;font-size:0.74rem;padding:2px 6px;border-radius:6px;margin-right:6px;">${String(st.stepOrder).padStart(2, '0')}</span><strong>${st.stepName}</strong></td>
+            <td>${locHtml}</td>
+            <td>${readingsText.join('') || '<span style="color:#94a3b8;">—</span>'}</td>
+            <td>${qcBadge}${appBadge}</td>
             <td>${discHtml}</td>
           </tr>`;
       }).join('');
 
       return `
-        <div style="margin-top:12px;">
-          <div style="font-weight:700;color:#0f172a;margin-bottom:8px;">Process Flow: ${flow.flowName} (${steps.length} Steps)</div>
-          <table class="data-table">
+        <div style="margin-top:14px;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#ffffff;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f8fafc;border-bottom:1px solid #e2e8f0;">
+            <strong style="color:#0f172a;font-size:0.92rem;">${flow.flowName}</strong>
+            <span style="background:#e0f2fe;color:#0369a1;padding:2px 10px;border-radius:999px;font-size:0.75rem;font-weight:600;">${steps.length} Step${steps.length === 1 ? '' : 's'}</span>
+          </div>
+          <table class="data-table" style="margin:0;">
             <thead>
               <tr>
                 <th>Step</th>
@@ -240,10 +269,14 @@ async function showProcessFlowQualityReport(selectedMedId = '', duration = 'week
     }).join('');
 
     return `
-      <div class="card" style="padding:16px;margin-bottom:16px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
-          <h4 style="margin:0;color:#0f172a;">${med.medicineName} (${med.medicineId}) • ${med.strength || ''}</h4>
-          <span style="font-size:0.82rem;color:#64748b;">Duration: ${duration.toUpperCase()}</span>
+      <div class="card" style="padding:18px;margin-bottom:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h4 style="margin:0;color:#0f172a;font-size:1.04rem;">${med.medicineName}</h4>
+            <span style="background:#f1f5f9;color:#334155;padding:2px 10px;border-radius:999px;font-size:0.76rem;font-weight:600;">${med.medicineId}</span>
+            ${med.strength ? `<span style="background:#eff6ff;color:#1d4ed8;padding:2px 10px;border-radius:999px;font-size:0.76rem;font-weight:600;">${med.strength}</span>` : ''}
+          </div>
+          <span style="background:#f8fafc;border:1px solid #e2e8f0;color:#475569;padding:3px 10px;border-radius:999px;font-size:0.76rem;font-weight:600;">${duration.toUpperCase()}</span>
         </div>
         ${flowsHtml}
       </div>`;

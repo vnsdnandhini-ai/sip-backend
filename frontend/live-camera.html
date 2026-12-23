@@ -32,7 +32,7 @@
             <circle cx="20" cy="8" r="2.5" fill="#ffffff" />
           </svg>
         </div>
-        <div class="brand-text">Spectroscopic Intelligence</div>
+        <div class="brand-text">SIP</div>
       </div>
       <nav class="nav-menu" id="navMenu">
         <button class="nav-link" data-page="dashboard">Dashboard</button>
@@ -65,7 +65,7 @@
           </button>
           <div class="nav-submenu" id="navRegulationsSubmenu">
             <button class="nav-link nav-link--sub" data-page="rules">Regulatory Rules</button>
-            <button class="nav-link nav-link--sub" data-page="cgmp">cGMP Standards</button>
+            <button class="nav-link nav-link--sub" data-page="cgmp">Deviations &amp; Protocols</button>
           </div>
         </div>
         <button class="nav-link" data-page="compliance">Compliance Engine</button>
@@ -79,7 +79,6 @@
       <header class="topbar">
         <div class="topbar-left">
           <h2 id="pageTitle">Live Camera Feed</h2>
-          <div class="topbar-breadcrumb">Cloud-Connected Pharmaceutical QMS</div>
         </div>
         <div class="topbar-right">
           <div class="search-wrapper">
@@ -137,16 +136,6 @@
                 title="Route stream via backend proxy to bypass CORS/firewalls">
                 ⚡ Proxy
               </button>
-              <button class="button button--secondary" id="webcamToggleBtn" onclick="toggleWebcamStream()"
-                style="padding:6px 14px; font-size:0.82rem; background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; font-weight:600;"
-                title="Use laptop or USB camera for instant 0ms lag testing">
-                📷 Webcam
-              </button>
-              <button class="button button--secondary" id="autoDetectIpBtn" onclick="autoDetectEsp32Ip()"
-                style="padding:6px 12px; font-size:0.82rem; background:#f8fafc; color:#334155; border:1px solid #cbd5e1;"
-                title="Auto scan network for ESP32-CAM IP">
-                🔍 Auto-Detect IP
-              </button>
               <button class="button button--secondary" id="openConveyorSimBtn"
                 onclick="window.open('http://127.0.0.1:5000', '_blank')"
                 style="padding:6px 12px; font-size:0.82rem; background:#0f172a; color:#38bdf8; border:1px solid #0284c7; font-weight:700;"
@@ -164,12 +153,6 @@
                 style="padding:6px 14px; font-size:0.82rem; font-weight:700; background:linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%); color:#ffffff; border:none; border-radius:6px; box-shadow:0 2px 8px rgba(14,165,233,0.3); display:flex; align-items:center; gap:6px; cursor:pointer;"
                 title="Adjust Focus, Saturation, Sharpness, Brightness, Contrast, Exposure, White Balance & Zoom">
                 🎛️ Cam Adjustments
-              </button>
-
-              <button class="button" id="btnLiveHdClarity" onclick="toggleLiveHdClarity()"
-                style="padding:6px 14px; font-size:0.82rem; font-weight:700; background:linear-gradient(135deg, #059669 0%, #10b981 100%); color:#ffffff; border:none; border-radius:6px; box-shadow:0 2px 8px rgba(16,185,129,0.3); display:flex; align-items:center; gap:6px; cursor:pointer;"
-                title="Toggle instant Live HD Clarity & Super-Sharp Focus Mode">
-                ✨ HD Clarity: OFF
               </button>
             </div>
           </div>

@@ -17,7 +17,7 @@
             <circle cx="20" cy="8" r="2.5" fill="#ffffff"/>
           </svg>
         </div>
-        <div class="brand-text">Spectroscopic Intelligence</div>
+        <div class="brand-text">SIP</div>
       </div>
       <nav class="nav-menu" id="navMenu">
         <button class="nav-link" data-page="dashboard">Dashboard</button>
@@ -46,7 +46,7 @@
           </button>
           <div class="nav-submenu" id="navRegulationsSubmenu">
             <button class="nav-link nav-link--sub" data-page="rules">Regulatory Rules</button>
-            <button class="nav-link nav-link--sub" data-page="cgmp">cGMP Standards</button>
+            <button class="nav-link nav-link--sub" data-page="cgmp">Deviations &amp; Protocols</button>
           </div>
         </div>
         <button class="nav-link" data-page="compliance">Compliance Engine</button>
@@ -61,7 +61,6 @@
       <header class="topbar">
         <div class="topbar-left">
           <h2 id="pageTitle">Settings</h2>
-          <div class="topbar-breadcrumb">Cloud-Connected Pharmaceutical QMS</div>
         </div>
         <div class="topbar-right">
           <div class="search-wrapper">
@@ -72,179 +71,279 @@
       </header>
 
       <section class="content-section">
-        <div class="section-header">
-          <div>
-            <h3>General & System Settings</h3>
-            <p>Configure interface theme, session preferences, notifications, and storage retention.</p>
-          </div>
-          <button class="button button--primary" id="saveSettingsBtn">Save Settings</button>
-        </div>
-
         <div id="settingsNotification" class="settings-notification hidden">
-          <span id="settingsNotificationMsg">✓ Platform settings successfully saved and applied.</span>
+          <span id="settingsNotificationMsg">✓ Settings saved.</span>
           <button type="button" onclick="document.getElementById('settingsNotification').classList.add('hidden')" style="background:none; border:none; color:inherit; font-size:1.1rem; cursor:pointer; line-height:1;">×</button>
         </div>
 
         <div class="grid grid--2cols">
           
           <!-- Card 1: Display & Localization -->
-          <article class="card card--form">
-            <div class="card-header">Display & Localization</div>
-            <div class="panel-form">
+          <article class="card card--form" style="justify-content: flex-start;">
+            <div class="card-header">Display &amp; Time</div>
+            <div class="panel-form" style="gap: 12px;">
               <div class="form-group">
-                <label for="themeModeSelect">Interface Theme Mode</label>
-                <select id="themeModeSelect">
-                  <option value="light" selected>Light Mode (Clean White)</option>
-                  <option value="dark">Dark Mode (High Contrast)</option>
-                </select>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Switches between sleek day and night contrast modes.</div>
-              </div>
-
-              <div class="form-group">
-                <label for="dateFormatSelect">Date & Timestamp Format</label>
+                <label for="dateFormatSelect">Date Format</label>
                 <select id="dateFormatSelect">
-                  <option value="DD/MM/YYYY" selected>DD/MM/YYYY (Standard IST / European)</option>
-                  <option value="YYYY-MM-DD">YYYY-MM-DD (ISO 8601 cGMP Standard)</option>
-                  <option value="MM/DD/YYYY">MM/DD/YYYY (US Format)</option>
+                  <option value="DD/MM/YYYY" selected>DD/MM/YYYY</option>
+                  <option value="YYYY-MM-DD">YYYY-MM-DD (ISO)</option>
+                  <option value="MM/DD/YYYY">MM/DD/YYYY</option>
                 </select>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Standardized date formatting applied to batch logs and reports.</div>
               </div>
 
               <div class="form-group">
-                <label for="timezoneSelect">System Timezone</label>
+                <label for="timezoneSelect">Timezone</label>
                 <select id="timezoneSelect">
-                  <option value="Asia/Kolkata" selected>Asia/Kolkata (IST, UTC +05:30)</option>
-                  <option value="UTC">UTC (Coordinated Universal Time)</option>
-                  <option value="America/New_York">America/New_York (EST, UTC -05:00)</option>
-                  <option value="Europe/London">Europe/London (GMT/BST)</option>
+                  <option value="Asia/Kolkata" selected>Asia/Kolkata (IST)</option>
+                  <option value="UTC">UTC</option>
+                  <option value="America/New_York">America/New_York (EST)</option>
+                  <option value="Europe/London">Europe/London (GMT)</option>
                 </select>
               </div>
 
               <div class="form-group">
-                <label for="defaultLandingPage">Default Startup Page</label>
+                <label for="defaultLandingPage">Startup Page</label>
                 <select id="defaultLandingPage">
-                  <option value="dashboard.html" selected>Dashboard (Real-time Operations)</option>
-                  <option value="audit.html">Audit Log</option>
-                  <option value="batches.html">Medicine & Batch Entry</option>
+                  <option value="dashboard.html" selected>Dashboard</option>
+                  <option value="batches.html">Medicine &amp; Batch Entry</option>
                   <option value="manufacturing-process.html">Process Workflow</option>
+                  <option value="audit.html">Audit Log</option>
                 </select>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Page loaded immediately upon user authentication.</div>
               </div>
             </div>
           </article>
 
-          <!-- Card 2: Session & Workflow Safeguards -->
-          <article class="card card--form">
-            <div class="card-header">Session & Workflow Safeguards</div>
-            <div class="panel-form">
+          <!-- Card 2: Session & Telemetry -->
+          <article class="card card--form" style="justify-content: flex-start;">
+            <div class="card-header">Session &amp; Telemetry</div>
+            <div class="panel-form" style="gap: 12px;">
               <div class="form-group">
-                <label for="sessionTimeoutSelect">Auto-Logout Inactivity Timer</label>
+                <label for="sessionTimeoutSelect">Auto-Logout</label>
                 <select id="sessionTimeoutSelect">
-                  <option value="15" selected>15 Minutes (Strict Security Protocol)</option>
-                  <option value="30">30 Minutes (Standard Shift Duration)</option>
-                  <option value="60">60 Minutes (Extended Operations)</option>
-                  <option value="0">Disabled (Continuous Monitoring Kiosk)</option>
+                  <option value="15" selected>15 Minutes</option>
+                  <option value="30">30 Minutes</option>
+                  <option value="60">60 Minutes</option>
+                  <option value="0">Disabled</option>
                 </select>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Automatically locks active station when left unattended.</div>
               </div>
 
               <div class="form-group">
-                <label for="refreshRateSelect">Telemetry Auto-Refresh Rate</label>
+                <label for="refreshRateSelect">Refresh Rate</label>
                 <select id="refreshRateSelect">
-                  <option value="5000">5 seconds (High-Speed Sampling)</option>
-                  <option value="10000" selected>10 seconds (Standard cGMP Continuous Stream)</option>
-                  <option value="30000">30 seconds (Low Bandwidth Economy Mode)</option>
+                  <option value="5000">5 seconds</option>
+                  <option value="10000" selected>10 seconds</option>
+                  <option value="30000">30 seconds</option>
                 </select>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Frequency for live background telemetry polling.</div>
               </div>
 
-              <div class="form-group">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-                  <label for="confirmStageAdvanceToggle" style="margin-bottom: 0; font-weight: 600;">Confirm Before Advancing Stages</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="confirmStageAdvanceToggle" checked>
-                    <span class="slider"></span>
-                  </label>
-                </div>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Prompts for confirmation before advancing a batch to the next stage.</div>
+              <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;padding-top:4px;">
+                <label for="confirmStageAdvanceToggle" style="margin-bottom:0;font-weight:600;">Confirm Stage Advance</label>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="confirmStageAdvanceToggle" checked>
+                  <span class="slider"></span>
+                </label>
               </div>
             </div>
           </article>
 
-          <!-- Card 3: Notifications & System Alerts -->
+          <!-- Card 3: Notifications -->
           <article class="card card--form">
-            <div class="card-header">Notifications & System Alerts</div>
-            <div class="panel-form">
-              <div class="form-group">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-                  <label for="toastAlertToggle" style="margin-bottom: 0; font-weight: 600;">Real-Time Status Toasts</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="toastAlertToggle" checked>
-                    <span class="slider"></span>
-                  </label>
-                </div>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Show non-intrusive popup notifications for batch events and syncs.</div>
+            <div class="card-header">Notifications</div>
+            <div class="panel-form" style="gap: 14px;">
+              <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;">
+                <label for="toastAlertToggle" style="margin-bottom:0;font-weight:600;">Status Toasts</label>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="toastAlertToggle" checked>
+                  <span class="slider"></span>
+                </label>
               </div>
 
-              <div class="form-group">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-                  <label for="audioAlertToggle" style="margin-bottom: 0; font-weight: 600;">Audible Chimes for Deviations</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="audioAlertToggle">
-                    <span class="slider"></span>
-                  </label>
-                </div>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Play an audible alert tone when an Out-of-Spec or critical limit is breached.</div>
+              <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;">
+                <label for="audioAlertToggle" style="margin-bottom:0;font-weight:600;">Deviation Audio Alert</label>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="audioAlertToggle">
+                  <span class="slider"></span>
+                </label>
               </div>
 
-              <div class="form-group">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-                  <label for="emailSummaryToggle" style="margin-bottom: 0; font-weight: 600;">End-of-Shift Email Summary</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="emailSummaryToggle" checked>
-                    <span class="slider"></span>
-                  </label>
-                </div>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Send an automated batch release and audit log summary after shift completion.</div>
+              <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;">
+                <label for="emailSummaryToggle" style="margin-bottom:0;font-weight:600;">Shift Email Summary</label>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="emailSummaryToggle" checked>
+                  <span class="slider"></span>
+                </label>
               </div>
             </div>
           </article>
 
-          <!-- Card 4: Storage & Retention -->
+          <!-- Card 4: Storage -->
           <article class="card card--form">
-            <div class="card-header">Storage & Retention</div>
-            <div class="panel-form">
-              <div class="form-group">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                  <label for="storeOnlyAnomaliesSelect" style="margin-bottom: 0; font-weight: 600;">Store Anomalous Images Only</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="storeOnlyAnomaliesSelect">
-                    <span class="slider"></span>
-                  </label>
-                </div>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Automatically discard images where no anomaly is detected to save storage. Note: Images are always limited to a maximum of 50.</div>
+            <div class="card-header">Storage</div>
+            <div class="panel-form" style="gap: 12px;">
+              <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;">
+                <label for="storeOnlyAnomaliesSelect" style="margin-bottom:0;font-weight:600;">Store Anomalies Only</label>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="storeOnlyAnomaliesSelect">
+                  <span class="slider"></span>
+                </label>
               </div>
 
               <div class="form-group">
-                <label for="imageCacheLimitSelect">Camera Frame Cache Limit</label>
+                <label for="imageCacheLimitSelect">Image Cache Limit</label>
                 <select id="imageCacheLimitSelect">
-                  <option value="50" selected>50 Images (Standard Buffer)</option>
-                  <option value="100">100 Images (Expanded Buffer)</option>
-                  <option value="25">25 Images (Low Storage)</option>
+                  <option value="50" selected>50 Images</option>
+                  <option value="100">100 Images</option>
+                  <option value="25">25 Images</option>
                 </select>
-                <div class="note" style="margin-top: 4px; font-size: 0.8rem;">Maximum high-resolution camera frames stored in edge memory.</div>
               </div>
             </div>
           </article>
 
         </div>
 
+        <!-- Card 5: Appearance (Full-Width Box Below) -->
+        <article class="card card--form" style="margin-top: 20px; justify-content: flex-start;">
+          <div class="card-header">Appearance</div>
+          <div class="panel-form" style="gap: 14px;">
+            <div class="form-group" style="max-width: 280px;">
+              <label for="themeModeSelect">Appearance Mode</label>
+              <select id="themeModeSelect">
+                <option value="light" selected>Light Mode</option>
+                <option value="dark">Dark Mode</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Color Palette</label>
+              <div id="paletteCardsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:4px;">
+                <button type="button" class="palette-choice-card" data-palette="sage" onclick="selectSettingsPalette('sage')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#EFF7EB;color:#1E2A22;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Sage Cleanroom</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#DFEDD7;border:1px solid #cbd5e1;"></i><i style="width:10px;height:10px;border-radius:50%;background:#3F6B4F;"></i><i style="width:10px;height:10px;border-radius:50%;background:#2F6F8F;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="aqua" onclick="selectSettingsPalette('aqua')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#EBF9F8;color:#12282C;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Aqua Lab</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#D5F0EF;border:1px solid #cbd5e1;"></i><i style="width:10px;height:10px;border-radius:50%;background:#0F6E75;"></i><i style="width:10px;height:10px;border-radius:50%;background:#2563A8;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="platinum" onclick="selectSettingsPalette('platinum')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#FAF5EB;color:#202329;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Warm Platinum</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#F1E7D5;border:1px solid #cbd5e1;"></i><i style="width:10px;height:10px;border-radius:50%;background:#3D4A5C;"></i><i style="width:10px;height:10px;border-radius:50%;background:#9A5B13;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="clinical" onclick="selectSettingsPalette('clinical')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#EEF5FE;color:#172033;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Clinical Blue</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#DCEBFB;border:1px solid #cbd5e1;"></i><i style="width:10px;height:10px;border-radius:50%;background:#1D5FA7;"></i><i style="width:10px;height:10px;border-radius:50%;background:#0E7C86;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="custom" onclick="selectSettingsPalette('custom')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px dashed #64748b;border-radius:8px;background:#f8fafc;color:#0f172a;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Customise Palette</span>
+                  <span style="display:inline-flex;gap:3px;"><i id="customDotBg" style="width:10px;height:10px;border-radius:50%;background:#EDF2F7;border:1px solid #94a3b8;"></i><i id="customDotPrimary" style="width:10px;height:10px;border-radius:50%;background:#0F766E;"></i><i id="customDotSidebar" style="width:10px;height:10px;border-radius:50%;background:#1E293B;"></i></span>
+                </button>
+              </div>
+              <div id="customPalettePanel" style="display:none;margin-top:10px;padding:12px;border:1.5px solid var(--border,#94a3b8);border-radius:10px;background:rgba(255,255,255,0.65);">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;">
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                    <span>Background</span>
+                    <input type="color" id="customBgColor" value="#EDF2F7" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                    <span>Sidebar</span>
+                    <input type="color" id="customSidebarColor" value="#1E293B" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                    <span>Primary</span>
+                    <input type="color" id="customPrimaryColor" value="#0F766E" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                    <span>Borders</span>
+                    <input type="color" id="customBorderColor" value="#64748B" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Themes</label>
+              <div id="themeCardsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:4px;">
+                <button type="button" class="palette-choice-card" data-palette="antique-gold" onclick="selectSettingsPalette('antique-gold')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#F3ECE1;color:#2C1F33;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Antique Gold &amp; Violet</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#F3ECE1;border:1px solid #B9A38B;"></i><i style="width:10px;height:10px;border-radius:50%;background:#B9A38B;"></i><i style="width:10px;height:10px;border-radius:50%;background:#2C1F33;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="emerald-mint" onclick="selectSettingsPalette('emerald-mint')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#F2F7F4;color:#073D2B;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Emerald Mint</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#F2F7F4;border:1px solid #43A06A;"></i><i style="width:10px;height:10px;border-radius:50%;background:#43A06A;"></i><i style="width:10px;height:10px;border-radius:50%;background:#073D2B;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="carbon-amber" onclick="selectSettingsPalette('carbon-amber')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #9CA3AF;border-radius:8px;background:#F1F3F6;color:#181A20;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Carbon &amp; Amber</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#F1F3F6;border:1px solid #9CA3AF;"></i><i style="width:10px;height:10px;border-radius:50%;background:#D97706;"></i><i style="width:10px;height:10px;border-radius:50%;background:#181A20;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="indigo-coral" onclick="selectSettingsPalette('indigo-coral')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #9B98C7;border-radius:8px;background:#F3F2FA;color:#1E1B4B;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Indigo &amp; Coral</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#F3F2FA;border:1px solid #9B98C7;"></i><i style="width:10px;height:10px;border-radius:50%;background:#E11D48;"></i><i style="width:10px;height:10px;border-radius:50%;background:#1E1B4B;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="teal-copper" onclick="selectSettingsPalette('teal-copper')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #7CA3AD;border-radius:8px;background:#EDF2F3;color:#0B2B36;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Teal &amp; Copper</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#EDF2F3;border:1px solid #7CA3AD;"></i><i style="width:10px;height:10px;border-radius:50%;background:#C46D3B;"></i><i style="width:10px;height:10px;border-radius:50%;background:#0B2B36;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="burgundy-champagne" onclick="selectSettingsPalette('burgundy-champagne')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #C29DA5;border-radius:8px;background:#F7F1F2;color:#3B0D1C;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Burgundy &amp; Gold</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#F7F1F2;border:1px solid #C29DA5;"></i><i style="width:10px;height:10px;border-radius:50%;background:#B8925A;"></i><i style="width:10px;height:10px;border-radius:50%;background:#3B0D1C;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="custom-theme" onclick="selectSettingsPalette('custom-theme')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px dashed #64748b;border-radius:8px;background:#f8fafc;color:#0f172a;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Customise Theme</span>
+                  <span style="display:inline-flex;gap:3px;"><i id="customThemeDotBg" style="width:10px;height:10px;border-radius:50%;background:#F4F2EE;border:1px solid #94a3b8;"></i><i id="customThemeDotAccent" style="width:10px;height:10px;border-radius:50%;background:#0F766E;"></i><i id="customThemeDotSidebar" style="width:10px;height:10px;border-radius:50%;background:#1E293B;"></i></span>
+                </button>
+              </div>
+              <div id="customThemePanel" style="display:none;margin-top:10px;padding:12px;border:1.5px solid var(--border,#94a3b8);border-radius:10px;background:rgba(255,255,255,0.65);">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:10px;">
+                  <label style="display:flex;flex-direction:column;gap:4px;font-size:0.78rem;font-weight:600;">
+                    <span>Pattern Design</span>
+                    <select id="customThemePattern" style="padding:5px 8px;border-radius:6px;">
+                      <option value="waves">Flowing Waves</option>
+                      <option value="dots">Dot Matrix</option>
+                      <option value="grid">Blueprint Grid</option>
+                      <option value="hex">Molecular Hex</option>
+                      <option value="pinstripe">Diagonal Pinstripe</option>
+                      <option value="mosaic">Geometric Mosaic</option>
+                      <option value="symmetry">Radial Symmetry</option>
+                      <option value="chevron">Art Deco Chevron</option>
+                      <option value="arcs">Concentric Arcs</option>
+                      <option value="none">Clean Solid</option>
+                    </select>
+                  </label>
+                  <label style="display:flex;flex-direction:column;gap:4px;font-size:0.78rem;font-weight:600;">
+                    <span>Heading Font</span>
+                    <select id="customThemeFont" style="padding:5px 8px;border-radius:6px;">
+                      <option value="sans">Clean Sans</option>
+                      <option value="serif">Editorial Serif</option>
+                    </select>
+                  </label>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;">
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                    <span>Background</span>
+                    <input type="color" id="customThemeBgColor" value="#F4F2EE" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                    <span>Sidebar</span>
+                    <input type="color" id="customThemeSidebarColor" value="#1E293B" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                    <span>Accent</span>
+                    <input type="color" id="customThemeAccentColor" value="#0F766E" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                    <span>Borders</span>
+                    <input type="color" id="customThemeBorderColor" value="#64748B" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                  </label>
+                </div>
+              </div>
+              <input type="hidden" id="colorPaletteSelect" value="" />
+            </div>
+          </div>
+        </article>
+
         <!-- Workflow Step Navigator Footer -->
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
-          <button class="button button--secondary" onclick="window.location.href='reports.html'">
-            ← Back to Quality Reports & Audit
-          </button>
-          <button class="button button--primary" onclick="window.location.href='dashboard.html'">
+        <div style="display:flex;justify-content:flex-end;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid var(--border,#e2e8f0);flex-wrap:wrap;gap:10px;">
+          <button class="button button--primary" id="saveSettingsBtn">Save Settings</button>
+          <button class="button button--secondary" onclick="window.location.href='dashboard.html'">
             Return to Dashboard →
           </button>
         </div>

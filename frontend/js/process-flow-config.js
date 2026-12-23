@@ -377,7 +377,7 @@
 
                 return `
                   <div class="scada-node-wrap">
-                    <div class="scada-node" onclick="openStepConfigModal(${idx})">
+                    <div class="scada-node ${isReady ? 'scada-node--ready' : ''}" onclick="openStepConfigModal(${idx})">
                       <div class="scada-node-top">
                         <span class="scada-node-num">${String(idx + 1).padStart(2, '0')}</span>
                         <span class="scada-dot ${isReady ? 'scada-dot--ok' : 'scada-dot--idle'}" title="${isReady ? 'Configured' : 'Pending'}"></span>
@@ -388,11 +388,12 @@
                         </div>
                       </div>
                       <div class="scada-node-title">${esc(step.stepName)}</div>
-                      ${metaParts.length > 0 ? `<div style="font-size:0.74rem;color:#64748b;">${esc(metaParts.join(' • '))}</div>` : ''}
-                      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${qcPill}${appPill}</div>
-                      <div class="scada-node-rms">${assignedBadges || '<span style="color:#94a3b8;font-size:0.75rem;">Click to configure</span>'}</div>
+                      ${metaParts.length > 0 ? `<div class="scada-node-meta">${esc(metaParts.join(' • '))}</div>` : ''}
+                      <div class="scada-node-footer">
+                        <div style="display:flex;gap:5px;flex-wrap:wrap;">${qcPill}${appPill}</div>
+                        <div class="scada-node-rms">${assignedBadges || '<span style="color:#64748b;font-size:0.75rem;font-weight:500;">Configure step &rarr;</span>'}</div>
+                      </div>
                     </div>
-                    ${idx < draftSteps.length - 1 ? '<div class="scada-pipe">&#10132;</div>' : ''}
                   </div>
                 `;
               })

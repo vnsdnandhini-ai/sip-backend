@@ -43,10 +43,48 @@ async function refreshDashboard() {
     }
 
     const totalSteps = safeFlows.reduce((sum, f) => sum + ((f.steps && f.steps.length) || 0), 0);
+    const approvedSteps = safeFlows.reduce((sum, f) => sum + ((f.steps || []).filter(s => s.manualApproved).length), 0);
     const complianceEl = document.getElementById('metricCompliance');
     if (complianceEl) {
       complianceEl.textContent = safeFlows.length;
       complianceEl.title = `${totalSteps} configured step(s)`;
+    }
+
+    const dashReadyBadgeEl = document.getElementById('dashReadinessBadge');
+    if (dashReadyBadgeEl) {
+      dashReadyBadgeEl.textContent = `${connectedSensors} / ${safeSensors.length} Active`;
+      if (connectedSensors > 0) {
+        dashReadyBadgeEl.style.cssText = 'background:#f0fdf4; color:#16a34a; border:1px solid #bbf7d0; font-size:0.75rem; font-weight:600; padding:4px 10px; border-radius:6px;';
+      } else {
+        dashReadyBadgeEl.style.cssText = 'background:#f8fafc; color:#475569; border:1px solid #e2e8f0; font-size:0.75rem; font-weight:600; padding:4px 10px; border-radius:6px;';
+      }
+    }
+
+    const sensorListEl = document.getElementById('dashSensorConnectivityList');
+    if (sensorListEl) {
+      if (safeSensors.length === 0) {
+        sensorListEl.innerHTML = `<div style="font-size:0.85rem;color:#64748b;padding:10px 0;">No sensors registered yet.</div>`;
+      } else {
+        sensorListEl.innerHTML = safeSensors
+          .map((s) => {
+            const st = s.connectionStatus || 'Not Tested';
+            const isConn = st === 'Connected';
+            const isErr = st === 'Error' || st === 'Disconnected';
+            const dotColor = isConn ? '#16a34a' : isErr ? '#ef4444' : '#94a3b8';
+            const pillColor = isConn ? '#16a34a' : isErr ? '#dc2626' : '#64748b';
+            return `
+              <div onclick="window.location.href='sensors.html'" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;cursor:pointer;">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span style="width:8px;height:8px;border-radius:50%;background:${dotColor};flex-shrink:0;"></span>
+                  <span style="font-size:0.84rem;font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${dashEsc(s.sensorName)}</span>
+                  <span style="font-size:0.75rem;color:#64748b;">(${dashEsc(s.sensorCode)})</span>
+                </div>
+                <span style="font-size:0.74rem;font-weight:600;color:${pillColor};background:${pillColor}14;padding:2px 8px;border-radius:999px;white-space:nowrap;">${dashEsc(st)}</span>
+              </div>
+            `;
+          })
+          .join('');
+      }
     }
 
     const analytical = state.analyticalData || [];
@@ -74,11 +112,11 @@ async function refreshDashboard() {
     const alertsEl = document.getElementById('criticalAlerts');
     if (alertsEl) {
       if (criticalCount > 0) {
-        alertsEl.innerHTML = `<span style="color:#ef4444; font-weight:600;">[WARNING] ${criticalCount} parameter deviation(s) logged</span> — Review compliance &amp; IPQC telemetry.`;
+        alertsEl.innerHTML = `<span style="color:#ef4444; font-weight:600;">${criticalCount} Deviation${criticalCount === 1 ? '' : 's'}</span>`;
       } else if (analytical.length === 0 && compResults.length === 0) {
-        alertsEl.innerHTML = `<span style="color:#64748b; font-weight:500;">No telemetry or compliance evaluations recorded yet.</span>`;
+        alertsEl.innerHTML = `<span style="color:#64748b; font-weight:500;">No evaluations yet</span>`;
       } else {
-        alertsEl.innerHTML = `<span style="color:#16a34a; font-weight:600;">[OPTIMAL] All evaluated parameters operating within validated tolerances (0 Critical Deviations).</span>`;
+        alertsEl.innerHTML = `<span style="color:#16a34a; font-weight:600;">Optimal • 0 Deviations</span>`;
       }
     }
 
@@ -191,7 +229,23 @@ if (typeof window !== 'undefined') {
       }
     });
   }
-  // Periodic poll to keep live metrics always up-to-date
+  window.testAllDashSensors = async function testAllDashSensors() {
+  const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL)
+    ? BACKEND_URL
+    : ((typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3001');
+  const sensors = dashScadaState.sensors || [];
+  if (sensors.length === 0) return;
+  const badge = document.getElementById('dashReadinessBadge');
+  if (badge) badge.textContent = 'Checking...';
+  await Promise.all(
+    sensors.map((s) =>
+      fetch(`${backend}/api/sensor-master/${encodeURIComponent(s.id)}/test`, { method: 'POST' }).catch(() => null)
+    )
+  );
+  await refreshDashboard();
+};
+
+// Periodic poll to keep live metrics always up-to-date
   setInterval(refreshDashboard, 10000);
 }
 
@@ -468,10 +522,6 @@ function renderDashScadaInspector(step, flow) {
         </div>
       </div>`).join('');
 
-  const protocolsHtml = snap.rules.length > 0
-    ? snap.rules.slice(0, 4).map((r) => `<span style="background:#ede9fe;color:#5b21b6;padding:2px 8px;border-radius:999px;font-size:0.75rem;font-weight:600;">${dashEsc(r.protocolCode || r.name)}</span>`).join(' ')
-    : `<span style="font-size:0.78rem;color:#94a3b8;">No location protocols mapped</span>`;
-
   inspEl.innerHTML = `
     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;">
       <div>
@@ -481,12 +531,9 @@ function renderDashScadaInspector(step, flow) {
         </div>
         ${gaugesHtml}
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${protocolsHtml}</div>
-        <div style="display:flex;gap:6px;">
-          <button type="button" class="button button--secondary btn-xs" onclick="window.location.href='sensors.html'">Sensors</button>
-          <button type="button" class="button button--primary btn-xs" onclick="window.location.href='compliance.html'">Check Limits</button>
-        </div>
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;">
+        <button type="button" class="button button--secondary btn-xs" onclick="window.location.href='sensors.html'">Sensors</button>
+        <button type="button" class="button button--primary btn-xs" onclick="window.location.href='compliance.html'">Check Limits</button>
       </div>
     </div>
   `;

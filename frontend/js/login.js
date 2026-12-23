@@ -210,10 +210,18 @@
       const res = await fetch(`${backendUrl}/api/send-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target: email, type: 'email' }),
+        body: JSON.stringify({ target: email, type: 'email', requireRegistered: true }),
       });
 
       const data = await res.json();
+      if (res.status === 403 || data.notRegistered) {
+        if (sendEmailOtpBtn) {
+          sendEmailOtpBtn.disabled = false;
+          sendEmailOtpBtn.textContent = 'Send OTP';
+        }
+        showToast('Not Registered', 'This email is not registered. Please Sign Up first.');
+        return null;
+      }
       if (res.ok && data.success) {
         lastGeneratedOtp = String(data.otp);
         if (data.realSent) {
@@ -235,18 +243,15 @@
         return data.otp;
       }
     } catch (err) {
-      console.warn('Backend send-otp failed, generating offline demo OTP:', err);
+      console.warn('Backend send-otp failed:', err);
     }
 
-    // Fallback offline OTP
-    lastGeneratedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-    window['last_otp_email'] = lastGeneratedOtp;
-    if (inputEmailOtp) {
-      inputEmailOtp.value = lastGeneratedOtp;
+    if (sendEmailOtpBtn) {
+      sendEmailOtpBtn.disabled = false;
+      sendEmailOtpBtn.textContent = 'Send OTP';
     }
-    showToast('Demo Verification Code', `[Demo Mode] OTP Code: ${lastGeneratedOtp}`, lastGeneratedOtp);
-    startOtpCooldown();
-    return lastGeneratedOtp;
+    showToast('Verification Failed', 'Could not verify email registration. Please try again.');
+    return null;
   }
 
   function startOtpCooldown() {
@@ -277,6 +282,8 @@
 
     if (isDevBypassActive) {
       setRole('Admin');
+      if (document.getElementById('authModeTabs')) document.getElementById('authModeTabs').style.display = 'none';
+      if (typeof window.switchAuthMode === 'function') window.switchAuthMode('signin');
       if (groupEmailField) groupEmailField.style.display = 'none';
       if (devCodeToggleBtn) devCodeToggleBtn.classList.add('active');
       if (devToggleText) devToggleText.textContent = 'Admin Mode: ON';
@@ -302,6 +309,7 @@
       showToast('Admin Mode Active', 'No email or OTP required! Just enter your Admin password to log in.');
     } else {
       setRole('Operator');
+      if (document.getElementById('authModeTabs')) document.getElementById('authModeTabs').style.display = 'block';
       if (groupEmailField) groupEmailField.style.display = 'block';
       if (devCodeToggleBtn) devCodeToggleBtn.classList.remove('active');
       if (devToggleText) devToggleText.textContent = 'Admin Mode';
@@ -585,6 +593,32 @@
     }
 
     const backendUrl = typeof window.BACKEND_URL !== 'undefined' ? window.BACKEND_URL : '';
+
+    // Enforce registered-only email access before verifying OTP
+    try {
+      const checkRes = await fetch(`${backendUrl}/api/auth/check-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const checkData = await checkRes.json().catch(() => ({}));
+      if (!checkRes.ok || !checkData.registered) {
+        if (proceedToAuditBtn) {
+          proceedToAuditBtn.disabled = false;
+          proceedToAuditBtn.innerHTML = 'VERIFY &amp; PROCEED ➔';
+        }
+        showToast('Access Denied', 'This email is not registered. Please Sign Up first.');
+        return;
+      }
+    } catch (err) {
+      if (proceedToAuditBtn) {
+        proceedToAuditBtn.disabled = false;
+        proceedToAuditBtn.innerHTML = 'VERIFY &amp; PROCEED ➔';
+      }
+      showToast('Verification Failed', 'Could not verify registration with server.');
+      return;
+    }
+
     let verified = false;
 
     // Check universal master codes & local generated codes
@@ -598,14 +632,14 @@
         const res = await fetch(`${backendUrl}/api/verify-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, emailOtp: otp }),
+          body: JSON.stringify({ email, emailOtp: otp, requireRegistered: true }),
         });
 
         if (res.ok) {
           verified = true;
         }
       } catch (err) {
-        verified = true; // allow progression in offline mode
+        verified = false;
       }
     }
 
@@ -780,6 +814,91 @@
         handleProceedToAudit();
       } else {
         handleSubmitAudit(e);
+      }
+    });
+  }
+
+  // --- Sign In / Sign Up Mode Switcher ---
+  window.switchAuthMode = function switchAuthMode(mode) {
+    const signInView = document.getElementById('stepSignIn');
+    const signUpView = document.getElementById('stepSignUp');
+    const promptEl = document.getElementById('authSwitchPrompt');
+    const linkEl = document.getElementById('authSwitchLink');
+    if (stepAudit) stepAudit.classList.remove('active');
+    currentStep = 1;
+
+    if (mode === 'signup') {
+      if (signInView) signInView.classList.remove('active');
+      if (signUpView) signUpView.classList.add('active');
+      if (formTitle) formTitle.textContent = 'Sign Up';
+      if (promptEl) promptEl.textContent = 'Already have an account?';
+      if (linkEl) linkEl.textContent = 'Sign In';
+    } else {
+      if (signUpView) signUpView.classList.remove('active');
+      if (signInView) signInView.classList.add('active');
+      if (formTitle) formTitle.textContent = isDevBypassActive ? 'Admin Sign In' : 'Sign In';
+      if (promptEl) promptEl.textContent = "Don't have an account?";
+      if (linkEl) linkEl.textContent = 'Sign Up';
+    }
+  };
+
+  const submitSignUpBtn = document.getElementById('submitSignUpBtn');
+  if (submitSignUpBtn) {
+    submitSignUpBtn.addEventListener('click', async () => {
+      const fullName = document.getElementById('signup-name')?.value.trim() || '';
+      const email = document.getElementById('signup-email')?.value.trim().toLowerCase() || '';
+      const password = document.getElementById('signup-password')?.value.trim() || '';
+
+      if (!fullName || !email || !password) {
+        showToast('All Fields Required', 'Please enter Full Name, Email, and Password.');
+        return;
+      }
+      if (!email.includes('@')) {
+        showToast('Invalid Email', 'Please enter a valid email address.');
+        return;
+      }
+      if (password.length < 4) {
+        showToast('Short Password', 'Password must be at least 4 characters.');
+        return;
+      }
+
+      submitSignUpBtn.disabled = true;
+      submitSignUpBtn.textContent = 'Creating Account...';
+      const backendUrl = typeof window.BACKEND_URL !== 'undefined' ? window.BACKEND_URL : '';
+
+      try {
+        const res = await fetch(`${backendUrl}/api/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: email, email, fullName, password, role: 'operator' }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 409) {
+            if (document.getElementById('signup-name')) document.getElementById('signup-name').value = '';
+            if (document.getElementById('signup-email')) document.getElementById('signup-email').value = '';
+            if (document.getElementById('signup-password')) document.getElementById('signup-password').value = '';
+            if (inputEmail) inputEmail.value = email;
+            window.switchAuthMode('signin');
+            showToast('Already Registered', `${email} is already registered. Switched to Sign In!`);
+            return;
+          }
+          showToast('Sign Up Failed', data.error || 'Could not register email.');
+          return;
+        }
+        if (document.getElementById('signup-name')) document.getElementById('signup-name').value = '';
+        if (document.getElementById('signup-email')) document.getElementById('signup-email').value = '';
+        if (document.getElementById('signup-password')) document.getElementById('signup-password').value = '';
+        if (inputEmail) inputEmail.value = email;
+        if (inputName && !inputName.value) inputName.value = fullName;
+        if (inputEmailOtp) inputEmailOtp.value = '';
+        window.switchAuthMode('signin');
+        showToast('Account Created', `${email} is now registered! Click "Send OTP" to Sign In.`);
+      } catch (err) {
+        showToast('Network Error', 'Could not reach server to register account.');
+      } finally {
+        submitSignUpBtn.disabled = false;
+        submitSignUpBtn.innerHTML = 'CREATE ACCOUNT &rarr;';
       }
     });
   }
