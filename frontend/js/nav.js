@@ -52,15 +52,13 @@
     applyCustomPaletteVars('');
   }
 
-  // Upgrade sidebar .logo with the unique SIP molecular-prism emblem
-  const SIP_LOGO_SVG = `
-    <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <polygon points="14,2.8 23.8,8.4 23.8,19.6 14,25.2 4.2,19.6 4.2,8.4" stroke="rgba(255,255,255,0.45)" stroke-width="1.4" stroke-linejoin="round"/>
-      <path d="M6.2 16.5 H9.8 L12.2 9.6 L14.8 19 L17.3 12.6 L19.1 16.5 H21.8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-      <polygon points="14,4.8 16,6.8 14,8.8 12,6.8" fill="currentColor" fill-opacity="0.92"/>
-    </svg>`;
+  // Set fixed brand favicon & sidebar logo (never changes with themes)
+  document.querySelectorAll('link[rel="icon"]').forEach((lnk) => {
+    lnk.type = 'image/jpeg';
+    lnk.href = 'assets/sip-logo.jpg';
+  });
   document.querySelectorAll('.sidebar .logo').forEach((el) => {
-    el.innerHTML = SIP_LOGO_SVG;
+    el.innerHTML = '<img src="assets/sip-logo.jpg" alt="SIP Logo" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" />';
   });
 
   // Check session on page load

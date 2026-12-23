@@ -5850,3 +5850,12 @@ select option {
 #signOutButton {
   display: none !important;
 }
+.sidebar .logo,
+body[data-palette] .sidebar .logo,
+body.dark-mode .sidebar .logo {
+  background: #081C3E !important;
+  border-radius: 50% !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22) !important;
+}
