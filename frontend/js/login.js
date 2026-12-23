@@ -204,7 +204,7 @@
       if (roleBadge) roleBadge.textContent = 'System Administrator';
       if (currentStep === 1) {
         if (formTitle) formTitle.textContent = 'Admin Sign In';
-        if (overlayTitle) overlayTitle.textContent = 'Admin Console';
+        if (overlayTitle) overlayTitle.textContent = 'Admin Mode';
         if (overlayDesc) overlayDesc.textContent = 'Enterprise supervisory control, audit trail review, user permissions and calibration authorizations.';
       }
     } else {
@@ -370,9 +370,11 @@
     isDevBypassActive = enable !== null ? enable : !isDevBypassActive;
 
     if (isDevBypassActive) {
-      setRole('Admin');
-      if (document.getElementById('authModeTabs')) document.getElementById('authModeTabs').style.display = 'none';
       if (typeof window.switchAuthMode === 'function') window.switchAuthMode('signin');
+      setRole('Admin');
+      if (overlayTitle) overlayTitle.textContent = 'Admin Mode';
+      if (overlayDesc) overlayDesc.textContent = 'Enterprise supervisory control, audit trail review, user permissions and calibration authorizations.';
+      if (document.getElementById('authModeTabs')) document.getElementById('authModeTabs').style.display = 'none';
       if (groupEmailField) groupEmailField.style.display = 'none';
       if (devCodeToggleBtn) devCodeToggleBtn.classList.add('active');
       if (devToggleText) devToggleText.textContent = 'Admin Mode: ON';
@@ -398,6 +400,8 @@
       showToast('Admin Mode Active', 'No email or OTP required! Just enter your Admin password to log in.');
     } else {
       setRole('Operator');
+      if (overlayTitle) overlayTitle.textContent = 'Welcome Back!';
+      if (overlayDesc) overlayDesc.textContent = 'To keep connected with us please login with your personal info';
       if (document.getElementById('authModeTabs')) document.getElementById('authModeTabs').style.display = 'block';
       if (groupEmailField) groupEmailField.style.display = 'block';
       if (devCodeToggleBtn) devCodeToggleBtn.classList.remove('active');
