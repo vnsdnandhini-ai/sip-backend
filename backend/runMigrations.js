@@ -48,6 +48,19 @@ async function runMigrations() {
     await safeAlter(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS workflow_id VARCHAR(255);`);
     await safeAlter(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS custom_stages JSONB;`);
 
+    // Ensure users table exists for Sign Up / Registered Email Sign-In
+    await safeAlter(`
+      CREATE TABLE IF NOT EXISTS users (
+        id VARCHAR(255) PRIMARY KEY,
+        username VARCHAR(255) UNIQUE NOT NULL,
+        password_hash VARCHAR(255) NOT NULL,
+        role VARCHAR(50) DEFAULT 'operator',
+        full_name VARCHAR(255),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await safeAlter(`ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name VARCHAR(255);`);
+
     // Create dispensing logs table for Stage 2
     await safeAlter(`
       CREATE TABLE IF NOT EXISTS dispensing_logs (

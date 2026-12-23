@@ -311,13 +311,31 @@ app.get('/api/state', async (req, res) => {
 });
 
 // --- Auth ---
+async function ensureUsersTable() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id VARCHAR(255) PRIMARY KEY,
+      username VARCHAR(255) UNIQUE NOT NULL,
+      password_hash VARCHAR(255) NOT NULL,
+      role VARCHAR(50) DEFAULT 'operator',
+      full_name VARCHAR(255),
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+}
+
 async function findRegisteredUserByEmail(email) {
   const clean = String(email || '').trim().toLowerCase();
   if (!clean) return null;
   try {
-    const result = await pool.query('SELECT id, username, role FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [clean]);
+    const result = await pool.query('SELECT id, username, role, full_name FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [clean]);
     return result.rows[0] || null;
   } catch (err) {
+    if (err && err.code === '42P01') {
+      await ensureUsersTable();
+      const retry = await pool.query('SELECT id, username, role, full_name FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [clean]);
+      return retry.rows[0] || null;
+    }
     if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') {
       const backupPath = path.join(__dirname, 'local_state_backup.json');
       if (fs.existsSync(backupPath)) {
@@ -357,13 +375,23 @@ app.post('/api/register', async (req, res) => {
   const passwordHash = bcrypt.hashSync(password, 10);
   const id = generateId();
   try {
-    const existing = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [username]);
+    let existing;
+    try {
+      existing = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [username]);
+    } catch (tblErr) {
+      if (tblErr && tblErr.code === '42P01') {
+        await ensureUsersTable();
+        existing = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [username]);
+      } else {
+        throw tblErr;
+      }
+    }
     if (existing.rows.length > 0) {
       return res.status(409).json({ error: 'This email is already registered. Please Sign In.' });
     }
     await pool.query(
-      'INSERT INTO users (id, username, password_hash, role) VALUES ($1, $2, $3, $4)',
-      [id, username, passwordHash, role]
+      'INSERT INTO users (id, username, password_hash, role, full_name) VALUES ($1, $2, $3, $4, $5)',
+      [id, username, passwordHash, role, fullName || null]
     );
     invalidateStateCache();
     res.json({ user: { id, username, fullName, role } });

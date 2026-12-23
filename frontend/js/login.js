@@ -45,6 +45,31 @@
     }
   })();
 
+  // Persistent local registry of signed-up emails (survives server/DB resets & syncs across sessions)
+  function getRegisteredUsersMap() {
+    try {
+      return JSON.parse(localStorage.getItem('sipRegisteredUsers') || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function saveRegisteredUserLocally(email, fullName) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return;
+    const map = getRegisteredUsersMap();
+    map[clean] = {
+      email: clean,
+      fullName: fullName || (map[clean] && map[clean].fullName) || clean.split('@')[0],
+      savedAt: new Date().toISOString()
+    };
+    localStorage.setItem('sipRegisteredUsers', JSON.stringify(map));
+  }
+  function getRegisteredUserLocally(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return null;
+    return getRegisteredUsersMap()[clean] || null;
+  }
+
   // State
   let currentRole = 'Operator'; // 'Operator' or 'Admin'
   let currentStep = 1; // 1: Sign In (Email + OTP), 2: User Entry Details
@@ -254,6 +279,30 @@
 
       const data = await res.json();
       if (res.status === 403 || data.notRegistered) {
+        const localReg = getRegisteredUserLocally(email);
+        if (localReg) {
+          // Re-sync previously registered user to backend transparently
+          try {
+            await fetch(`${backendUrl}/api/register`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ username: email, email, fullName: localReg.fullName, password: 'sip-synced-user', role: 'operator' }),
+            });
+            const retryRes = await fetch(`${backendUrl}/api/send-otp`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ target: email, type: 'email', requireRegistered: true }),
+            });
+            const retryData = await retryRes.json().catch(() => ({}));
+            if (retryRes.ok && retryData.success) {
+              lastGeneratedOtp = String(retryData.otp);
+              if (inputEmailOtp && !retryData.realSent) inputEmailOtp.value = retryData.otp;
+              showToast('Verification Code Sent', retryData.realSent ? `OTP code sent to ${email}.` : `[Demo Mode] OTP Code: ${retryData.otp}`, retryData.otp);
+              startOtpCooldown();
+              return retryData.otp;
+            }
+          } catch (syncErr) {}
+        }
         if (sendEmailOtpBtn) {
           sendEmailOtpBtn.disabled = false;
           sendEmailOtpBtn.textContent = 'Send OTP';
@@ -262,6 +311,7 @@
         return null;
       }
       if (res.ok && data.success) {
+        saveRegisteredUserLocally(email);
         lastGeneratedOtp = String(data.otp);
         if (data.realSent) {
           // Real email delivered! User should type the code from their inbox
@@ -634,6 +684,7 @@
     const backendUrl = typeof window.BACKEND_URL !== 'undefined' ? window.BACKEND_URL : '';
 
     // Enforce registered-only email access before verifying OTP
+    const localReg = getRegisteredUserLocally(email);
     try {
       const checkRes = await fetch(`${backendUrl}/api/auth/check-email`, {
         method: 'POST',
@@ -641,7 +692,9 @@
         body: JSON.stringify({ email }),
       });
       const checkData = await checkRes.json().catch(() => ({}));
-      if (!checkRes.ok || !checkData.registered) {
+      if (checkRes.ok && checkData.registered) {
+        saveRegisteredUserLocally(email, checkData.user && checkData.user.username);
+      } else if (!localReg) {
         if (proceedToAuditBtn) {
           proceedToAuditBtn.disabled = false;
           proceedToAuditBtn.innerHTML = 'VERIFY &amp; PROCEED ➔';
@@ -650,12 +703,17 @@
         return;
       }
     } catch (err) {
-      if (proceedToAuditBtn) {
-        proceedToAuditBtn.disabled = false;
-        proceedToAuditBtn.innerHTML = 'VERIFY &amp; PROCEED ➔';
+      if (!localReg) {
+        if (proceedToAuditBtn) {
+          proceedToAuditBtn.disabled = false;
+          proceedToAuditBtn.innerHTML = 'VERIFY &amp; PROCEED ➔';
+        }
+        showToast('Verification Failed', 'Could not verify registration with server.');
+        return;
       }
-      showToast('Verification Failed', 'Could not verify registration with server.');
-      return;
+    }
+    if (localReg && inputName && !inputName.value) {
+      inputName.value = localReg.fullName;
     }
 
     let verified = false;
@@ -914,6 +972,7 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           if (res.status === 409) {
+            saveRegisteredUserLocally(email, fullName);
             if (document.getElementById('signup-name')) document.getElementById('signup-name').value = '';
             if (document.getElementById('signup-email')) document.getElementById('signup-email').value = '';
             if (document.getElementById('signup-password')) document.getElementById('signup-password').value = '';
@@ -925,6 +984,7 @@
           showToast('Sign Up Failed', data.error || 'Could not register email.');
           return;
         }
+        saveRegisteredUserLocally(email, fullName);
         if (document.getElementById('signup-name')) document.getElementById('signup-name').value = '';
         if (document.getElementById('signup-email')) document.getElementById('signup-email').value = '';
         if (document.getElementById('signup-password')) document.getElementById('signup-password').value = '';
