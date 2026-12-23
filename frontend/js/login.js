@@ -6,6 +6,45 @@
 (function () {
   'use strict';
 
+  // Apply saved theme, palette, and custom palette/theme on login page
+  (function syncLoginAppearance() {
+    let savedTheme = localStorage.getItem('sipTheme') || '';
+    let savedPalette = localStorage.getItem('sipPalette') || '';
+    if (!savedTheme || !savedPalette) {
+      try {
+        const gs = JSON.parse(localStorage.getItem('sipGeneralSettings') || '{}');
+        if (!savedTheme && gs && gs.theme) savedTheme = gs.theme;
+        if (!savedPalette && gs && gs.palette) savedPalette = gs.palette;
+      } catch (e) {}
+    }
+    document.body.classList.toggle('dark-mode', savedTheme === 'dark');
+    if (savedPalette) {
+      document.body.setAttribute('data-palette', savedPalette);
+      if (savedPalette === 'custom' || savedPalette === 'custom-theme') {
+        try {
+          const storageKey = savedPalette === 'custom-theme' ? 'sipCustomTheme' : 'sipCustomPalette';
+          const cp = JSON.parse(localStorage.getItem(storageKey) || '{}');
+          const bg = cp.bg || (savedPalette === 'custom-theme' ? '#F4F2EE' : '#EDF2F7');
+          const sidebar = cp.sidebar || '#1E293B';
+          const primary = cp.primary || cp.accent || '#0F766E';
+          const border = cp.border || '#64748B';
+          document.body.style.setProperty('--bg', bg);
+          document.body.style.setProperty('--sidebar-bg', sidebar);
+          document.body.style.setProperty('--primary', primary);
+          document.body.style.setProperty('--primary-dark', primary);
+          document.body.style.setProperty('--accent', primary);
+          document.body.style.setProperty('--text', '#0F172A');
+          document.body.style.setProperty('--border', border);
+          document.body.style.setProperty('--surface', '#FFFFFF');
+          if (savedPalette === 'custom-theme') {
+            document.body.setAttribute('data-custom-pattern', cp.pattern || 'waves');
+            document.body.setAttribute('data-custom-font', cp.font || 'sans');
+          }
+        } catch (e) {}
+      }
+    }
+  })();
+
   // State
   let currentRole = 'Operator'; // 'Operator' or 'Admin'
   let currentStep = 1; // 1: Sign In (Email + OTP), 2: User Entry Details
