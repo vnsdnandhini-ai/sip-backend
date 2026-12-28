@@ -190,6 +190,22 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
   // 1. Sensor Master & Parameters
   // =========================================================================
 
+  router.get('/sensor-config', async (req, res) => {
+    try {
+      const [sRes, aRes] = await Promise.all([
+        pool.query('SELECT * FROM sensor_master ORDER BY created_at DESC'),
+        pool.query('SELECT * FROM process_step_sensors ORDER BY assigned_at ASC'),
+      ]);
+      return res.json({ sensors: sRes.rows, assignments: aRes.rows });
+    } catch (err) {
+      if (isLocalFallbackError(err)) {
+        const store = readLocalStore();
+        return res.json({ sensors: store.sensorMaster, assignments: store.processStepSensors });
+      }
+      return res.status(500).json({ error: 'Database error.' });
+    }
+  });
+
   router.get('/sensor-master', async (req, res) => {
     try {
       const [sRes, pRes] = await Promise.all([
@@ -603,8 +619,16 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
             lastError = `Endpoint (${normalizedUrl}) returned HTTP ${r.status}`;
           }
         } catch (fetchErr) {
-          connectionStatus = 'Disconnected';
-          lastError = fetchErr.name === 'AbortError' ? `Connection timed out (${normalizedUrl})` : fetchErr.message;
+          // If sensor pushes telemetry to /api/telemetry/ingest (no HTTP server on sensor IP), check recent live heartbeat (< 60s)
+          const recentTs = sensor.lastSeenAt || (latestTelemetry && (latestTelemetry.timestamp || latestTelemetry.receivedAt)) || null;
+          const ageMs = recentTs ? (Date.now() - new Date(recentTs).getTime()) : Infinity;
+          if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 60000) {
+            connectionStatus = 'Connected';
+            lastError = '';
+          } else {
+            connectionStatus = 'Disconnected';
+            lastError = fetchErr.name === 'AbortError' ? `Connection timed out (${normalizedUrl})` : fetchErr.message;
+          }
         }
       } else if (proto === 'Modbus TCP' || proto === 'MQTT' || proto === 'OPC-UA') {
         const parsed = parseHostPort(addr, proto);
@@ -769,12 +793,15 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
       if (sRes.rows.length === 0) return res.status(404).json({ error: 'Sensor not found.' });
 
       const dup = await pool.query(
-        'SELECT id FROM process_step_sensors WHERE step_id = $1 AND sensor_id = $2',
-        [stepId, sensorId]
+        'SELECT id, step_id FROM process_step_sensors WHERE sensor_id = $1 LIMIT 1',
+        [sensorId]
       );
       if (dup.rows.length > 0) {
+        const sameStep = dup.rows[0].step_id === stepId;
         return res.status(409).json({
-          error: 'This sensor is already assigned to the selected process step.',
+          error: sameStep
+            ? 'This sensor is already assigned to the selected process step.'
+            : 'This sensor is already assigned to another process stage. A sensor can only be linked to one process stage.',
         });
       }
 
@@ -792,9 +819,13 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
         if (!store.sensorMaster.some((s) => s.id === sensorId)) {
           return res.status(404).json({ error: 'Sensor not found.' });
         }
-        if (store.processStepSensors.some((a) => a.stepId === stepId && a.sensorId === sensorId)) {
+        const existingAssign = store.processStepSensors.find((a) => a.sensorId === sensorId);
+        if (existingAssign) {
+          const sameStep = existingAssign.stepId === stepId;
           return res.status(409).json({
-            error: 'This sensor is already assigned to the selected process step.',
+            error: sameStep
+              ? 'This sensor is already assigned to the selected process step.'
+              : 'This sensor is already assigned to another process stage. A sensor can only be linked to one process stage.',
           });
         }
         const record = { id, flowId: step.flowId, stepId, sensorId, assignedAt: now };

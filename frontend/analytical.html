@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Analytical Data - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css?v=2.6" />
+  <link rel="stylesheet" href="css/style.css?v=2.8" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
@@ -75,51 +75,31 @@
         <div class="section-header">
           <div>
             <h3>Analytical Process Data</h3>
-            <p>Enter or upload spectrum and process parameter data for validation and compliance evaluation.</p>
+            <p>Spectrum and process parameter data for validation and compliance evaluation.</p>
           </div>
         </div>
-        <div class="grid grid--2cols">
-          <article class="card card--form">
-            <h4>Manual Entry</h4>
-            <form id="dataEntryForm" class="panel-form">
-              <div class="form-row">
-                <div class="form-group">
-                  <label>Parameter</label>
-                  <select id="dataParameter"></select>
-                </div>
-                <div class="form-group">
-                  <label>Instrument</label>
-                  <input id="dataInstrument" type="text" readonly />
-                </div>
-              </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label>Value</label>
-                  <input id="dataValue" type="text" placeholder="Enter numeric value" />
-                </div>
-                <div class="form-group">
-                  <label>Unit</label>
-                  <input id="dataUnit" type="text" readonly />
-                </div>
-              </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label>Timestamp</label>
-                  <input id="dataTimestamp" type="datetime-local" />
-                </div>
-                <div class="form-group"></div>
-              </div>
-              <div class="form-actions">
-                <button type="submit" class="button button--primary">Submit Data</button>
-              </div>
-            </form>
-          </article>
-          <article class="card card--form">
-            <h4>CSV Upload</h4>
-            <p>Upload structured analytical data with headers: parameter, instrument, value, unit, timestamp.</p>
-            <input id="csvUpload" type="file" accept=".csv" />
-            <div class="note">Values are validated for missing fields, duplicates, and timestamp consistency.</div>
-          </article>
+        <div id="analyticalLiveConnPanel" class="card" style="padding:14px 18px;margin-bottom:16px;border-left:4px solid #10b981;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span id="anaLiveDot" style="width:10px;height:10px;border-radius:50%;background:#10b981;display:inline-block;box-shadow:0 0 0 4px rgba(16,185,129,0.18);"></span>
+              <strong id="anaLiveStatusText" style="font-size:0.9rem;color:#0f172a;">Live Telemetry Connecting...</strong>
+              <span id="anaLiveSensorMeta" style="font-size:0.82rem;color:#475569;"></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <select id="anaLiveSensorSelect" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:0.8rem;max-width:230px;">
+                <option value="">All Sensors (Live Stream)</option>
+              </select>
+              <button type="button" id="anaLiveToggleBtn" class="button button--secondary" onclick="toggleAnalyticalLiveStream()" style="padding:6px 12px;font-size:0.78rem;">⏸ Pause Live</button>
+              <button type="button" class="button button--primary" onclick="fetchAnalyticalLiveNow()" style="padding:6px 12px;font-size:0.78rem;">🔄 Fetch Now</button>
+            </div>
+          </div>
+          <div id="anaLiveLatestBox" style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.25);">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;font-size:0.82rem;">
+              <div>Latest Reading: <strong id="anaLiveLatestValue" style="color:#0284c7;">Waiting for reading...</strong></div>
+              <div id="anaLiveLatestMeta" style="color:#64748b;font-family:monospace;font-size:0.78rem;">--</div>
+            </div>
+            <div id="anaLiveParamCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;"></div>
+          </div>
         </div>
        <div id="summaryCards" class="summary-cards"></div>
         <div class="filter-buttons">
@@ -129,22 +109,31 @@
           <button class="filter-button" data-filter="spectrum" onclick="setFilter('spectrum')">Spectra</button>
           <button class="filter-button" data-filter="image" onclick="setFilter('image')">Images</button>
         </div>
-        <div class="data-table-wrapper">
-<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
-  <select id="dataRangePreset" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;">
-    <option value="">Choose range to delete...</option>
-    <option value="today">Today</option>
-    <option value="7days">Last 7 days</option>
-    <option value="30days">Last 30 days</option>
-    <option value="custom">Custom range</option>
-  </select>
-  <input type="date" id="dataRangeStart" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;display:none;" />
-  <input type="date" id="dataRangeEnd" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;display:none;" />
-  <button id="deleteRangeButton" class="button button--secondary">Delete Selected Range</button>
-  <button id="clearDataButton" class="button button--secondary">Clear All Data</button>
-</div>
-          <table class="data-table" id="dataTable">
-            <thead>
+        <div class="data-table-wrapper" style="padding:20px 22px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid rgba(148,163,184,0.22);">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <label for="anaDateFilter" style="font-size:0.8rem;font-weight:700;color:#475569;">Date:</label>
+              <input type="date" id="anaDateFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:0.84rem;" />
+              <button type="button" id="anaDateClearBtn" class="button button--secondary" onclick="clearAnalyticalDateFilter()" style="padding:8px 12px;font-size:0.78rem;display:none;">All Dates</button>
+              <select id="dataRangePreset" style="padding:9px 14px;border:1px solid #cbd5e1;border-radius:10px;min-width:200px;width:auto;">
+                <option value="">Choose range to delete...</option>
+                <option value="today">Today</option>
+                <option value="7days">Last 7 days</option>
+                <option value="30days">Last 30 days</option>
+                <option value="custom">Custom range</option>
+              </select>
+              <input type="date" id="dataRangeStart" style="padding:9px 12px;border:1px solid #cbd5e1;border-radius:10px;display:none;" />
+              <input type="date" id="dataRangeEnd" style="padding:9px 12px;border:1px solid #cbd5e1;border-radius:10px;display:none;" />
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <button id="deleteRangeButton" class="button button--secondary" style="padding:9px 16px;">Delete Selected Range</button>
+              <button id="clearDataButton" class="button button--secondary" style="padding:9px 16px;">Clear All Data</button>
+            </div>
+          </div>
+          <div id="anaGroupedTablesContainer" style="display:flex;flex-direction:column;gap:20px;"></div>
+          <div class="ana-table-scroll" style="display:none;">
+          <table class="data-table" id="dataTable" style="width:100%;border-collapse:collapse;">
+            <thead style="position:sticky;top:0;z-index:5;">
               <tr>
                 <th data-field="parameter" onclick="sortTableBy('parameter')">Parameter <span class="sort-arrow" id="arrow-parameter"></span></th>
                 <th data-field="instrument" onclick="sortTableBy('instrument')">Instrument <span class="sort-arrow" id="arrow-instrument"></span></th>
@@ -152,10 +141,12 @@
                 <th>Unit</th>
                 <th data-field="timestamp" onclick="sortTableBy('timestamp')">Timestamp <span class="sort-arrow" id="arrow-timestamp"></span></th>
                 <th data-field="result" onclick="sortTableBy('result')">Result <span class="sort-arrow" id="arrow-result"></span></th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody></tbody>
           </table>
+          </div>
         </div>
 
         <!-- Workflow Step Navigator Footer -->
@@ -179,9 +170,9 @@
   <div id="modalBackdrop" class="modal-backdrop hidden"></div>
   <div id="modalPanel" class="modal hidden"></div>
 
-  <script src="js/app.js?v=2.2"></script>
+  <script src="js/app.js?v=3.6"></script>
   <script src="js/compliance.js?v=2.2"></script>
-  <script src="js/nav.js?v=2.2"></script>
+  <script src="js/nav.js?v=2.8"></script>
 </body>
 </html>
 

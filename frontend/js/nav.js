@@ -11,44 +11,109 @@
     } catch (e) {}
   }
   const CUSTOM_PALETTE_VARS = ['--bg', '--sidebar-bg', '--primary', '--primary-dark', '--accent', '--text', '--border', '--surface'];
-  function applyCustomPaletteVars(paletteName) {
-    if (paletteName !== 'custom' && paletteName !== 'custom-theme') {
-      CUSTOM_PALETTE_VARS.forEach(v => document.body.style.removeProperty(v));
-      document.body.removeAttribute('data-custom-pattern');
-      document.body.removeAttribute('data-custom-font');
+  function applyCustomBoxColorsStyle(boxColors) {
+    let styleEl = document.getElementById('sipCustomBoxColorsStyle');
+    if (!Array.isArray(boxColors) || boxColors.length === 0) {
+      if (styleEl) styleEl.remove();
       return;
     }
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'sipCustomBoxColorsStyle';
+      document.head.appendChild(styleEl);
+    }
+    const n = boxColors.length;
+    const rules = boxColors.map((c, idx) => {
+      const k = `${n}n+${idx + 1}`;
+      return `body[data-palette]:not(.dark-mode) .card--metric:nth-child(${k}), body[data-palette]:not(.dark-mode) .sc-summary-card:nth-child(${k}), body[data-palette]:not(.dark-mode) .sc-step-card:nth-child(${k}), body[data-palette]:not(.dark-mode) .sc-sensor-card:nth-child(${k}), body[data-palette]:not(.dark-mode) .content-section > .card:nth-of-type(${k}), body[data-palette]:not(.dark-mode) .grid > .card:nth-of-type(${k}) { border-top: 4px solid ${c} !important; }`;
+    });
+    styleEl.textContent = rules.join('\n');
+  }
+  function getContrastInk(hex) {
+    const m = String(hex || '').replace('#', '');
+    if (m.length !== 6) return '#0F172A';
+    const r = parseInt(m.slice(0, 2), 16);
+    const g = parseInt(m.slice(2, 4), 16);
+    const b = parseInt(m.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 145 ? '#FFFFFF' : '#0F172A';
+  }
+  function applyCustomPaletteVars(paletteName) {
+    CUSTOM_PALETTE_VARS.concat(['--page-text', '--muted-text', '--sidebar-text', '--btn-text', '--custom-radius']).forEach(v => document.body.style.removeProperty(v));
+    ['--sb-thumb', '--sb-thumb-hover'].forEach(v => document.documentElement.style.removeProperty(v));
+    document.body.removeAttribute('data-custom-pattern');
+    document.body.removeAttribute('data-custom-sidebar-pattern');
+    document.body.removeAttribute('data-custom-font');
+    document.body.removeAttribute('data-custom-radius');
+    document.body.removeAttribute('data-custom-shadow');
+    document.body.removeAttribute('data-custom-sidebar');
+    applyCustomBoxColorsStyle(null);
+    const sbEl = document.querySelector('.sidebar');
+    if (sbEl) sbEl.style.removeProperty('background');
+    if (!paletteName) return;
+
     try {
-      const storageKey = paletteName === 'custom-theme' ? 'sipCustomTheme' : 'sipCustomPalette';
-      const cp = JSON.parse(localStorage.getItem(storageKey) || '{}');
-      const bg = cp.bg || (paletteName === 'custom-theme' ? '#F4F2EE' : '#EDF2F7');
+      let cp = null;
+      if (paletteName === 'custom' || paletteName === 'custom-theme') {
+        const storageKey = paletteName === 'custom-theme' ? 'sipCustomTheme' : 'sipCustomPalette';
+        cp = JSON.parse(localStorage.getItem(storageKey) || '{}');
+      } else {
+        const overrides = JSON.parse(localStorage.getItem('sipThemeOverrides') || '{}');
+        if (overrides && overrides[paletteName]) cp = overrides[paletteName];
+      }
+      if (!cp) return;
+      const bg = cp.bg || '#F4F2EE';
       const sidebar = cp.sidebar || '#1E293B';
       const primary = cp.primary || cp.accent || '#0F766E';
-      const border = cp.border || '#64748B';
+      const border = cp.border || '#334155';
       document.body.style.setProperty('--bg', bg);
       document.body.style.setProperty('--sidebar-bg', sidebar);
+      if (sbEl) sbEl.style.setProperty('background', sidebar, 'important');
       document.body.style.setProperty('--primary', primary);
       document.body.style.setProperty('--primary-dark', primary);
       document.body.style.setProperty('--accent', primary);
-      document.body.style.setProperty('--text', '#0F172A');
+      const cardBg = cp.cardBg || '#FFFFFF';
+      const cardInk = getContrastInk(cardBg);
+      document.body.style.setProperty('--text', cardInk);
+      document.body.style.setProperty('--muted-text', cardInk === '#FFFFFF' ? 'rgba(255,255,255,0.82)' : '#334155');
+      document.body.style.setProperty('--page-text', getContrastInk(bg));
+      document.body.style.setProperty('--sidebar-text', getContrastInk(sidebar));
+      document.body.style.setProperty('--btn-text', getContrastInk(primary));
       document.body.style.setProperty('--border', border);
-      document.body.style.setProperty('--surface', '#FFFFFF');
-      if (paletteName === 'custom-theme') {
-        document.body.setAttribute('data-custom-pattern', cp.pattern || 'waves');
-        document.body.setAttribute('data-custom-font', cp.font || 'sans');
-      } else {
-        document.body.removeAttribute('data-custom-pattern');
-        document.body.removeAttribute('data-custom-font');
+      document.body.style.setProperty('--surface', cardBg);
+      if (cp.pattern) document.body.setAttribute('data-custom-pattern', cp.pattern);
+      if (cp.sidebarPattern && cp.sidebarPattern !== 'theme') document.body.setAttribute('data-custom-sidebar-pattern', cp.sidebarPattern);
+      if (cp.font) document.body.setAttribute('data-custom-font', cp.font);
+      if (cp.radius) {
+        document.body.setAttribute('data-custom-radius', cp.radius);
+        document.body.style.setProperty('--custom-radius', cp.radius);
+      }
+      if (cp.shadow) document.body.setAttribute('data-custom-shadow', cp.shadow);
+      if (cp.sidebarPos) document.body.setAttribute('data-custom-sidebar', cp.sidebarPos);
+      if (cp.scrollColor) {
+        document.documentElement.style.setProperty('--sb-thumb', cp.scrollColor);
+        document.documentElement.style.setProperty('--sb-thumb-hover', cp.scrollColor);
+      }
+      if (Array.isArray(cp.boxColors) && cp.boxColors.length) {
+        applyCustomBoxColorsStyle(cp.boxColors);
       }
     } catch (e) {}
   }
 
   document.body.classList.toggle('dark-mode', savedTheme === 'dark');
+  document.documentElement.classList.toggle('dark-mode', savedTheme === 'dark');
+  const isTopNav = localStorage.getItem('sipNavUi') === 'top';
+  document.body.classList.toggle('top-nav-ui', isTopNav);
+  document.documentElement.classList.toggle('top-nav-ui', isTopNav);
+  const noSidebarPattern = localStorage.getItem('sipSidebarPattern') === 'off';
+  document.body.classList.toggle('no-sidebar-pattern', noSidebarPattern);
+  document.documentElement.classList.toggle('no-sidebar-pattern', noSidebarPattern);
   if (savedPalette) {
     document.body.setAttribute('data-palette', savedPalette);
+    document.documentElement.setAttribute('data-palette', savedPalette);
     applyCustomPaletteVars(savedPalette);
   } else {
     document.body.removeAttribute('data-palette');
+    document.documentElement.removeAttribute('data-palette');
     applyCustomPaletteVars('');
   }
 
@@ -61,6 +126,46 @@
     el.innerHTML = '<img src="assets/sip-logo.jpg" alt="SIP Logo" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" />';
   });
 
+  // Group Medicine & Batch Entry, Process Workflow, and Sensor Data Entry under "Hardware Setup"
+  const navMenu = document.getElementById('navMenu');
+  if (navMenu && !document.getElementById('navHardwareSetupGroup')) {
+    const batchesBtn = navMenu.querySelector('[data-page="batches"]');
+    const processNavBtn = navMenu.querySelector('[data-page="workflow"], [data-page="manufacturing-process"]');
+    const sensorNavBtn = navMenu.querySelector('[data-page="sensors"], [data-page="devices"]');
+    if (batchesBtn && processNavBtn && sensorNavBtn) {
+      const hwGroup = document.createElement('div');
+      hwGroup.className = 'nav-collapsible';
+      hwGroup.id = 'navHardwareSetupGroup';
+      hwGroup.innerHTML = `
+        <button type="button" class="nav-link nav-link--parent" id="navHardwareSetupToggle" aria-expanded="false">
+          <span>Hardware Setup</span>
+          <svg class="chevron-icon" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+          </svg>
+        </button>
+        <div class="nav-submenu" id="navHardwareSetupSubmenu"></div>
+      `;
+      batchesBtn.parentNode.insertBefore(hwGroup, batchesBtn);
+      const submenu = hwGroup.querySelector('#navHardwareSetupSubmenu');
+      [
+        { el: batchesBtn, label: '1. Medicine & Batch Entry' },
+        { el: processNavBtn, label: '2. Process Workflow' },
+        { el: sensorNavBtn, label: '3. Sensor Data Entry' },
+      ].forEach(({ el, label }) => {
+        el.classList.add('nav-link--sub');
+        el.textContent = label;
+        submenu.appendChild(el);
+      });
+    }
+
+    // Swap Live Monitoring above Parameter & Checkout Conditions
+    const liveMonBtn = navMenu.querySelector('[data-page="process-monitoring"]');
+    const paramsGroup = document.getElementById('navParametersGroup');
+    if (liveMonBtn && paramsGroup && (paramsGroup.compareDocumentPosition(liveMonBtn) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      paramsGroup.parentNode.insertBefore(liveMonBtn, paramsGroup);
+    }
+  }
+
   // Check session on page load
   if (!localStorage.getItem('sipState')) {
     window.location.href = 'index.html';
@@ -69,15 +174,14 @@
 
   // Update active nav link based on current page
   function setActiveNav(pageName) {
+    document.querySelectorAll('.nav-collapsible').forEach(g => g.classList.remove('has-active'));
     document.querySelectorAll('.nav-link').forEach(link => {
       link.classList.remove('active');
       if (link.getAttribute('data-page') === pageName) {
         link.classList.add('active');
         const parentCollapsible = link.closest('.nav-collapsible');
         if (parentCollapsible) {
-          parentCollapsible.classList.add('open');
-          const toggle = parentCollapsible.querySelector('.nav-link--parent');
-          if (toggle) toggle.setAttribute('aria-expanded', 'true');
+          parentCollapsible.classList.add('has-active');
         }
       }
     });
@@ -156,17 +260,104 @@
     });
   });
 
-  // Handle collapsible nav toggles
+  // Handle collapsible nav toggles (body-portaled flyout outside sidebar / below topbar)
+  function getFlyoutPortal() {
+    let portal = document.getElementById('navFlyoutPortal');
+    if (!portal) {
+      portal = document.createElement('div');
+      portal.id = 'navFlyoutPortal';
+      portal.style.display = 'none';
+      document.body.appendChild(portal);
+    }
+    return portal;
+  }
+
+  function closeAllNavFlyouts(exceptGroup) {
+    document.querySelectorAll('.nav-collapsible.open').forEach((grp) => {
+      if (grp === exceptGroup) return;
+      grp.classList.remove('open');
+      const btn = grp.querySelector('.nav-link--parent');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+    const portal = document.getElementById('navFlyoutPortal');
+    if (portal && !exceptGroup) {
+      portal.style.display = 'none';
+      portal.innerHTML = '';
+    }
+  }
+
+  function openNavFlyout(toggleBtn, parentGroup) {
+    const submenu = parentGroup.querySelector('.nav-submenu');
+    if (!submenu) return;
+    const portal = getFlyoutPortal();
+    portal.innerHTML = '';
+
+    // Copy exact sidebar background, gradient, and pattern onto the flyout popup
+    const sb = document.querySelector('.sidebar');
+    if (sb) {
+      const cs = window.getComputedStyle(sb);
+      portal.style.backgroundColor = cs.backgroundColor;
+      portal.style.backgroundImage = cs.backgroundImage;
+      portal.style.backgroundSize = cs.backgroundSize;
+      portal.style.backgroundPosition = cs.backgroundPosition;
+      portal.style.backgroundRepeat = cs.backgroundRepeat;
+      portal.style.color = cs.color;
+    }
+
+    submenu.querySelectorAll('.nav-link').forEach((origBtn) => {
+      const clone = origBtn.cloneNode(true);
+      clone.addEventListener('click', () => {
+        origBtn.click();
+      });
+      portal.appendChild(clone);
+    });
+
+    portal.style.display = 'flex';
+    const isTop = document.body.classList.contains('top-nav-ui');
+    const btnRect = toggleBtn.getBoundingClientRect();
+    const portalRect = portal.getBoundingClientRect();
+    if (isTop) {
+      portal.style.top = `${Math.min(window.innerHeight - portalRect.height - 12, btnRect.bottom + 8)}px`;
+      portal.style.left = `${Math.max(8, Math.min(window.innerWidth - portalRect.width - 12, btnRect.left))}px`;
+      portal.style.right = 'auto';
+    } else {
+      const sbRect = sb ? sb.getBoundingClientRect() : btnRect;
+      const isRightSidebar = document.body.getAttribute('data-custom-sidebar') === 'right';
+      portal.style.top = `${Math.max(10, Math.min(window.innerHeight - portalRect.height - 12, btnRect.top))}px`;
+      if (isRightSidebar) {
+        portal.style.right = `${Math.max(8, window.innerWidth - sbRect.left + 10)}px`;
+        portal.style.left = 'auto';
+      } else {
+        portal.style.left = `${sbRect.right + 10}px`;
+        portal.style.right = 'auto';
+      }
+    }
+  }
+
   document.querySelectorAll('.nav-link--parent').forEach(toggleBtn => {
     toggleBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       const parentGroup = toggleBtn.closest('.nav-collapsible');
-      if (parentGroup) {
-        const isOpen = parentGroup.classList.toggle('open');
-        toggleBtn.setAttribute('aria-expanded', isOpen);
+      if (!parentGroup) return;
+      const wasOpen = parentGroup.classList.contains('open');
+      closeAllNavFlyouts(null);
+      if (!wasOpen) {
+        parentGroup.classList.add('open');
+        toggleBtn.setAttribute('aria-expanded', 'true');
+        openNavFlyout(toggleBtn, parentGroup);
       }
     });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.nav-collapsible') && !e.target.closest('#navFlyoutPortal')) {
+      closeAllNavFlyouts(null);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAllNavFlyouts(null);
   });
 
   // Extract current page from URL
@@ -199,9 +390,69 @@
   setActiveNav(pageNameMap[currentPage] || 'dashboard');
   updatePageTitle(pageNameMap[currentPage] || 'Dashboard');
 
-  // Clean compact placeholder for topbar global search
+  // Clean compact placeholder & universal live filter for topbar global search
+  if (!document.getElementById('sipSearchHiddenStyle')) {
+    const st = document.createElement('style');
+    st.id = 'sipSearchHiddenStyle';
+    st.textContent = '.sip-search-hidden { display: none !important; }';
+    document.head.appendChild(st);
+  }
   const gsInput = document.getElementById('globalSearch');
   if (gsInput) gsInput.placeholder = 'Search...';
+  const filterPageItems = () => {
+    const inp = document.getElementById('globalSearch');
+    if (!inp) return;
+    const q = (inp.value || '').trim().toLowerCase();
+    const selectors = [
+      '.medicine-compact-box',
+      '.sc-sensor-card',
+      '.sc-step-card',
+      '.pf-flow-card',
+      '.scada-node-wrap',
+      '.palette-choice-card',
+      '.report-list li',
+      '.data-table-wrapper tbody tr',
+      'table tbody tr'
+    ];
+    const itemSel = selectors.join(', ');
+    document.querySelectorAll(itemSel).forEach((el) => {
+      if (!q) {
+        el.classList.remove('sip-search-hidden');
+        return;
+      }
+      const txt = (el.textContent || '').toLowerCase();
+      const words = txt.split(/[\s•\-_,/()]+/).filter(Boolean);
+      const match = words.some((w) => w.startsWith(q));
+      el.classList.toggle('sip-search-hidden', !match);
+    });
+
+    const summaryGrid = document.getElementById('scSummaryGrid');
+    if (summaryGrid && summaryGrid.closest('.pf-section-block')) {
+      summaryGrid.closest('.pf-section-block').classList.toggle('sip-search-hidden', Boolean(q));
+    }
+    document.querySelectorAll('.pf-section-block').forEach((sec) => {
+      if (summaryGrid && sec.contains(summaryGrid)) return;
+      const items = sec.querySelectorAll(itemSel);
+      if (items.length === 0) return;
+      if (!q) {
+        sec.classList.remove('sip-search-hidden');
+      } else {
+        const anyVisible = Array.from(items).some((it) => !it.classList.contains('sip-search-hidden'));
+        sec.classList.toggle('sip-search-hidden', !anyVisible);
+      }
+    });
+  };
+  const scheduleFilter = () => {
+    filterPageItems();
+    requestAnimationFrame(filterPageItems);
+  };
+  if (gsInput) {
+    gsInput.placeholder = 'Search...';
+    gsInput.addEventListener('input', scheduleFilter);
+  }
+  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'globalSearch') scheduleFilter(); }, true);
+  document.addEventListener('keyup', (e) => { if (e.target && e.target.id === 'globalSearch') scheduleFilter(); }, true);
+  document.addEventListener('search', (e) => { if (e.target && e.target.id === 'globalSearch') scheduleFilter(); }, true);
 
   // Google-style Top-Right Profile Avatar & Popover
   (function initTopbarProfile() {
@@ -238,12 +489,12 @@
     wrap.id = 'sipProfileMenuWrap';
     wrap.style.cssText = 'position:relative;display:inline-flex;align-items:center;';
     wrap.innerHTML = `
-      <button type="button" id="sipProfileAvatarBtn" title="${esc(displayName)}${emailText ? ' (' + esc(emailText) + ')' : ''}" style="width:36px;height:36px;border-radius:50%;border:2px solid #e2e8f0;background:linear-gradient(135deg,#0f766e,#2563eb);color:#ffffff;font-weight:700;font-size:0.84rem;letter-spacing:0.02em;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(15,23,42,0.14);transition:transform 0.15s,box-shadow 0.15s;">
+      <button type="button" id="sipProfileAvatarBtn" title="${esc(displayName)}${emailText ? ' (' + esc(emailText) + ')' : ''}" style="width:36px;height:36px;border-radius:50%;border:2px solid var(--border,#e2e8f0);background:linear-gradient(135deg,var(--primary,#0f766e),var(--accent,#2563eb));color:var(--btn-text,#ffffff);font-weight:700;font-size:0.84rem;letter-spacing:0.02em;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(15,23,42,0.14);transition:transform 0.15s,box-shadow 0.15s;">
         ${esc(initials)}
       </button>
       <div id="sipProfilePopover" class="hidden" style="position:absolute;top:44px;right:0;width:265px;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 30px rgba(15,23,42,0.14);padding:14px;z-index:1200;">
         <div style="display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
-          <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#0f766e,#2563eb);color:#ffffff;font-weight:700;font-size:1rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--primary,#0f766e),var(--accent,#2563eb));color:var(--btn-text,#ffffff);font-weight:700;font-size:1rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
             ${esc(initials)}
           </div>
           <div style="min-width:0;">

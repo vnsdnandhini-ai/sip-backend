@@ -105,16 +105,14 @@
   }
 
   function statusBadgeHtml(status) {
-    const map = {
-      Connected: 'sc-status--connected',
-      Disconnected: 'sc-status--disconnected',
-      Error: 'sc-status--error',
-      'Not Tested': 'sc-status--untested',
-      Configured: 'sc-status--connected',
-      'Not Configured': 'sc-status--untested',
-    };
-    const cls = map[status] || 'sc-status--untested';
-    return `<span class="sc-status-badge ${cls}">${esc(status || 'Not Tested')}</span>`;
+    if (status === 'Configured' || status === 'Not Configured') {
+      const cls = status === 'Configured' ? 'sc-status--connected' : 'sc-status--untested';
+      return `<span class="sc-status-badge ${cls}">${esc(status)}</span>`;
+    }
+    const isActive = status === 'Connected' || status === 'Active';
+    const label = isActive ? 'Active' : 'Inactive';
+    const cls = isActive ? 'sc-status--connected' : 'sc-status--untested';
+    return `<span class="sc-status-badge ${cls}">${label}</span>`;
   }
 
   async function loadAllData() {
@@ -392,8 +390,8 @@
                   <td>${esc(paramsList)}</td>
                   <td>${statusBadgeHtml(s.connectionStatus)}${readingBadge}</td>
                   <td style="text-align:right;white-space:nowrap;">
-                    <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test</button>
-                    <button type="button" class="button button--secondary btn-xs" onclick="openSensorParametersModal('${esc(s.id)}')">Params</button>
+                    <button type="button" class="button button--secondary btn-xs sc-btn-test" onclick="testSensorConnection('${esc(s.id)}')">Test</button>
+                    <button type="button" class="button button--secondary btn-xs sc-btn-params" onclick="openSensorParametersModal('${esc(s.id)}')">Params</button>
                     <button type="button" class="table-action-button" title="Edit Assignment" onclick="openEditAssignmentModal('${esc(a.id)}')">&#9998;</button>
                     <button type="button" class="table-action-button danger" title="Remove Assignment" onclick="removeStepSensorAssignment('${esc(a.id)}')">&#128465;</button>
                   </td>
@@ -435,7 +433,7 @@
 
       <div class="sc-subsection">
         <div class="pf-block-header">
-          <h4>Assigned Sensors <span class="pf-count-pill">${stepAssigns.length}</span></h4>
+          <h4 class="sc-subsection-title">Assigned Sensors <span class="pf-count-pill">${stepAssigns.length}</span></h4>
           <button type="button" class="button button--primary btn-xs" onclick="openAssignSensorModal()">+ Assign Sensor</button>
         </div>
         <div class="data-table-wrapper">
@@ -455,8 +453,8 @@
 
       <div class="sc-subsection" style="margin-top:20px;padding-top:16px;border-top:1px solid #e2e8f0;">
         <div class="pf-block-header">
-          <h4>Manual Parameters <span class="pf-count-pill">${stepManuals.length}</span></h4>
-          <button type="button" class="button button--secondary btn-xs" onclick="openManualParamModal()">+ Add Parameter</button>
+          <h4 class="sc-subsection-title">Manual Parameters <span class="pf-count-pill">${stepManuals.length}</span></h4>
+          <button type="button" class="button button--secondary btn-xs sc-btn-add-param" onclick="openManualParamModal()">+ Add Parameter</button>
         </div>
         <div class="data-table-wrapper">
           <table class="data-table" style="font-size:0.86rem;">
@@ -501,21 +499,52 @@
     `;
   }
 
+  let scSensorSearchQuery = '';
+  window.filterRegisteredSensors = function filterRegisteredSensors(query) {
+    scSensorSearchQuery = String(query || '').trim().toLowerCase();
+    renderSensorMasterTable();
+  };
+
+  function getOrderedSensorsDesc(list) {
+    return (list || []).slice().sort((a, b) => {
+      const ta = new Date(a.updatedAt || a.createdAt || 0).getTime() || 0;
+      const tb = new Date(b.updatedAt || b.createdAt || 0).getTime() || 0;
+      if (tb !== ta) return tb - ta;
+      return 0;
+    });
+  }
+
   function renderSensorMasterTable() {
     const grid = document.getElementById('scSensorMasterGrid');
     const countEl = document.getElementById('scSensorMasterCount');
     if (!grid) return;
-    if (countEl) countEl.textContent = String(scSensors.length);
 
-    if (scSensors.length === 0) {
-      grid.innerHTML = `<div class="hierarchy-empty-note" style="grid-column:1/-1;text-align:center;padding:24px;">No sensors registered yet. Click <strong>+ Add Sensor</strong> to register a sensor.</div>`;
+    const ordered = getOrderedSensorsDesc(scSensors);
+    const filtered = !scSensorSearchQuery
+      ? ordered
+      : ordered.filter((s) => {
+          const hay = `${s.sensorName || ''} ${s.sensorCode || ''} ${s.measurementParameter || ''}`.toLowerCase();
+          const words = hay.split(/[\s•\-_,/()]+/).filter(Boolean);
+          return words.some((w) => w.startsWith(scSensorSearchQuery)) || hay.includes(scSensorSearchQuery);
+        });
+
+    if (countEl) countEl.textContent = String(filtered.length);
+
+    if (filtered.length === 0) {
+      grid.innerHTML = scSensors.length === 0
+        ? `<div class="hierarchy-empty-note" style="grid-column:1/-1;text-align:center;padding:24px;">No sensors registered yet. Click <strong>+ Add Sensor</strong> to register a sensor.</div>`
+        : `<div class="hierarchy-empty-note" style="grid-column:1/-1;text-align:center;padding:24px;">No sensors match "${esc(scSensorSearchQuery)}".</div>`;
       return;
     }
 
-    grid.innerHTML = scSensors
+    const showLimited = !scSensorSearchQuery && filtered.length > 10;
+    const visibleSensors = showLimited ? filtered.slice(0, 10) : filtered;
+    const remainingCount = filtered.length - visibleSensors.length;
+
+    const cardsHtml = visibleSensors
       .map(
         (s) => `
-          <div class="medicine-compact-box" onclick="openSensorDetailPopup('${esc(s.id)}')">
+          <div class="medicine-compact-box sc-sensor-card" onclick="openSensorDetailPopup('${esc(s.id)}')">
             <div>
               <div class="medicine-compact-name">${esc(s.sensorName)}</div>
               <div class="medicine-compact-sub">${esc(s.sensorCode)} • ${esc(s.measurementParameter)}${s.measurementUnit ? ` (${esc(s.measurementUnit)})` : ''}</div>
@@ -524,7 +553,55 @@
         `
       )
       .join('');
+
+    const showMoreHtml = `<div style="grid-column:1/-1;display:flex;justify-content:flex-end;margin-top:4px;">
+      <button type="button" onclick="openAllSensorsListModal()" style="background:none;border:none;color:var(--primary,#2563eb);font-size:0.78rem;font-weight:600;cursor:pointer;padding:2px 4px;text-decoration:underline;text-underline-offset:3px;">${showLimited ? `Show List (${filtered.length} total • +${remainingCount} more)` : 'Show List'}</button>
+    </div>`;
+
+    grid.innerHTML = cardsHtml + showMoreHtml;
   }
+
+  window.openAllSensorsListModal = function openAllSensorsListModal() {
+    const ordered = getOrderedSensorsDesc(scSensors);
+    const listItems = ordered;
+
+    const rowsHtml = listItems
+      .map(
+        (s) => `
+          <div class="sc-simple-sensor-row" onclick="openSensorDetailPopup('${esc(s.id)}')" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;cursor:pointer;background:#fff;">
+            <div>
+              <div style="font-weight:700;font-size:0.9rem;color:#0f172a;">${esc(s.sensorName)}</div>
+              <div style="font-size:0.78rem;color:#64748b;">${esc(s.sensorCode)} • ${esc(s.measurementParameter || '-')}${s.measurementUnit ? ` (${esc(s.measurementUnit)})` : ''} • ${esc(s.protocol || '-')}</div>
+            </div>
+            ${statusBadgeHtml(s.connectionStatus)}
+          </div>
+        `
+      )
+      .join('');
+
+    openModal(
+      `Registered Sensors (${listItems.length})`,
+      `<div style="margin-bottom:10px;">
+         <input type="search" placeholder="Search sensors..." oninput="window.filterAllSensorsPopupList(this.value)" style="width:100%;padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.84rem;" />
+       </div>
+       <div id="scRemainingSensorsList" style="display:flex;flex-direction:column;gap:8px;max-height:380px;overflow-y:auto;">
+         ${rowsHtml || '<div style="color:#64748b;text-align:center;padding:16px;">No additional sensors.</div>'}
+       </div>
+       <div class="form-actions" style="margin-top:14px;justify-content:flex-end;">
+         <button type="button" class="button button--secondary" onclick="closeModal()">Close</button>
+       </div>`
+    );
+  };
+
+  window.filterAllSensorsPopupList = function filterAllSensorsPopupList(query) {
+    const list = document.getElementById('scRemainingSensorsList');
+    if (!list) return;
+    const q = String(query || '').trim().toLowerCase();
+    list.querySelectorAll('.sc-simple-sensor-row').forEach((row) => {
+      const match = !q || (row.textContent || '').toLowerCase().includes(q);
+      row.style.display = match ? 'flex' : 'none';
+    });
+  };
 
   let activeSensorPopupId = null;
 
@@ -633,14 +710,14 @@
     const step = getSelectedStep();
     if (!step) return;
 
-    const assignedIds = new Set(scAssignments.filter((a) => a.stepId === step.id).map((a) => a.sensorId));
+    const assignedIds = new Set(scAssignments.map((a) => a.sensorId));
     const available = scSensors.filter((s) => !assignedIds.has(s.id));
 
     if (available.length === 0) {
       openModal(
         `Assign Sensor — Step ${step.stepOrder}: ${esc(step.stepName)}`,
         `<div style="color:#475569;font-size:0.9rem;margin-bottom:14px;">
-           ${scSensors.length === 0 ? 'No sensors are registered in Sensor Master yet.' : 'All registered sensors are already assigned to this step.'}
+           ${scSensors.length === 0 ? 'No sensors are registered in Sensor Master yet.' : 'All registered sensors are already assigned to a process stage (1 sensor can only be linked to 1 stage).'}
          </div>
          <div class="form-actions">
            <button type="button" class="button button--secondary" onclick="closeModal()">Cancel</button>
@@ -705,9 +782,9 @@
     sensorWizardDraft = existing
       ? {
           ...existing,
-          medicinePk: med ? med.id : '',
-          flowId: flow ? flow.id : '',
-          stepId: step ? step.id : '',
+          medicinePk: '',
+          flowId: '',
+          stepId: '',
           processStage: existing.processStage || '',
           manufacturingLine: existing.manufacturingLine || '',
           stationLocation: existing.stationLocation || '',
@@ -715,11 +792,11 @@
           maxLimit: firstParam.maxLimit ?? '',
         }
       : {
-          medicinePk: med ? med.id : (scMedicines[0] ? scMedicines[0].id : ''),
-          flowId: flow ? flow.id : '',
-          stepId: step ? step.id : '',
-          processStage: step ? step.stepName : '',
-          manufacturingLine: 'Line 1 - Granulation',
+          medicinePk: '',
+          flowId: '',
+          stepId: '',
+          processStage: '',
+          manufacturingLine: '',
           stationLocation: '',
           sensorName: '',
           sensorType: '',
@@ -734,7 +811,7 @@
           maxLimit: '',
           description: '',
         };
-    renderSensorWizardStep(sensorId, existing ? 2 : 1);
+    renderSensorWizardStep(sensorId, 3);
   };
 
   function renderSensorWizardStep(sensorId, stepNum) {
@@ -742,18 +819,17 @@
     const isEdit = Boolean(sensorId);
     const titlePrefix = isEdit ? `Edit Sensor (${esc(d.sensorName || 'Sensor')})` : 'Sensor Registration';
     const stepLabels = [
-      '1. Medicine & Flow',
-      '2. Stage & Location',
-      '3. Sensor Details',
-      '4. Monitoring Points',
-      '5. Register',
+      '1. Sensor Details',
+      '2. Monitoring Points',
+      '3. Register',
     ];
+    const visualIndex = stepNum - 2; // 3->1, 4->2, 5->3
     const stepIndicator = `
       <div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
         ${stepLabels
           .map((lbl, i) => {
-            const active = stepNum === i + 1;
-            const done = stepNum > i + 1;
+            const active = visualIndex === i + 1;
+            const done = visualIndex > i + 1;
             const bg = active ? '#0f172a' : done ? '#cbd5e1' : '#f1f5f9';
             const fg = active ? '#ffffff' : '#334155';
             return `<span class="pf-step-num" style="background:${bg};color:${fg};font-size:0.72rem;">${lbl}</span>`;
@@ -762,133 +838,15 @@
       </div>
     `;
 
-    // STEP 1: Select Medicine & Batch / Process Flow
-    if (stepNum === 1) {
-      const medOpts =
-        scMedicines.length === 0
-          ? '<option value="">No registered medicines found</option>'
-          : scMedicines
-              .map(
-                (m) =>
-                  `<option value="${esc(m.id)}" ${m.id === d.medicinePk ? 'selected' : ''}>${esc(m.medicineName)} (${esc(m.medicineId)})${m.strength ? ` - ${esc(m.strength)}` : ''}</option>`
-              )
-              .join('');
-
-      const medFlows = scFlows.filter((f) => f.medicinePk === d.medicinePk);
-      if (!d.flowId && medFlows.length > 0) d.flowId = medFlows[0].id;
-      const flowOpts =
-        medFlows.length === 0
-          ? '<option value="">No process flows for this medicine</option>'
-          : medFlows
-              .map(
-                (f) =>
-                  `<option value="${esc(f.id)}" ${f.id === d.flowId ? 'selected' : ''}>${esc(f.flowName)} (${esc(f.versionTag || 'v1.0')})</option>`
-              )
-              .join('');
-
-      openModal(
-        `${titlePrefix} — Step 1: Select Medicine & Flow`,
-        `${stepIndicator}
-        <form class="panel-form" style="display:grid; grid-template-columns: 1fr; gap: 12px;">
-          <div class="form-group">
-            <label>Registered Medicine *</label>
-            <select id="scWizMed" onchange="onWizMedChange(this.value)">${medOpts}</select>
-          </div>
-          <div class="form-group">
-            <label>Process Flow / Batch Route</label>
-            <select id="scWizFlow">${flowOpts}</select>
-          </div>
-        </form>
-        <div class="form-actions" style="margin-top:16px;">
-          <button type="button" class="button button--secondary" onclick="closeModal()">Cancel</button>
-          <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 1, 2)">Next: Stage &amp; Location →</button>
-        </div>`
-      );
-      return;
-    }
-
-    // STEP 2: Select Stage & Location
-    if (stepNum === 2) {
-      const flow = scFlows.find((f) => f.id === d.flowId) || null;
-      const steps = (flow && flow.steps) || [];
-      if (!d.stepId && steps.length > 0) d.stepId = steps[0].id;
-      const stepOpts =
-        steps.length === 0
-          ? '<option value="">No configured flow steps (use Process Stage below)</option>'
-          : steps
-              .map(
-                (st, idx) =>
-                  `<option value="${esc(st.id)}" ${st.id === d.stepId ? 'selected' : ''}>Step ${idx + 1}: ${esc(st.stepName)}</option>`
-              )
-              .join('');
-
-      const standardStages = [
-        'Raw Material Receipt',
-        'Dispensing',
-        'Blending',
-        'Granulation',
-        'Drying',
-        'Final Blending',
-        'Compression',
-        'Coating',
-        'Packaging',
-        'Final QC',
-      ];
-      const stageOpts = [
-        '<option value="">-- Select Process Stage --</option>',
-        ...standardStages.map(
-          (st) => `<option value="${esc(st)}" ${d.processStage === st ? 'selected' : ''}>${esc(st)}</option>`
-        ),
-      ].join('');
-
-      const lineOpts = [
-        'Line 1 - Granulation',
-        'Line 2 - Compression',
-        'Line 3 - Coating',
-        'Line 4 - Packaging',
-        'QC Lab / Analytical',
-      ]
-        .map((ln) => `<option value="${esc(ln)}" ${d.manufacturingLine === ln ? 'selected' : ''}>${esc(ln)}</option>`)
-        .join('');
-
-      openModal(
-        `${titlePrefix} — Step 2: Select Stage & Line`,
-        `${stepIndicator}
-        <form class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-          <div class="form-group" style="grid-column:1/-1;">
-            <label>Flow Step (Optional)</label>
-            <select id="scWizStep" onchange="onWizStepChange(this)">${stepOpts}</select>
-          </div>
-          <div class="form-group">
-            <label>Process Stage *</label>
-            <select id="scWizStage">${stageOpts}</select>
-          </div>
-          <div class="form-group">
-            <label>Manufacturing Line *</label>
-            <input id="scWizLine" type="text" placeholder="e.g. Line 1 / Granulation Suite" value="${esc(d.manufacturingLine || '')}" required />
-          </div>
-          <div class="form-group" style="grid-column:1/-1;">
-            <label>Station / Location</label>
-            <input id="scWizLoc" type="text" placeholder="e.g. STATION-01 • Conveyor Belt Zone A" value="${esc(d.stationLocation)}" />
-          </div>
-        </form>
-        <div class="form-actions" style="margin-top:16px;">
-          <button type="button" class="button button--secondary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 2, 1)">← Back</button>
-          <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 2, 3)">Next: Sensor Details →</button>
-        </div>`
-      );
-      return;
-    }
-
-    // STEP 3: Enter Sensor Details
-    if (stepNum === 3) {
+    // STEP 1 (internal 3): Enter Sensor Details
+    if (stepNum <= 3) {
       const protocols = ['HTTP REST', 'Modbus TCP', 'MQTT', 'OPC-UA', 'RS-485', 'SSE Stream', 'Serial / USB'];
       const protoOpts = protocols
         .map((p) => `<option value="${p}" ${d.protocol === p ? 'selected' : ''}>${p}</option>`)
         .join('');
 
       openModal(
-        `${titlePrefix} — Step 3: Enter Sensor Details`,
+        `${titlePrefix} — Step 1: Enter Sensor Details`,
         `${stepIndicator}
         <form class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           <div class="form-group">
@@ -917,17 +875,17 @@
           </div>
         </form>
         <div class="form-actions" style="margin-top:16px;">
-          <button type="button" class="button button--secondary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 3, 2)">← Back</button>
+          <button type="button" class="button button--secondary" onclick="closeModal()">Cancel</button>
           <button type="button" class="button button--primary" onclick="advanceSensorWizardStep(${sensorId ? `'${esc(sensorId)}'` : 'null'}, 3, 4)">Next: Monitoring Points →</button>
         </div>`
       );
       return;
     }
 
-    // STEP 4: Configure Monitoring Points (Parameters, Units, Limits)
+    // STEP 2 (internal 4): Configure Monitoring Points (Parameters, Units, Limits)
     if (stepNum === 4) {
       openModal(
-        `${titlePrefix} — Step 4: Configure Monitoring Points`,
+        `${titlePrefix} — Step 2: Configure Monitoring Points`,
         `${stepIndicator}
         <form class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           <div class="form-group">
@@ -955,19 +913,13 @@
       return;
     }
 
-    // STEP 5: Register Sensor (Confirmation & Optional Custom Name/Notes)
-    const med = scMedicines.find((m) => m.id === d.medicinePk);
-    const flow = scFlows.find((f) => f.id === d.flowId);
-    const st = flow && flow.steps ? flow.steps.find((s) => s.id === d.stepId) : null;
-
+    // STEP 3 (internal 5): Register Sensor (Confirmation & Optional Custom Name/Notes)
     openModal(
-      `${titlePrefix} — Step 5: Register Sensor`,
+      `${titlePrefix} — Step 3: Register Sensor`,
       `${stepIndicator}
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;font-size:0.86rem;margin-bottom:12px;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-        <div><strong>Medicine:</strong> ${esc(med ? med.medicineName : '-')}</div>
-        <div><strong>Process Flow:</strong> ${esc(flow ? flow.flowName : '-')}</div>
-        <div><strong>Stage / Step:</strong> ${esc(st ? `Step ${st.stepOrder}: ${st.stepName}` : 'Sensor Master Only')}</div>
         <div><strong>Sensor:</strong> ${esc(d.sensorName)} (${esc(d.sensorCode)})</div>
+        <div><strong>Type / Model:</strong> ${esc(d.sensorType)}</div>
         <div><strong>Parameter:</strong> ${esc(d.measurementParameter)} ${d.measurementUnit ? `(${esc(d.measurementUnit)})` : ''}</div>
         <div><strong>Protocol:</strong> ${esc(d.protocol)}</div>
       </div>
@@ -1230,6 +1182,7 @@
 
   window.testSensorConnection = async function testSensorConnection(sensorId) {
     const base = getApiBase();
+    const prevSensor = scSensors.find((x) => x.id === sensorId) || {};
     try {
       const res = await fetch(`${base}/api/sensor-master/${encodeURIComponent(sensorId)}/test-connection`, {
         method: 'POST',
@@ -1240,13 +1193,34 @@
         return;
       }
       await loadAllData();
-      const panel = document.getElementById('modalPanel');
-      if (activeSensorPopupId === sensorId && panel && !panel.classList.contains('hidden')) {
-        openSensorDetailPopup(sensorId);
-      }
-      showScNotice(
-        `Connection test for "${updated.sensorName}": ${updated.connectionStatus}${updated.lastError ? ` — ${updated.lastError}` : ''}`,
-        updated.connectionStatus === 'Error' || updated.connectionStatus === 'Disconnected'
+      const sInfo = { ...prevSensor, ...updated };
+      const isActive = sInfo.connectionStatus === 'Connected' || sInfo.connectionStatus === 'Active';
+      const hasSample = sInfo.lastReadingValue !== null && sInfo.lastReadingValue !== undefined && sInfo.lastReadingValue !== '';
+      const sampleText = hasSample
+        ? `${sInfo.lastReadingValue} ${sInfo.lastReadingUnit || sInfo.measurementUnit || ''}`.trim()
+        : 'No sample data received';
+
+      openModal(
+        `Connection & Sample Data Test — ${esc(sInfo.sensorName || 'Sensor')}`,
+        `<div style="display:flex;flex-direction:column;gap:10px;font-size:0.88rem;">
+          <div style="padding:12px 14px;border-radius:10px;border:1.5px solid ${isActive ? '#86efac' : '#fca5a5'};background:${isActive ? '#f0fdf4' : '#fef2f2'};">
+            <div style="font-weight:700;color:${isActive ? '#15803d' : '#b91c1c'};margin-bottom:4px;">
+              ${isActive ? '✓ Sensor Active — Communication & Sample Data Verified' : '✕ Sensor Inactive — Unable to Fetch Sample Data'}
+            </div>
+            <div style="font-size:0.82rem;color:#334155;">Tested by connecting to the sensor's configured communication address and checking for live sample data.</div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;">
+            <div><strong>Sensor:</strong> ${esc(sInfo.sensorName)} (${esc(sInfo.sensorCode)})</div>
+            <div><strong>Status:</strong> ${statusBadgeHtml(sInfo.connectionStatus)}</div>
+            <div><strong>Protocol:</strong> ${esc(sInfo.protocol || '-')}</div>
+            <div><strong>Address / Port:</strong> <code>${esc(sInfo.addressPort || 'Not configured')}</code></div>
+            <div style="grid-column:1/-1;"><strong>Sample Data Received:</strong> ${esc(sampleText)}</div>
+            ${!isActive && sInfo.lastError ? `<div style="grid-column:1/-1;color:#b91c1c;"><strong>Error:</strong> ${esc(sInfo.lastError)}</div>` : ''}
+          </div>
+        </div>
+        <div class="form-actions" style="margin-top:14px;justify-content:flex-end;">
+          <button type="button" class="button button--primary" onclick="closeModal()">Close</button>
+        </div>`
       );
     } catch (err) {
       console.error('Failed to test connection:', err);

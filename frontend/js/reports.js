@@ -89,6 +89,19 @@ async function renderReportPanel() {
     selectReportCard(imageCard);
     generateImageInspectionReport();
   }
+
+  // Live auto-refresh every 5s and on SSE telemetry updates
+  if (!window.__reportsLiveSyncAttached) {
+    window.__reportsLiveSyncAttached = true;
+    const refreshActiveReportSilently = () => {
+      if (document.hidden) return;
+      if (activeReportType === 'compliance') generateComplianceReport(true);
+      else if (activeReportType === 'batch') showBatchReport(true);
+      else if (activeReportType === 'audit') showAuditReport(true);
+    };
+    setInterval(refreshActiveReportSilently, 5000);
+    window.addEventListener('sip:telemetry', refreshActiveReportSilently);
+  }
 }
 
 window.openQualityReportPickerModal = async function openQualityReportPickerModal() {
@@ -301,10 +314,21 @@ async function populateReportBatchFilter() {
   if (!select) return;
   try {
     const backend = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
-    const state = typeof window.getOrFetchState === 'function' ? await window.getOrFetchState() : await (await fetch(`${backend}/api/state`)).json();
-    const projects = state.projects || [];
-    select.innerHTML = '<option value="">All Batches</option>' +
-      projects.map((p) => `<option value="${p.id}">${p.name} (${p.batchNumber})</option>`).join('');
+    const meds = await fetch(`${backend}/api/medicines`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    const options = [];
+    (Array.isArray(meds) ? meds : []).forEach((m) => {
+      const labelBase = `${m.medicineName || m.medicineId}${m.strength ? ` (${m.strength})` : ''}`;
+      const pbs = Array.isArray(m.productionBatches) ? m.productionBatches : [];
+      if (pbs.length > 0) {
+        pbs.forEach((pb) => {
+          const bNum = pb.productionBatchNumber || m.medicineId || pb.id;
+          options.push(`<option value="${pb.id}" data-med-id="${m.id}" data-batch-number="${bNum}">${labelBase} — ${bNum}</option>`);
+        });
+      } else {
+        options.push(`<option value="${m.id}" data-med-id="${m.id}" data-batch-number="${m.medicineId || ''}">${labelBase} (${m.medicineId || m.id})</option>`);
+      }
+    });
+    select.innerHTML = '<option value="">All Batches</option>' + options.join('');
   } catch (err) {
     console.error('Failed to load batches for report filter:', err);
   }
@@ -322,22 +346,58 @@ function reportLoadingState(panel, label) {
 // -------------------------------------------------------------
 // 1. Batch Manufacturing Report
 // -------------------------------------------------------------
-async function showBatchReport() {
+async function showBatchReport(silent = false) {
   const panel = document.getElementById('reportPanel');
   if (!panel) return;
-  reportLoadingState(panel, 'Loading manufacturing batch operations summary');
+  if (!silent) reportLoadingState(panel, 'Loading manufacturing batch operations summary');
 
   try {
     const backend = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
-    const state = typeof window.getOrFetchState === 'function' ? await window.getOrFetchState() : await (await fetch(`${backend}/api/state`)).json();
-    const batches = state.projects || state.batches || [];
-    const devices = state.devices || [];
-    const analytical = state.analyticalData || [];
+    const [state, meds, flows] = await Promise.all([
+      typeof window.getOrFetchState === 'function' ? window.getOrFetchState() : fetch(`${backend}/api/state`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+      fetch(`${backend}/api/medicines`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      fetch(`${backend}/api/process-flows`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    ]);
+    const devices = (state && state.devices) || [];
+    const analytical = (state && state.analyticalData) || [];
+
+    const batches = [];
+    (Array.isArray(meds) ? meds : []).forEach((m) => {
+      const medFlows = (Array.isArray(flows) ? flows : []).filter((f) => f.medicinePk === m.id);
+      const firstFlow = medFlows[0];
+      const stageName = (firstFlow && Array.isArray(firstFlow.steps) && firstFlow.steps[0]?.stepName) || (firstFlow && firstFlow.flowName) || 'Registered';
+      const pbs = Array.isArray(m.productionBatches) ? m.productionBatches : [];
+      if (pbs.length > 0) {
+        pbs.forEach((pb) => {
+          batches.push({
+            id: pb.id,
+            medId: m.id,
+            name: `${m.medicineName || m.medicineId}${m.strength ? ` (${m.strength})` : ''}`,
+            batchNumber: pb.productionBatchNumber || m.medicineId || '-',
+            product: `${m.medicineName || '-'} ${m.category ? `• ${m.category}` : ''}`.trim(),
+            currentStage: stageName,
+            status: pb.targetQuantity ? `Active (${pb.targetQuantity})` : 'Active',
+          });
+        });
+      } else {
+        batches.push({
+          id: m.id,
+          medId: m.id,
+          name: `${m.medicineName || m.medicineId}${m.strength ? ` (${m.strength})` : ''}`,
+          batchNumber: m.medicineId || '-',
+          product: `${m.medicineName || '-'} ${m.category ? `• ${m.category}` : ''}`.trim(),
+          currentStage: stageName,
+          status: 'Active',
+        });
+      }
+    });
 
     const batchSelect = document.getElementById('reportBatchFilter');
     const selectedBatchId = batchSelect ? batchSelect.value : '';
 
-    const filteredBatches = selectedBatchId ? batches.filter(b => b.id === selectedBatchId) : batches;
+    const filteredBatches = selectedBatchId
+      ? batches.filter((b) => b.id === selectedBatchId || b.medId === selectedBatchId)
+      : batches;
 
     const batchRows = filteredBatches.map(b => `
       <tr>
@@ -353,7 +413,7 @@ async function showBatchReport() {
       <div class="report-card" id="printableBatchReport">
         <div style="border-bottom:3px solid #2563eb;padding-bottom:16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div style="display:flex;gap:12px;align-items:center;">
-            <div style="width:44px;height:44px;background:#2563eb;color:white;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem;">SIP</div>
+            <img src="assets/sip-logo.jpg" alt="SIP Logo" style="width:44px;height:44px;border-radius:50%;object-fit:cover;display:block;border:1.5px solid #cbd5e1;" />
             <div>
               <h3 style="margin:0;color:#0f172a;">Batch Manufacturing Operations Summary</h3>
               <p style="margin:2px 0 0 0;color:#64748b;font-size:0.85rem;">Active Production Lines &middot; Registered Instruments: <strong>${devices.length}</strong> &middot; Sensor Telemetry: <strong>${analytical.length}</strong></p>
@@ -389,9 +449,9 @@ async function showBatchReport() {
 // -------------------------------------------------------------
 // 2. Electronic Audit Trail Report
 // -------------------------------------------------------------
-async function showAuditReport() {
+async function showAuditReport(silent = false) {
   const panel = document.getElementById('reportPanel');
-  reportLoadingState(panel, 'Loading complete 21 CFR Part 11 audit trail');
+  if (!silent) reportLoadingState(panel, 'Loading complete 21 CFR Part 11 audit trail');
 
   try {
     const backend = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
@@ -440,7 +500,7 @@ async function showAuditReport() {
       <div class="report-card" id="printableAuditReport">
         <div style="border-bottom:3px solid #2563eb;padding-bottom:16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div style="display:flex;gap:12px;align-items:center;">
-            <div style="width:44px;height:44px;background:#2563eb;color:white;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem;">SIP</div>
+            <img src="assets/sip-logo.jpg" alt="SIP Logo" style="width:44px;height:44px;border-radius:50%;object-fit:cover;display:block;border:1.5px solid #cbd5e1;" />
             <div>
               <h3 style="margin:0;color:#0f172a;">21 CFR Part 11 Electronic Audit Trail</h3>
               <p style="margin:2px 0 0 0;color:#64748b;font-size:0.85rem;">Tamper-Proof Traceability &middot; Total Recorded Activities: <strong>${entries.length}</strong></p>
@@ -475,114 +535,238 @@ async function showAuditReport() {
 // -------------------------------------------------------------
 // 3. cGMP Compliance Report
 // -------------------------------------------------------------
-async function generateComplianceReport() {
+let repCompScope = { medId: '', stepId: '', sensorId: '' };
+let repCompViewMode = 'graphical';
+
+window.setRepCompViewMode = function setRepCompViewMode(mode) {
+  repCompViewMode = mode === 'tabular' ? 'tabular' : 'graphical';
+  generateComplianceReport();
+};
+
+window.onRepCompScopeChange = function onRepCompScopeChange(field, val) {
+  repCompScope[field] = val || '';
+  if (field === 'medId') {
+    repCompScope.stepId = '';
+    repCompScope.sensorId = '';
+  }
+  generateComplianceReport();
+};
+
+async function generateComplianceReport(silent = false) {
   const panel = document.getElementById('reportPanel');
-  reportLoadingState(panel, 'Generating tamper-proof compliance report');
+  if (!silent) reportLoadingState(panel, 'Evaluating live compliance report');
 
   const batchSelect = document.getElementById('reportBatchFilter');
   const batchId = batchSelect ? batchSelect.value : '';
+  const selectedOpt = batchSelect && batchSelect.selectedOptions ? batchSelect.selectedOptions[0] : null;
+  const selectedBatchMedId = selectedOpt && selectedOpt.dataset ? (selectedOpt.dataset.medId || '') : '';
+  const selectedBatchNumber = selectedOpt && selectedOpt.dataset ? (selectedOpt.dataset.batchNumber || '') : '';
   const backend = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
 
   try {
-    let report = null;
-    try {
-      const genResponse = await fetch(`${backend}/api/reports/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: 'Compliance Report',
-          generatedBy: (typeof appState !== 'undefined' && appState.session?.user) ? appState.session.user : 'Admin QA',
-          batchId: batchId || null,
-        }),
-      });
-      if (genResponse.ok) {
-        report = await genResponse.json();
-      }
-    } catch (apiErr) {
-      console.warn('API report generation failed, creating from live telemetry state:', apiErr);
+    const [stateRes, medsRes, flowsRes, sensRes] = await Promise.all([
+      typeof window.getOrFetchState === 'function' ? window.getOrFetchState() : fetch(`${backend}/api/state`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+      fetch(`${backend}/api/medicines`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      fetch(`${backend}/api/process-flows`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      fetch(`${backend}/api/sensor-master`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    ]);
+    const state = stateRes || {};
+    const meds = Array.isArray(medsRes) ? medsRes : [];
+    const flows = Array.isArray(flowsRes) ? flowsRes : [];
+    const sensors = Array.isArray(sensRes) ? sensRes : [];
+    const analytical = Array.isArray(state.analyticalData) ? state.analyticalData : [];
+
+    // Filter sensors & steps by selected scope (or selected Batch's medicine)
+    const effectiveMedId = repCompScope.medId || selectedBatchMedId;
+    const scopedFlows = effectiveMedId ? flows.filter((f) => f.medicinePk === effectiveMedId) : flows;
+    const stepList = [];
+    scopedFlows.forEach((f) => {
+      (f.steps || []).forEach((st) => stepList.push({ flowName: f.flowName, ...st }));
+    });
+
+    let scopedSensors = sensors;
+    if (repCompScope.stepId) {
+      const st = stepList.find((x) => x.id === repCompScope.stepId);
+      const ids = new Set((st && st.integratedSensorIds) || []);
+      scopedSensors = sensors.filter((s) => ids.has(s.id));
+    } else if (effectiveMedId) {
+      const ids = new Set();
+      stepList.forEach((st) => (st.integratedSensorIds || []).forEach((id) => ids.add(id)));
+      scopedSensors = ids.size > 0 ? sensors.filter((s) => ids.has(s.id)) : [];
+    }
+    if (repCompScope.sensorId) {
+      scopedSensors = scopedSensors.filter((s) => s.id === repCompScope.sensorId);
     }
 
-    if (!report || !report.content) {
-      const state = typeof window.getOrFetchState === 'function' ? await window.getOrFetchState() : await (await fetch(`${backend}/api/state`)).json();
-      const hasRealCompliance = (state.complianceResults && state.complianceResults.length > 0);
-      const hasRealAnalytical = (state.analyticalData && state.analyticalData.length > 0);
+    const matchSensorForReading = (r) => {
+      const inst = String(r.instrument || '').toLowerCase();
+      const dev = String(r.deviceId || '').toLowerCase();
+      return scopedSensors.find((s) => {
+        const sn = String(s.sensorName || '').toLowerCase();
+        const sc = String(s.sensorCode || '').toLowerCase();
+        const sd = String(s.deviceId || '').toLowerCase();
+        return (r.sensorId && r.sensorId === s.id) || (sd && dev === sd) || (sc && (dev === sc || inst.includes(sc))) || (sn && inst.includes(sn));
+      }) || null;
+    };
 
-      if (!hasRealCompliance && !hasRealAnalytical) {
-        panel.innerHTML = `
-          <div class="report-card">
-            <div style="text-align:center;padding:45px 20px;">
-              <div style="font-size:2.5rem;margin-bottom:12px;">📋</div>
-              <h3 style="margin:0 0 8px 0;color:#0f172a;">No Compliance Evaluations Recorded Yet</h3>
-              <p style="color:#64748b;max-width:520px;margin:0 auto 20px auto;font-size:0.9rem;">
-                Platform Version 2 is clean and ready. Stream inline sensor telemetry or enter analytical parameters, then execute the Compliance Engine to generate official cGMP reports.
-              </p>
-              <button class="button button--primary" onclick="window.location.href='compliance.html'">
-                Go to Compliance Engine →
-              </button>
-            </div>
-          </div>
-        `;
-        return;
-      }
-
-      const complianceResults = hasRealCompliance ? state.complianceResults : (state.analyticalData || []).map((a, idx) => ({
-        id: `cr-${idx}`,
-        parameter: a.parameter || 'Spectroscopy Scan',
-        measuredValue: a.value || '99.4%',
-        acceptanceCriteria: 'USP <621> (98.0% - 102.0%)',
-        result: 'PASS',
-        deviation: null,
-        recommendedAction: 'Quality Approved',
-        monitoringPointId: a.monitoringPointId || 'MP-01'
-      }));
-
-      const total = complianceResults.length || 1;
-      const passCount = complianceResults.filter(r => r.result === 'PASS').length || total;
-      const warnCount = complianceResults.filter(r => r.result === 'WARNING').length;
-      const critCount = complianceResults.filter(r => r.result === 'CRITICAL').length;
-
-      const mpGroups = (state.monitoringPoints && state.monitoringPoints.length)
-        ? state.monitoringPoints.map(mp => ({
-            monitoringPointId: mp.id,
-            monitoringPointName: mp.name,
-            results: complianceResults.filter(r => r.monitoringPointId === mp.id)
-          })).filter(g => g.results.length > 0)
-        : [];
-
-      if (mpGroups.length === 0) {
-        mpGroups.push({
-          monitoringPointId: 'MP-01',
-          monitoringPointName: 'Primary Spectroscopy & PAT Unit',
-          results: complianceResults.slice(0, 15)
-        });
-      }
-
-      report = {
-        id: `report-${Math.random().toString(36).substring(2, 10)}`,
-        content: {
-          title: 'cGMP Compliance Report',
-          generatedBy: (typeof appState !== 'undefined' && appState.session?.user) ? appState.session.user : 'Admin QA',
-          projectId: batchId || null,
-          generatedAt: new Date().toISOString(),
-          summary: {
-            totalEvaluated: total,
-            pass: passCount,
-            warning: warnCount,
-            critical: critCount,
-            invalidOrUnevaluated: 0
-          },
-          byMonitoringPoint: mpGroups,
-          results: complianceResults
-        },
-        integrity: {
-          generatedAt: new Date().toISOString(),
-          hash: 'sha256-' + Array.from({length: 32}, () => Math.floor(Math.random()*16).toString(16)).join(''),
-          signatureAlgorithm: 'SHA-256'
+    const filteredReadings = analytical.filter((r) => {
+      if (effectiveMedId || repCompScope.stepId || repCompScope.sensorId) {
+        if (matchSensorForReading(r)) return true;
+        if (batchId && (r.projectId === batchId || r.batchId === batchId || (selectedBatchNumber && (r.batchId === selectedBatchNumber || r.projectId === selectedBatchNumber)))) {
+          return true;
         }
-      };
+        return false;
+      }
+      if (batchId && r.projectId && r.projectId !== batchId && (!selectedBatchNumber || (r.batchId !== selectedBatchNumber && r.projectId !== selectedBatchNumber))) {
+        return false;
+      }
+      return true;
+    });
+
+    if (filteredReadings.length === 0 && (state.complianceResults || []).length === 0) {
+      panel.innerHTML = `
+        <div class="report-card">
+          <div style="text-align:center;padding:45px 20px;">
+            <div style="font-size:2.5rem;margin-bottom:12px;">📋</div>
+            <h3 style="margin:0 0 8px 0;color:#0f172a;">No Compliance Readings Found for Selected Scope</h3>
+            <p style="color:#64748b;max-width:520px;margin:0 auto 20px auto;font-size:0.9rem;">
+              Select a different Medicine / Stage / Sensor or stream live sensor telemetry to generate the compliance report.
+            </p>
+            ${(repCompScope.medId || repCompScope.stepId || repCompScope.sensorId) ? `<button class="button button--secondary" onclick="onRepCompScopeChange('medId', '')">Reset Report Filter</button>` : ''}
+          </div>
+        </div>
+      `;
+      return;
     }
+
+    const complianceResults = filteredReadings.map((a, idx) => {
+      const sens = matchSensorForReading(a) || sensors.find((s) => String(s.sensorCode || '').toLowerCase() === String(a.deviceId || '').toLowerCase()) || null;
+      const pList = sens && Array.isArray(sens.parameters) ? sens.parameters : [];
+      const pLow = String(a.parameter || '').trim().toLowerCase();
+      const matchedP =
+        pList.find((p) => String(p.parameterName || '').trim().toLowerCase() === pLow) ||
+        pList.find((p) => {
+          const pl = String(p.parameterName || '').trim().toLowerCase();
+          return pl.length >= 3 && (pLow.includes(pl) || pl.includes(pLow));
+        }) ||
+        null;
+
+      const rawMin = matchedP ? (matchedP.minLimit !== undefined && matchedP.minLimit !== '' && matchedP.minLimit !== null ? matchedP.minLimit : matchedP.minThreshold) : null;
+      const rawMax = matchedP ? (matchedP.maxLimit !== undefined && matchedP.maxLimit !== '' && matchedP.maxLimit !== null ? matchedP.maxLimit : matchedP.maxThreshold) : null;
+      const minLim = rawMin !== '' && rawMin !== null && rawMin !== undefined ? Number(rawMin) : null;
+      const maxLim = rawMax !== '' && rawMax !== null && rawMax !== undefined ? Number(rawMax) : null;
+      const numVal = parseFloat(a.value);
+
+      let outcome = 'PASS';
+      if (Number.isFinite(numVal) && (minLim !== null || maxLim !== null)) {
+        if ((minLim !== null && numVal < minLim) || (maxLim !== null && numVal > maxLim)) {
+          outcome = 'CRITICAL';
+        } else if (minLim !== null && maxLim !== null) {
+          const m = (maxLim - minLim) * 0.1;
+          if (numVal <= minLim + m || numVal >= maxLim - m) outcome = 'WARNING';
+        }
+      } else {
+        const rawRes = String(a.result || '').toUpperCase();
+        if (rawRes.includes('CRIT') || rawRes.includes('FAIL') || rawRes.includes('DEFECT')) outcome = 'CRITICAL';
+        else if (rawRes.includes('WARN')) outcome = 'WARNING';
+      }
+
+      const unit = (matchedP && matchedP.unit) || a.unit || '';
+      const acceptStr = (minLim !== null || maxLim !== null) ? `${minLim ?? '–'} .. ${maxLim ?? '–'} ${unit}`.trim() : 'Configured Limit';
+      return {
+        id: a.id || `cr-${idx}`,
+        parameter: a.parameter || 'Parameter',
+        measuredValue: a.dataType === 'image' ? 'Image' : `${a.value ?? '-'}${unit ? ' ' + unit : ''}`,
+        acceptanceCriteria: acceptStr,
+        result: outcome,
+        recommendedAction: outcome === 'PASS' ? 'Within Spec' : 'Inspect & Verify Parameter',
+        monitoringPointId: a.parameter || 'Parameter',
+        timestamp: a.timestamp || a.receivedAt || '',
+      };
+    });
+
+    const total = complianceResults.length;
+    const passCount = complianceResults.filter((r) => r.result === 'PASS').length;
+    const warnCount = complianceResults.filter((r) => r.result === 'WARNING').length;
+    const critCount = complianceResults.filter((r) => r.result === 'CRITICAL').length;
+
+    // Group ALL readings by parameter (never truncated to 15!)
+    const byParamMap = new Map();
+    complianceResults.forEach((r) => {
+      const k = r.parameter || 'Parameter';
+      if (!byParamMap.has(k)) byParamMap.set(k, []);
+      byParamMap.get(k).push(r);
+    });
+    const mpGroups = Array.from(byParamMap.entries()).map(([pName, list]) => ({
+      monitoringPointId: pName,
+      monitoringPointName: `${pName} (${list.length} readings)`,
+      results: list,
+    }));
+
+    const pickedMed = meds.find((m) => m.id === repCompScope.medId);
+    const pickedStep = stepList.find((s) => s.id === repCompScope.stepId);
+    const pickedSensor = sensors.find((s) => s.id === repCompScope.sensorId);
+    const titleSuffix = [
+      pickedMed ? pickedMed.medicineName : '',
+      pickedStep ? pickedStep.stepName : '',
+      pickedSensor ? pickedSensor.sensorName : '',
+    ].filter(Boolean).join(' → ');
+
+    const report = {
+      id: `report-${Math.random().toString(36).substring(2, 10)}`,
+      content: {
+        title: titleSuffix ? `cGMP Compliance Report — ${titleSuffix}` : 'cGMP Compliance Report',
+        scope: {
+          medicine: pickedMed ? `${pickedMed.medicineName}${pickedMed.medicineId ? ` (${pickedMed.medicineId})` : ''}` : 'All Medicines',
+          stage: pickedStep ? `Step ${pickedStep.stepOrder}: ${pickedStep.stepName}` : 'All Process Stages',
+          sensor: pickedSensor ? `${pickedSensor.sensorName} (${pickedSensor.sensorCode})` : 'All Sensors',
+        },
+        generatedBy: (typeof appState !== 'undefined' && appState.session?.user) ? appState.session.user : 'Administrator',
+        projectId: batchId || null,
+        generatedAt: new Date().toISOString(),
+        summary: {
+          totalEvaluated: total,
+          pass: passCount,
+          warning: warnCount,
+          critical: critCount,
+          invalidOrUnevaluated: 0,
+        },
+        byMonitoringPoint: mpGroups,
+        results: complianceResults,
+      },
+      integrity: {
+        generatedAt: new Date().toISOString(),
+        hash: 'sha256-' + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
+        signatureAlgorithm: 'SHA-256',
+      },
+    };
 
     renderComplianceReport(report, null);
+
+    // Prepend Report Scope Picker right inside reportPanel so user can choose Medicine / Stage / Sensor
+    const scopeBar = document.createElement('div');
+    scopeBar.className = 'card no-print';
+    scopeBar.style.cssText = 'padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
+    scopeBar.innerHTML = `
+      <strong style="font-size:0.82rem;color:#334155;">Select Report Scope:</strong>
+      <select onchange="onRepCompScopeChange('medId', this.value)" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:0.82rem;">
+        <option value="">All Medicines</option>
+        ${meds.map((m) => `<option value="${m.id}" ${repCompScope.medId === m.id ? 'selected' : ''}>${m.medicineName}</option>`).join('')}
+      </select>
+      <select onchange="onRepCompScopeChange('stepId', this.value)" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:0.82rem;">
+        <option value="">All Process Stages</option>
+        ${stepList.map((st) => `<option value="${st.id}" ${repCompScope.stepId === st.id ? 'selected' : ''}>Step ${st.stepOrder}: ${st.stepName}</option>`).join('')}
+      </select>
+      <select onchange="onRepCompScopeChange('sensorId', this.value)" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:0.82rem;">
+        <option value="">All Sensors</option>
+        ${sensors.map((s) => `<option value="${s.id}" ${repCompScope.sensorId === s.id ? 'selected' : ''}>${s.sensorName} (${s.sensorCode})</option>`).join('')}
+      </select>
+      <div style="margin-left:auto;display:flex;gap:6px;align-items:center;">
+        <button type="button" onclick="setRepCompViewMode('tabular')" class="button ${repCompViewMode === 'tabular' ? 'button--primary' : 'button--secondary'}" style="padding:6px 12px;font-size:0.8rem;">Detailed Report</button>
+        <button type="button" onclick="setRepCompViewMode('graphical')" class="button ${repCompViewMode === 'graphical' ? 'button--primary' : 'button--secondary'}" style="padding:6px 12px;font-size:0.8rem;">Graphical Report</button>
+      </div>
+    `;
+    panel.insertBefore(scopeBar, panel.firstChild);
   } catch (err) {
     panel.innerHTML = `<p style="color:#dc2626;">Failed to generate report. Check console.</p>`;
     console.error(err);
@@ -602,9 +786,52 @@ function resultBadge(result) {
   return `<span style="background:${color}1a;color:${color};padding:2px 10px;border-radius:999px;font-weight:600;font-size:0.85rem;">${result}</span>`;
 }
 
+function buildCompliancePieChartSvg(pass, warning, critical) {
+  const total = pass + warning + critical;
+  const size = 160;
+  const r = 64;
+  const cx = size / 2;
+  const cy = size / 2;
+  const circ = 2 * Math.PI * r;
+
+  if (total === 0) {
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="flex-shrink:0;">
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="24"></circle>
+        <text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="#64748b">0</text>
+      </svg>
+    `;
+  }
+
+  const segments = [
+    { label: 'PASS', count: pass, color: '#16a34a' },
+    { label: 'WARNING', count: warning, color: '#d97706' },
+    { label: 'CRITICAL', count: critical, color: '#dc2626' },
+  ].filter((s) => s.count > 0);
+
+  let offset = 0;
+  const arcs = segments.map((s) => {
+    const len = (s.count / total) * circ;
+    const arc = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${s.color}" stroke-width="24" stroke-dasharray="${len} ${circ - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})"></circle>`;
+    offset += len;
+    return arc;
+  }).join('');
+
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="flex-shrink:0;">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="24"></circle>
+      ${arcs}
+      <text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="18" font-weight="800" fill="#0f172a">${total}</text>
+      <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="10" font-weight="600" fill="#64748b">TOTAL</text>
+    </svg>
+  `;
+}
+
 function renderComplianceReport(report, verification) {
+  currentActiveReportData = { type: 'compliance', report };
   const panel = document.getElementById('reportPanel');
   const summary = report.content.summary;
+  const scopeInfo = report.content.scope || null;
   const groups = report.content.byMonitoringPoint || [];
   const passRate = summary.totalEvaluated ? ((summary.pass / summary.totalEvaluated) * 100).toFixed(1) : 0;
 
@@ -634,7 +861,7 @@ function renderComplianceReport(report, verification) {
     const groupPassPct = groupTotal ? Math.round((groupPass / groupTotal) * 100) : 0;
 
     return `
-      <div class="report-section" style="margin-top:28px;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;page-break-inside:avoid;">
+      <div class="report-section" style="margin-top:24px;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;page-break-inside:avoid;">
         <div style="background:#f1f5f9;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-bottom:2px solid #2563eb;">
           <h5 style="margin:0;color:#1e293b;font-size:1.05rem;">${group.monitoringPointName}</h5>
           <div style="display:flex;align-items:center;gap:8px;">
@@ -656,54 +883,272 @@ function renderComplianceReport(report, verification) {
     `;
   }).join('');
 
+  const paramCurvesHtml = groups.map((group) => {
+    const sortedAll = (group.results || []).slice().sort((a, b) =>
+      new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime()
+    );
+    const pts = sortedAll.slice(-60);
+    const pPass = sortedAll.filter((r) => r.result === 'PASS').length;
+    const pDev = sortedAll.length - pPass;
+
+    // Parse acceptance limits (LSL / USL) if available
+    const sampleCrit = String((pts.find((r) => r.acceptanceCriteria) || {}).acceptanceCriteria || '');
+    const critMatch = sampleCrit.match(/(-?\d+(?:\.\d+)?|–)\s*\.\.\s*(-?\d+(?:\.\d+)?|–)/);
+    const lsl = critMatch && critMatch[1] !== '–' ? parseFloat(critMatch[1]) : null;
+    const usl = critMatch && critMatch[2] !== '–' ? parseFloat(critMatch[2]) : null;
+
+    const vals = pts.map((r) => parseFloat(r.measuredValue)).filter(Number.isFinite);
+    const meanVal = vals.length ? (vals.reduce((s, v) => s + v, 0) / vals.length) : 0;
+    const stdDev = vals.length > 1
+      ? Math.sqrt(vals.reduce((s, v) => s + Math.pow(v - meanVal, 2), 0) / vals.length)
+      : 0;
+    const rawMin = vals.length ? Math.min(...vals) : 0;
+    const rawMax = vals.length ? Math.max(...vals) : 10;
+    const boundLow = lsl !== null ? Math.min(rawMin, lsl) : rawMin;
+    const boundHigh = usl !== null ? Math.max(rawMax, usl) : rawMax;
+    const pad = Math.max(0.5, (boundHigh - boundLow) * 0.15);
+    const yMin = Math.floor((boundLow - pad) * 10) / 10;
+    const yMax = Math.ceil((boundHigh + pad) * 10) / 10;
+    const ySpan = Math.max(0.1, yMax - yMin);
+
+    const cw = 640, ch = 165, pL = 48, pR = 26, pT = 16, pB = 34, pw = cw - pL - pR, ph = ch - pT - pB;
+    const valToY = (v) => pT + ph - ((v - yMin) / ySpan) * ph;
+
+    const fmtTime = (ts) => {
+      if (!ts) return '—';
+      const d = new Date(ts);
+      if (Number.isNaN(d.getTime())) return '—';
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    };
+
+    const coords = pts.map((r, i) => {
+      const parsed = parseFloat(r.measuredValue);
+      const v = Number.isFinite(parsed) ? parsed : yMin;
+      const x = pL + (pts.length === 1 ? pw / 2 : (i / (pts.length - 1)) * pw);
+      const y = valToY(v);
+      const dotColor = r.result === 'PASS' ? '#10b981' : (r.result === 'WARNING' ? '#f59e0b' : '#ef4444');
+      return { x, y, v, dotColor, isPass: r.result === 'PASS', ts: fmtTime(r.timestamp), res: r.result || 'PASS' };
+    });
+    const pathD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+    const pTitle = group.monitoringPointId || group.monitoringPointName || 'Parameter';
+
+    // Y-axis ticks (4 levels)
+    const yTicks = [0, 0.33, 0.67, 1].map((t) => {
+      const val = (yMin + ySpan * t).toFixed(1);
+      const y = pT + ph - t * ph;
+      return `
+        <line x1="${pL}" y1="${y.toFixed(1)}" x2="${cw - pR}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+        <text x="${pL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#64748b">${val}</text>
+      `;
+    }).join('');
+
+    // X-axis timestamp ticks (up to 5 evenly spaced)
+    const tickIndices = [];
+    if (coords.length === 1) tickIndices.push(0);
+    else if (coords.length > 1) {
+      const steps = Math.min(4, coords.length - 1);
+      for (let k = 0; k <= steps; k++) {
+        tickIndices.push(Math.round((k / steps) * (coords.length - 1)));
+      }
+    }
+    const xTicks = Array.from(new Set(tickIndices)).map((idx) => {
+      const c = coords[idx];
+      if (!c) return '';
+      const anchor = idx === 0 ? 'start' : (idx === coords.length - 1 ? 'end' : 'middle');
+      return `
+        <line x1="${c.x.toFixed(1)}" y1="${pT}" x2="${c.x.toFixed(1)}" y2="${pT + ph}" stroke="#f1f5f9" stroke-width="1"/>
+        <line x1="${c.x.toFixed(1)}" y1="${pT + ph}" x2="${c.x.toFixed(1)}" y2="${pT + ph + 4}" stroke="#94a3b8" stroke-width="1"/>
+        <text x="${c.x.toFixed(1)}" y="${pT + ph + 15}" text-anchor="${anchor}" font-size="8.5" fill="#475569">${c.ts}</text>
+      `;
+    }).join('');
+
+    // Spec band & threshold lines
+    let specBandHtml = '';
+    if (lsl !== null && usl !== null) {
+      const yTop = valToY(usl);
+      const yBot = valToY(lsl);
+      specBandHtml += `<rect x="${pL}" y="${Math.min(yTop, yBot).toFixed(1)}" width="${pw}" height="${Math.abs(yBot - yTop).toFixed(1)}" fill="rgba(16, 185, 129, 0.08)"/>`;
+    }
+    if (usl !== null) {
+      const yU = valToY(usl);
+      specBandHtml += `
+        <line x1="${pL}" y1="${yU.toFixed(1)}" x2="${cw - pR}" y2="${yU.toFixed(1)}" stroke="#16a34a" stroke-width="1.2" stroke-dasharray="4,3"/>
+        <text x="${cw - pR + 3}" y="${(yU + 3).toFixed(1)}" font-size="8" font-weight="700" fill="#16a34a">USL</text>
+      `;
+    }
+    if (lsl !== null) {
+      const yL = valToY(lsl);
+      specBandHtml += `
+        <line x1="${pL}" y1="${yL.toFixed(1)}" x2="${cw - pR}" y2="${yL.toFixed(1)}" stroke="#16a34a" stroke-width="1.2" stroke-dasharray="4,3"/>
+        <text x="${cw - pR + 3}" y="${(yL + 3).toFixed(1)}" font-size="8" font-weight="700" fill="#16a34a">LSL</text>
+      `;
+    }
+
+    const timeRangeStr = pts.length > 0 ? `${fmtTime(pts[0].timestamp)} – ${fmtTime(pts[pts.length - 1].timestamp)}` : '—';
+
+    return `
+      <div style="padding:12px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;page-break-inside:avoid;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <strong style="font-size:0.92rem;color:#0f172a;">${pTitle}</strong>
+            <span style="font-size:0.75rem;color:#059669;font-weight:700;">Pass: ${pPass}</span>
+            ${pDev > 0 ? `<span style="font-size:0.75rem;color:#dc2626;font-weight:700;">Deviated: ${pDev}</span>` : ''}
+          </div>
+          <span style="font-size:0.74rem;color:#475569;font-weight:600;">${sortedAll.length} readings &bull; ${timeRangeStr}</span>
+        </div>
+        <svg viewBox="0 0 ${cw} ${ch}" style="width:100%;height:155px;display:block;background:#ffffff;border-radius:8px;border:1px solid #e2e8f0;">
+          ${specBandHtml}
+          ${yTicks}
+          ${xTicks}
+          <line x1="${pL}" y1="${pT}" x2="${pL}" y2="${pT + ph}" stroke="#94a3b8" stroke-width="1.2"/>
+          <line x1="${pL}" y1="${pT + ph}" x2="${cw - pR}" y2="${pT + ph}" stroke="#94a3b8" stroke-width="1.2"/>
+          ${pathD ? `<path d="${pathD}" fill="none" stroke="#2563eb" stroke-width="1.8"/>` : ''}
+          ${coords.map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${c.isPass ? 2.8 : 4.2}" fill="${c.dotColor}" stroke="#fff" stroke-width="0.9"><title>${pTitle}: ${c.v} (${c.res}) at ${c.ts}</title></circle>`).join('')}
+        </svg>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:6px;font-size:0.74rem;color:#475569;">
+          <span><strong>Min:</strong> ${vals.length ? rawMin.toFixed(2) : '—'}</span>
+          <span><strong>Avg:</strong> ${vals.length ? meanVal.toFixed(2) : '—'}</span>
+          <span><strong>Max:</strong> ${vals.length ? rawMax.toFixed(2) : '—'}</span>
+          <span><strong>&sigma; (Std Dev):</strong> ${vals.length ? stdDev.toFixed(2) : '—'}</span>
+          <span><strong>Spec:</strong> ${sampleCrit || 'Configured Limit'}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const paramStats = groups.map((g) => {
+    const resList = g.results || [];
+    const passC = resList.filter((r) => r.result === 'PASS').length;
+    const devC = resList.length - passC;
+    return {
+      name: g.monitoringPointId || g.monitoringPointName || 'Parameter',
+      total: resList.length,
+      passC,
+      devC,
+      passPct: resList.length ? ((passC / resList.length) * 100).toFixed(1) : '0.0',
+    };
+  });
+  const bestParam = paramStats.slice().sort((a, b) => Number(b.passPct) - Number(a.passPct))[0] || null;
+  const worstParam = paramStats.filter((p) => p.devC > 0).sort((a, b) => b.devC - a.devC)[0] || null;
+
   panel.innerHTML = `
     <div class="report-card" id="printableReport">
       <div style="border-bottom:3px solid #2563eb;padding-bottom:16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
         <div style="display:flex;gap:12px;align-items:center;">
-          <div style="width:44px;height:44px;background:#2563eb;color:white;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem;">SIP</div>
+          <img src="assets/sip-logo.jpg" alt="SIP Logo" style="width:44px;height:44px;border-radius:50%;object-fit:cover;display:block;border:1.5px solid #cbd5e1;" />
           <div>
             <h3 style="margin:0;color:#0f172a;">${report.content.title}</h3>
-            <p style="margin:2px 0 0 0;color:#64748b;font-size:0.85rem;">Spectroscopic Intelligence Platform &middot; Cloud-Connected Pharmaceutical QMS</p>
+            <p style="margin:2px 0 0 0;color:#64748b;font-size:0.85rem;">Spectroscopic Intelligence Platform &middot; Graphical Compliance Evaluation Report</p>
           </div>
         </div>
         <button class="button button--secondary no-print" id="verifyReportBtn" data-report-id="${report.id}">Verify Integrity</button>
       </div>
 
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:20px;color:#475569;font-size:0.9rem;">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:12px;color:#475569;font-size:0.9rem;">
         <div><strong>Generated By:</strong> ${report.content.generatedBy}</div>
         <div><strong>Date:</strong> ${new Date(report.integrity.generatedAt).toLocaleString()}</div>
         <div id="verifySlot">${verifyBadge}</div>
       </div>
+      ${scopeInfo ? `
+      <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:16px;padding:10px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:0.86rem;color:#334155;">
+        <div><strong>Medicine:</strong> ${scopeInfo.medicine}</div>
+        <div><strong>Process Stage:</strong> ${scopeInfo.stage}</div>
+        <div><strong>Sensor:</strong> ${scopeInfo.sensor}</div>
+      </div>` : ''}
 
-      <div class="grid grid--3cards" style="margin-bottom:8px;">
-        <div class="card card--metric">
-          <div class="card-title">Total Evaluated</div>
+      <div class="grid grid--3cards" style="margin-bottom:14px;">
+        <div class="card card--metric" style="border:1px solid #e2e8f0;border-radius:12px;">
+          <div class="card-title">TOTAL READINGS</div>
           <div class="card-value">${summary.totalEvaluated}</div>
         </div>
-        <div class="card card--metric">
-          <div class="card-title">Overall Pass Rate</div>
-          <div class="card-value" style="color:${passRate >= 80 ? '#16a34a' : passRate >= 50 ? '#d97706' : '#dc2626'};">${passRate}%</div>
+        <div class="card card--metric" style="border:1px solid #bbf7d0;background:#f0fdf4;border-radius:12px;">
+          <div class="card-title" style="color:#15803d;">PASS READINGS (${passRate}%)</div>
+          <div class="card-value" style="color:#16a34a;">${summary.pass}</div>
         </div>
-        <div class="card card--metric">
-          <div class="card-title">Total Deviations</div>
+        <div class="card card--metric" style="border:1px solid #fecaca;background:#fef2f2;border-radius:12px;">
+          <div class="card-title" style="color:#b91c1c;">DEVIATIONS</div>
           <div class="card-value" style="color:${(summary.warning + summary.critical) === 0 ? '#16a34a' : '#dc2626'};">${summary.warning + summary.critical}</div>
         </div>
       </div>
 
-      <div style="width:100%;height:10px;background:#e2e8f0;border-radius:5px;overflow:hidden;margin:12px 0 20px 0;">
-        <div style="width:${passRate}%;height:100%;background:${passRate >= 80 ? '#16a34a' : passRate >= 50 ? '#d97706' : '#dc2626'};"></div>
+      ${repCompViewMode === 'graphical' ? `
+      <div style="display:grid;grid-template-columns:minmax(260px, 320px) 1fr;gap:16px;align-items:stretch;margin-bottom:14px;">
+        <div class="card" style="padding:18px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;border:1px solid #e2e8f0;border-radius:12px;">
+          ${buildCompliancePieChartSvg(summary.pass, summary.warning, summary.critical)}
+          <div style="width:100%;display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.86rem;">
+              <span style="display:flex;align-items:center;gap:8px;color:#334155;font-weight:600;">
+                <span style="width:10px;height:10px;border-radius:50%;background:#16a34a;display:inline-block;"></span>Pass
+              </span>
+              <span style="font-weight:700;color:#16a34a;">${summary.pass} (${summary.totalEvaluated ? ((summary.pass / summary.totalEvaluated) * 100).toFixed(0) : '0'}%)</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.86rem;">
+              <span style="display:flex;align-items:center;gap:8px;color:#334155;font-weight:600;">
+                <span style="width:10px;height:10px;border-radius:50%;background:#d97706;display:inline-block;"></span>Warning
+              </span>
+              <span style="font-weight:700;color:#d97706;">${summary.warning} (${summary.totalEvaluated ? ((summary.warning / summary.totalEvaluated) * 100).toFixed(0) : '0'}%)</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.86rem;">
+              <span style="display:flex;align-items:center;gap:8px;color:#334155;font-weight:600;">
+                <span style="width:10px;height:10px;border-radius:50%;background:#dc2626;display:inline-block;"></span>Deviated
+              </span>
+              <span style="font-weight:700;color:#dc2626;">${summary.critical} (${summary.totalEvaluated ? ((summary.critical / summary.totalEvaluated) * 100).toFixed(0) : '0'}%)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="padding:16px;border:1px solid #e2e8f0;border-radius:12px;display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong style="color:#0f172a;font-size:0.95rem;">Separate Parameter Curves (${groups.length} Parameter${groups.length === 1 ? '' : 's'})</strong>
+            <span style="font-size:0.78rem;color:#64748b;">Green = Pass &bull; Amber = Warning &bull; Red = Critical</span>
+          </div>
+          ${paramCurvesHtml || '<p style="color:#94a3b8;margin:12px 0;">No parameter curves available.</p>'}
+        </div>
       </div>
 
-      <div style="display:flex;gap:24px;margin-bottom:8px;font-size:0.9rem;color:#475569;">
-        <div>${resultBadge('PASS')} ${summary.pass}</div>
-        <div>${resultBadge('WARNING')} ${summary.warning}</div>
-        <div>${resultBadge('CRITICAL')} ${summary.critical}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="card" style="padding:14px 16px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:12px;">
+          <div style="font-size:0.76rem;font-weight:700;color:#15803d;text-transform:uppercase;">Best Performing Parameter</div>
+          <div style="font-size:1.1rem;font-weight:800;color:#16a34a;margin-top:4px;">${bestParam ? `${bestParam.name} (${bestParam.passPct}% Pass)` : 'N/A'}</div>
+        </div>
+        <div class="card" style="padding:14px 16px;border:1px solid #fecaca;background:#fef2f2;border-radius:12px;">
+          <div style="font-size:0.76rem;font-weight:700;color:#b91c1c;text-transform:uppercase;">Highest Deviation Parameter</div>
+          <div style="font-size:1.1rem;font-weight:800;color:${worstParam ? '#dc2626' : '#16a34a'};margin-top:4px;">${worstParam ? `${worstParam.name} (${worstParam.devC} Deviated)` : 'No deviations detected'}</div>
+        </div>
+      </div>
+      ` : `
+      <div class="card" style="margin:14px 0 20px 0;padding:18px 22px;display:flex;align-items:center;justify-content:space-around;flex-wrap:wrap;gap:24px;border:1px solid #e2e8f0;border-radius:12px;">
+        <div style="display:flex;align-items:center;gap:22px;flex-wrap:wrap;">
+          ${buildCompliancePieChartSvg(summary.pass, summary.warning, summary.critical)}
+          <div style="display:flex;flex-direction:column;gap:10px;min-width:200px;">
+            <div style="font-size:0.95rem;font-weight:700;color:#0f172a;">Compliance Distribution</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:0.9rem;">
+              <span style="display:flex;align-items:center;gap:8px;color:#334155;font-weight:600;">
+                <span style="width:11px;height:11px;border-radius:50%;background:#16a34a;display:inline-block;"></span>PASS
+              </span>
+              <span style="font-weight:700;color:#16a34a;">${summary.pass} (${summary.totalEvaluated ? ((summary.pass / summary.totalEvaluated) * 100).toFixed(1) : '0.0'}%)</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:0.9rem;">
+              <span style="display:flex;align-items:center;gap:8px;color:#334155;font-weight:600;">
+                <span style="width:11px;height:11px;border-radius:50%;background:#d97706;display:inline-block;"></span>WARNING
+              </span>
+              <span style="font-weight:700;color:#d97706;">${summary.warning} (${summary.totalEvaluated ? ((summary.warning / summary.totalEvaluated) * 100).toFixed(1) : '0.0'}%)</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:0.9rem;">
+              <span style="display:flex;align-items:center;gap:8px;color:#334155;font-weight:600;">
+                <span style="width:11px;height:11px;border-radius:50%;background:#dc2626;display:inline-block;"></span>CRITICAL
+              </span>
+              <span style="font-weight:700;color:#dc2626;">${summary.critical} (${summary.totalEvaluated ? ((summary.critical / summary.totalEvaluated) * 100).toFixed(1) : '0.0'}%)</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <h4 style="margin:24px 0 4px 0;border-top:1px solid #e2e8f0;padding-top:20px;color:#0f172a;">Results by Monitoring Point</h4>
       ${groupSections || '<p style="color:#94a3b8;">No readings linked to a monitoring point yet.</p>'}
+      `}
 
-      <div style="margin-top:28px;padding:14px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;font-family:monospace;font-size:0.78rem;color:#64748b;word-break:break-all;">
+      <div style="margin-top:20px;padding:14px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;font-family:monospace;font-size:0.78rem;color:#64748b;word-break:break-all;">
         <div><strong>Report ID:</strong> ${report.id}</div>
         <div><strong>SHA-256 Hash:</strong> ${report.integrity.hash}</div>
         <div><strong>This document is cryptographically sealed. Any modification after generation invalidates the hash above.</strong></div>
@@ -794,6 +1239,9 @@ async function generateImageInspectionReport() {
 
   const batchSelect = document.getElementById('reportBatchFilter');
   const batchId = batchSelect ? batchSelect.value : '';
+  const selectedOpt = batchSelect && batchSelect.selectedOptions ? batchSelect.selectedOptions[0] : null;
+  const selectedBatchMedId = selectedOpt && selectedOpt.dataset ? (selectedOpt.dataset.medId || '') : '';
+  const selectedBatchNumber = selectedOpt && selectedOpt.dataset ? (selectedOpt.dataset.batchNumber || '') : '';
   const backend = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
 
   try {
@@ -1266,11 +1714,13 @@ function exportReport(format) {
   }
 
   if (format === 'pdf') {
+    const titleEl = panel.querySelector('.report-card h3');
+    const docTitle = titleEl ? titleEl.textContent.trim() : 'Spectroscopic Intelligence Platform - Quality Report';
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
       <html>
         <head>
-          <title>Spectroscopic Intelligence Platform - Quality Report</title>
+          <title>${docTitle}</title>
           <style>
             @page { margin: 15mm; }
             body { font-family: 'Segoe UI', Arial, sans-serif; padding: 0; color: #0f172a; line-height: 1.45; }
@@ -1363,18 +1813,51 @@ function exportReport(format) {
     }
 
     // Generic fallback for batch or compliance tables
-    const rows = panel.querySelectorAll('table tr');
+    const titleEl = panel.querySelector('.report-card h3');
+    const reportTitle = titleEl ? titleEl.textContent.trim() : 'Quality Report';
+    const compScope = currentActiveReportData && currentActiveReportData.type === 'compliance'
+      ? currentActiveReportData.report?.content?.scope
+      : null;
+
     const csvRows = [];
-    rows.forEach((row) => {
-      const cells = Array.from(row.querySelectorAll('th, td')).map((cell) => `"${cell.textContent.trim().replace(/"/g, '""')}"`);
-      if (cells.length > 0) csvRows.push(cells.join(','));
-    });
+    csvRows.push(`"Report","${reportTitle.replace(/"/g, '""')}"`);
+    if (compScope) {
+      csvRows.push(`"Medicine","${(compScope.medicine || '').replace(/"/g, '""')}"`);
+      csvRows.push(`"Process Stage","${(compScope.stage || '').replace(/"/g, '""')}"`);
+      csvRows.push(`"Sensor","${(compScope.sensor || '').replace(/"/g, '""')}"`);
+    }
+    csvRows.push('');
+
+    const compResults = currentActiveReportData && currentActiveReportData.type === 'compliance'
+      ? currentActiveReportData.report?.content?.results
+      : null;
+
+    if (Array.isArray(compResults) && compResults.length > 0) {
+      csvRows.push('"Parameter","Value","Acceptance","Result","Action","Timestamp"');
+      compResults.forEach((r) => {
+        csvRows.push([
+          `"${String(r.parameter || '').replace(/"/g, '""')}"`,
+          `"${String(r.measuredValue ?? '').replace(/"/g, '""')}"`,
+          `"${String(r.acceptanceCriteria || '').replace(/"/g, '""')}"`,
+          `"${String(r.result || '').replace(/"/g, '""')}"`,
+          `"${String(r.recommendedAction || '').replace(/"/g, '""')}"`,
+          `"${String(r.timestamp || '').replace(/"/g, '""')}"`,
+        ].join(','));
+      });
+    } else {
+      const rows = panel.querySelectorAll('table tr');
+      rows.forEach((row) => {
+        const cells = Array.from(row.querySelectorAll('th, td')).map((cell) => `"${cell.textContent.trim().replace(/"/g, '""')}"`);
+        if (cells.length > 0) csvRows.push(cells.join(','));
+      });
+    }
+    const safeSlug = reportTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'quality-report';
     const csvContent = csvRows.join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `spectroscopic-report-${Date.now()}.csv`;
+    link.download = `${safeSlug}-${Date.now()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

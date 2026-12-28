@@ -10,10 +10,110 @@
 
 const express = require('express');
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { invalidateStateCache } = require('./dataAccess');
+
+const DATA_PATH = path.join(__dirname, 'data.json');
+const BACKUP_PATH = path.join(__dirname, 'local_state_backup.json');
 
 module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher) {
   const router = express.Router();
+
+  function isLocalFallback(err) {
+    if (!err) return false;
+    const msg = String(err.message || '');
+    return (
+      msg.includes('V2_LOCAL_MODE_ISOLATED') ||
+      msg.includes('ECONNREFUSED') ||
+      msg.includes('relation') ||
+      err.code === 'ECONNREFUSED' ||
+      err.code === '42P01'
+    );
+  }
+
+  function readLocalStore() {
+    let store = null;
+    for (const p of [BACKUP_PATH, DATA_PATH]) {
+      if (fs.existsSync(p)) {
+        try {
+          store = JSON.parse(fs.readFileSync(p, 'utf8'));
+          break;
+        } catch (e) {}
+      }
+    }
+    if (!store || typeof store !== 'object') store = {};
+    if (!Array.isArray(store.sensorMaster)) store.sensorMaster = [];
+    if (!Array.isArray(store.medicineProcessSteps)) store.medicineProcessSteps = [];
+    if (!Array.isArray(store.processStepSensors)) store.processStepSensors = [];
+    if (!Array.isArray(store.maintenanceEquipment)) store.maintenanceEquipment = [];
+    if (!Array.isArray(store.maintenanceSchedules)) store.maintenanceSchedules = [];
+    if (!Array.isArray(store.maintenanceHistory)) store.maintenanceHistory = [];
+    if (!Array.isArray(store.auditTrail)) store.auditTrail = [];
+    return store;
+  }
+
+  function writeLocalStore(store) {
+    const json = JSON.stringify(store, null, 2);
+    for (const p of [BACKUP_PATH, DATA_PATH]) {
+      try {
+        fs.writeFileSync(p, json, 'utf8');
+      } catch (e) {
+        console.warn('[MaintenanceRoutes] Failed writing local store:', p, e.message);
+      }
+    }
+    invalidateStateCache();
+  }
+
+  function buildLocalEquipmentList(store) {
+    const steps = store.medicineProcessSteps || [];
+    const stepLinks = store.processStepSensors || [];
+    const schedules = store.maintenanceSchedules || [];
+
+    const findStageForSensor = (sensorId) => {
+      const link = stepLinks.find((l) => l.sensorId === sensorId);
+      if (link) {
+        const st = steps.find((s) => s.id === link.stepId);
+        if (st && st.stepName) return st.stepName;
+      }
+      const stByArr = steps.find((s) => Array.isArray(s.integratedSensorIds) && s.integratedSensorIds.includes(sensorId));
+      return (stByArr && stByArr.stepName) || 'Production Line';
+    };
+
+    const sensorEq = (store.sensorMaster || []).map((s) => {
+      const tag = s.sensorCode || s.deviceId || s.id;
+      const matchingScheds = schedules
+        .filter((sc) => (sc.equipment_tag === tag || sc.equipment_id === s.id) && sc.status !== 'PAUSED' && sc.next_due_date)
+        .sort((a, b) => new Date(a.next_due_date) - new Date(b.next_due_date));
+      const nextDue = matchingScheds[0] ? matchingScheds[0].next_due_date : null;
+      const dueInfo = calculateDueInfo(nextDue);
+      const opStatus = (dueInfo.isOverdue || dueInfo.dueStatus === 'CRITICAL_DUE' || dueInfo.dueStatus === 'DUE_SOON')
+        ? 'MAINTENANCE_DUE'
+        : 'OPERATIONAL';
+
+      return {
+        id: s.id,
+        equipment_tag: tag,
+        equipment_name: s.sensorName || tag,
+        category: s.sensorType || 'In-Line Sensor',
+        model: s.protocol || 'HTTP REST',
+        location: s.location || 'Production Floor',
+        stage_assigned: findStageForSensor(s.id),
+        operational_status: opStatus,
+        criticality: 'HIGH',
+        next_maintenance_due: nextDue,
+        dueInfo,
+        fromSensorMaster: true,
+      };
+    });
+
+    const seenTags = new Set(sensorEq.map((e) => String(e.equipment_tag).toLowerCase()));
+    const customEq = (store.maintenanceEquipment || [])
+      .filter((e) => !seenTags.has(String(e.equipment_tag || '').toLowerCase()))
+      .map((e) => ({ ...e, dueInfo: calculateDueInfo(e.next_maintenance_due) }));
+
+    return [...sensorEq, ...customEq];
+  }
 
   // Ensure columns exist in maintenance_schedules
   pool.query(`ALTER TABLE maintenance_schedules ADD COLUMN IF NOT EXISTS assigned_email VARCHAR(255)`).catch(() => {});
@@ -276,6 +376,102 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
 
       return alertsSent;
     } catch (err) {
+      if (isLocalFallback(err)) {
+        try {
+          const store = readLocalStore();
+          const eqList = buildLocalEquipmentList(store);
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const alertsSent = [];
+          const processedEquipmentsInBatch = new Set();
+          let modified = false;
+
+          for (const s of store.maintenanceSchedules || []) {
+            if (s.status !== 'ACTIVE' || !s.next_due_date) continue;
+            const dueStr = String(s.next_due_date).split('T')[0];
+            if (s.alert_sent_due_date && String(s.alert_sent_due_date).split('T')[0] === dueStr) continue;
+            if (s.alert_sent_at && (Date.now() - new Date(s.alert_sent_at).getTime()) < 24 * 60 * 60 * 1000) continue;
+
+            const eqKey = String(s.equipment_tag || s.equipment_id || '').trim().toUpperCase();
+            if (processedEquipmentsInBatch.has(eqKey)) continue;
+
+            const [y, m, d] = dueStr.split('-').map(Number);
+            if (!y || !m || !d) continue;
+            const dueDate = new Date(y, m - 1, d);
+            dueDate.setHours(0, 0, 0, 0);
+            const daysRemaining = Math.ceil((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+            if (daysRemaining <= 3 && daysRemaining >= 0) {
+              const recipientEmail = (s.assigned_email && s.assigned_email.trim()) || process.env.BREVO_SENDER || 'vnsdnandhini@gmail.com';
+              const eq = eqList.find((e) => e.id === s.equipment_id || e.equipment_tag === s.equipment_tag) || {};
+              processedEquipmentsInBatch.add(eqKey);
+              s.alert_sent_due_date = dueStr;
+              s.alert_sent_at = new Date().toISOString();
+              s.assigned_email = s.assigned_email || recipientEmail;
+              modified = true;
+
+              const emailData = buildMaintenanceDueEmail({
+                to: recipientEmail,
+                specialistName: s.assigned_person,
+                equipmentTag: s.equipment_tag,
+                equipmentName: eq.equipment_name || s.equipment_name,
+                title: s.title,
+                nextDueDate: dueStr,
+                daysRemaining,
+                sopReference: s.sop_reference,
+                location: eq.location || eq.stage_assigned || s.equipment_stage
+              });
+
+              let sendResult = { success: false, reason: 'No mail dispatcher' };
+              if (typeof sendEmailDispatcher === 'function') {
+                sendResult = await sendEmailDispatcher({
+                  to: recipientEmail,
+                  subject: emailData.subject,
+                  htmlBody: emailData.htmlBody,
+                  textBody: emailData.textBody
+                });
+              }
+
+              store.auditTrail.unshift({
+                id: 'aud-' + generateId(),
+                activity: `Dispatched 3-day Advance PM Email Alert to ${recipientEmail} for ${s.equipment_tag} "${s.title}" (Due: ${dueStr})`,
+                module: 'Maintenance Scheduler',
+                user: 'System Automated Notifier',
+                timestamp: new Date().toISOString()
+              });
+
+              if (realTimeEvents) {
+                realTimeEvents.emit('telemetry', {
+                  type: 'maintenance_alert',
+                  scheduleId: s.id,
+                  equipmentTag: s.equipment_tag,
+                  title: s.title,
+                  assignedEmail: recipientEmail,
+                  daysRemaining,
+                  nextDueDate: dueStr,
+                  timestamp: new Date().toISOString()
+                });
+              }
+
+              alertsSent.push({
+                scheduleId: s.id,
+                equipmentTag: s.equipment_tag,
+                title: s.title,
+                recipient: recipientEmail,
+                daysRemaining,
+                dueDate: dueStr,
+                sendResult
+              });
+            }
+          }
+
+          if (modified) writeLocalStore(store);
+          return alertsSent;
+        } catch (localErr) {
+          console.warn('Local maintenance alert scan error:', localErr.message);
+          return [];
+        }
+      }
       // Graceful offline fallback: suppress repetitive DB connection timeouts when running offline/local
       if (err.code !== 'ENOTFOUND' && !err.message?.includes('timeout') && !err.message?.includes('Connection terminated')) {
         console.warn('Maintenance alerts notice (offline/local mode active):', err.message);
@@ -285,6 +481,38 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
       isAlertCheckRunning = false;
     }
   }
+
+  // 0. Registered Specialists (Users with registered Email IDs)
+  router.get('/maintenance/specialists', async (req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT id, username, email, full_name, role FROM users WHERE (email IS NOT NULL AND email <> '') OR username LIKE '%@%' ORDER BY full_name ASC`
+      );
+      const specialists = (result.rows || []).map((u) => ({
+        id: u.id,
+        email: u.email || u.username,
+        name: u.full_name || u.username,
+        role: u.role || 'operator',
+      }));
+      res.json({ specialists });
+    } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        const users = Array.isArray(store.users) ? store.users : [];
+        const specialists = users
+          .filter((u) => (u.email && String(u.email).trim()) || (u.username && String(u.username).includes('@')))
+          .map((u) => ({
+            id: u.id,
+            email: u.email || u.username,
+            name: u.fullName || u.name || u.username,
+            role: u.role || 'operator',
+          }));
+        return res.json({ specialists });
+      }
+      console.error('Failed to get specialists:', err);
+      res.status(500).json({ error: 'Database error fetching specialists' });
+    }
+  });
 
   // 1. Overview KPIs & Status Summary
   router.get('/maintenance/overview', async (req, res) => {
@@ -346,6 +574,47 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
         overdueSchedules: overdueSchedules.slice(0, 5)
       });
     } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        const equipment = buildLocalEquipmentList(store);
+        const schedules = store.maintenanceSchedules || [];
+        const history = store.maintenanceHistory || [];
+        let overdueCount = 0;
+        let criticalDueCount = 0;
+        let dueSoonCount = 0;
+        let upcoming30Count = 0;
+        const overdueSchedules = [];
+        schedules.forEach((s) => {
+          const dueInfo = calculateDueInfo(s.next_due_date);
+          if (s.status !== 'PAUSED' && s.status !== 'COMPLETED') {
+            if (dueInfo.isOverdue) {
+              overdueCount++;
+              overdueSchedules.push({ ...s, dueInfo, daysOverdue: dueInfo.daysOverdue });
+            } else if (dueInfo.dueStatus === 'CRITICAL_DUE') criticalDueCount++;
+            else if (dueInfo.dueStatus === 'DUE_SOON') dueSoonCount++;
+            else if (dueInfo.dueStatus === 'UPCOMING') upcoming30Count++;
+          }
+        });
+        const totalEquipment = equipment.length;
+        const operationalCount = equipment.filter((e) => e.operational_status === 'OPERATIONAL').length;
+        const readinessRate = totalEquipment > 0 ? ((operationalCount / totalEquipment) * 100).toFixed(1) : '100.0';
+        return res.json({
+          totalEquipment,
+          operationalCount,
+          inMaintenanceCount: 0,
+          maintenanceDueCount: equipment.filter((e) => e.operational_status === 'MAINTENANCE_DUE').length,
+          outOfServiceCount: 0,
+          readinessRate,
+          totalSchedules: schedules.length,
+          overdueCount,
+          criticalDueCount,
+          dueSoonCount,
+          upcoming30Count,
+          urgentActionCount: overdueCount + criticalDueCount,
+          completedHistoryCount: history.length,
+          overdueSchedules: overdueSchedules.slice(0, 5),
+        });
+      }
       console.error('Failed to get maintenance overview:', err);
       res.status(500).json({ error: 'Database error fetching maintenance overview' });
     }
@@ -389,6 +658,23 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
 
       res.json({ equipment: equipmentWithDue });
     } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        let list = buildLocalEquipmentList(store);
+        const { stage, category, status, search } = req.query;
+        if (stage && stage !== 'ALL') list = list.filter((e) => e.stage_assigned === stage);
+        if (category && category !== 'ALL') list = list.filter((e) => e.category === category);
+        if (status && status !== 'ALL') list = list.filter((e) => e.operational_status === status);
+        if (search) {
+          const q = search.toLowerCase();
+          list = list.filter((e) =>
+            String(e.equipment_tag || '').toLowerCase().includes(q) ||
+            String(e.equipment_name || '').toLowerCase().includes(q) ||
+            String(e.model || '').toLowerCase().includes(q)
+          );
+        }
+        return res.json({ equipment: list });
+      }
       console.error('Failed to get maintenance equipment:', err);
       res.status(500).json({ error: 'Database error fetching equipment' });
     }
@@ -608,6 +894,35 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
 
       res.json({ schedules });
     } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        const eqList = buildLocalEquipmentList(store);
+        const { filter, equipmentId, stage } = req.query;
+        let schedules = (store.maintenanceSchedules || []).map((s) => {
+          const eq = eqList.find((e) => e.id === s.equipment_id || e.equipment_tag === s.equipment_tag) || null;
+          const dueInfo = calculateDueInfo(s.next_due_date);
+          let effectiveStatus = s.status;
+          if (s.status !== 'PAUSED' && s.status !== 'COMPLETED') {
+            if (dueInfo.isOverdue) effectiveStatus = 'OVERDUE';
+            else if (dueInfo.dueStatus === 'CRITICAL_DUE' || dueInfo.dueStatus === 'DUE_SOON') effectiveStatus = 'DUE_SOON';
+            else effectiveStatus = 'ACTIVE';
+          }
+          return {
+            ...s,
+            equipment_name: s.equipment_name || (eq ? eq.equipment_name : ''),
+            equipment_stage: (eq && eq.stage_assigned) || s.equipment_stage || 'Production',
+            equipment_category: (eq && eq.category) || 'In-Line Sensor',
+            dueInfo,
+            effectiveStatus,
+          };
+        });
+        if (equipmentId) schedules = schedules.filter((s) => s.equipment_id === equipmentId || s.equipment_tag === equipmentId);
+        if (stage && stage !== 'ALL') schedules = schedules.filter((s) => s.equipment_stage === stage);
+        if (filter === 'overdue') schedules = schedules.filter((s) => s.dueInfo.isOverdue && s.status !== 'PAUSED');
+        else if (filter === 'due_soon') schedules = schedules.filter((s) => (s.dueInfo.dueStatus === 'CRITICAL_DUE' || s.dueInfo.dueStatus === 'DUE_SOON') && s.status !== 'PAUSED');
+        schedules.sort((a, b) => new Date(a.next_due_date || 0) - new Date(b.next_due_date || 0));
+        return res.json({ schedules });
+      }
       console.error('Failed to get maintenance schedules:', err);
       res.status(500).json({ error: 'Database error fetching maintenance schedules' });
     }
@@ -676,6 +991,53 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
 
       res.status(201).json({ success: true, scheduleId: id });
     } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        const eqList = buildLocalEquipmentList(store);
+        const {
+          equipmentId, equipmentTag, equipmentName, title, taskType,
+          frequencyType, intervalDays, sopReference, checklistItems,
+          priority, estimatedDurationMin, assignedRole, assignedPerson,
+          assignedEmail, nextDueDate
+        } = req.body;
+        if (!title || (!equipmentId && !equipmentTag) || !nextDueDate) {
+          return res.status(400).json({ error: 'Title, Equipment and Next Due Date are required.' });
+        }
+        const eq = eqList.find((e) => e.id === equipmentId || e.equipment_tag === equipmentTag) || null;
+        const id = 'sch-' + generateId();
+        const record = {
+          id,
+          equipment_id: (eq && eq.id) || equipmentId || null,
+          equipment_tag: (eq && eq.equipment_tag) || equipmentTag,
+          equipment_name: equipmentName || (eq && eq.equipment_name) || '',
+          equipment_stage: (eq && eq.stage_assigned) || 'Production',
+          title: title.trim(),
+          task_type: taskType || 'PREVENTIVE',
+          frequency_type: frequencyType || 'MONTHLY',
+          interval_days: parseInt(intervalDays, 10) || 30,
+          sop_reference: sopReference || 'SOP-MAINT-STD',
+          checklist_items: Array.isArray(checklistItems) ? checklistItems : [],
+          priority: priority || 'HIGH',
+          estimated_duration_min: parseInt(estimatedDurationMin, 10) || 60,
+          assigned_role: assignedRole || 'Maintenance Technician',
+          assigned_person: assignedPerson || 'On-Duty Metrologist',
+          assigned_email: assignedEmail ? assignedEmail.trim() : null,
+          next_due_date: nextDueDate,
+          status: 'ACTIVE',
+          created_at: new Date().toISOString(),
+        };
+        store.maintenanceSchedules.unshift(record);
+        store.auditTrail.unshift({
+          id: 'aud-' + generateId(),
+          activity: `Created PM Schedule "${record.title}" for ${record.equipment_tag} (Due: ${nextDueDate})`,
+          module: 'Maintenance Scheduler',
+          user: record.assigned_person,
+          timestamp: new Date().toISOString(),
+        });
+        writeLocalStore(store);
+        setTimeout(() => { checkAndSendDueAlerts().catch(() => {}); }, 200);
+        return res.status(201).json({ success: true, scheduleId: id, schedule: record });
+      }
       console.error('Failed to create maintenance schedule:', err);
       res.status(500).json({ error: 'Database error creating schedule: ' + err.message });
     }
@@ -728,6 +1090,29 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
 
       res.json({ success: true, schedule: result.rows[0] });
     } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        const { id } = req.params;
+        const idx = store.maintenanceSchedules.findIndex((s) => s.id === id);
+        if (idx === -1) return res.status(404).json({ error: 'Schedule not found' });
+        const b = req.body || {};
+        store.maintenanceSchedules[idx] = {
+          ...store.maintenanceSchedules[idx],
+          ...(b.title !== undefined ? { title: b.title } : {}),
+          ...(b.taskType !== undefined ? { task_type: b.taskType } : {}),
+          ...(b.frequencyType !== undefined ? { frequency_type: b.frequencyType } : {}),
+          ...(b.intervalDays !== undefined ? { interval_days: parseInt(b.intervalDays, 10) || 30 } : {}),
+          ...(b.sopReference !== undefined ? { sop_reference: b.sopReference } : {}),
+          ...(b.priority !== undefined ? { priority: b.priority } : {}),
+          ...(b.assignedPerson !== undefined ? { assigned_person: b.assignedPerson } : {}),
+          ...(b.assignedEmail !== undefined ? { assigned_email: b.assignedEmail ? b.assignedEmail.trim() : null } : {}),
+          ...(b.nextDueDate !== undefined ? { next_due_date: b.nextDueDate } : {}),
+          ...(b.status !== undefined ? { status: b.status } : {}),
+          updated_at: new Date().toISOString(),
+        };
+        writeLocalStore(store);
+        return res.json({ success: true, schedule: store.maintenanceSchedules[idx] });
+      }
       console.error('Failed to update maintenance schedule:', err);
       res.status(500).json({ error: 'Database error updating schedule: ' + err.message });
     }
@@ -755,6 +1140,22 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
 
       res.json({ success: true, message: 'Schedule deleted successfully' });
     } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        const { id } = req.params;
+        const target = store.maintenanceSchedules.find((s) => s.id === id);
+        if (!target) return res.status(404).json({ error: 'Schedule not found' });
+        store.maintenanceSchedules = store.maintenanceSchedules.filter((s) => s.id !== id);
+        store.auditTrail.unshift({
+          id: 'aud-' + generateId(),
+          activity: `Deleted maintenance schedule "${target.title}" for ${target.equipment_tag}`,
+          module: 'Maintenance Scheduler',
+          user: 'Maintenance Supervisor',
+          timestamp: new Date().toISOString(),
+        });
+        writeLocalStore(store);
+        return res.json({ success: true, message: 'Schedule deleted successfully' });
+      }
       console.error('Failed to delete maintenance schedule:', err);
       res.status(500).json({ error: 'Database error deleting schedule' });
     }
@@ -924,6 +1325,63 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
         completedAt
       });
     } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        const {
+          scheduleId, equipmentId, equipmentTag, equipmentName, taskTitle,
+          maintenanceType, performedBy, technicianId, qaWitness, downtimeMinutes,
+          findings, actionTaken, partsReplaced, resultStatus, recalibrationStandard
+        } = req.body;
+        if (!equipmentTag || !actionTaken || !performedBy) {
+          return res.status(400).json({ error: 'Equipment tag, Performed By, and Action Taken are mandatory.' });
+        }
+        const historyId = 'mhist-' + generateId();
+        const currentYear = new Date().getFullYear();
+        const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+        const prefix = maintenanceType === 'CORRECTIVE' ? 'WO-CORR' : (maintenanceType === 'CALIBRATION' ? 'WO-CAL' : 'WO-PM');
+        const workOrderNumber = `${prefix}-${currentYear}-${randomSuffix}`;
+        const completedAt = new Date().toISOString();
+        const record = {
+          id: historyId,
+          work_order_number: workOrderNumber,
+          schedule_id: scheduleId || null,
+          equipment_id: equipmentId || null,
+          equipment_tag: equipmentTag,
+          equipment_name: equipmentName || equipmentTag,
+          task_title: taskTitle || 'Preventive Maintenance',
+          maintenance_type: maintenanceType || 'PREVENTIVE',
+          performed_by: performedBy,
+          technician_id: technicianId || null,
+          qa_witness: qaWitness || null,
+          downtime_minutes: parseInt(downtimeMinutes, 10) || 0,
+          findings: findings || '',
+          action_taken: actionTaken,
+          parts_replaced: partsReplaced || '',
+          result_status: resultStatus || 'PASSED',
+          recalibration_standard: recalibrationStandard || '',
+          completed_at: completedAt,
+        };
+        store.maintenanceHistory.unshift(record);
+        if (scheduleId) {
+          const sIdx = store.maintenanceSchedules.findIndex((s) => s.id === scheduleId);
+          if (sIdx !== -1) {
+            const interval = parseInt(store.maintenanceSchedules[sIdx].interval_days, 10) || 30;
+            const nextDue = new Date(Date.now() + interval * 86400000).toISOString().split('T')[0];
+            store.maintenanceSchedules[sIdx].next_due_date = nextDue;
+            store.maintenanceSchedules[sIdx].last_completed_at = completedAt;
+            store.maintenanceSchedules[sIdx].status = 'ACTIVE';
+          }
+        }
+        store.auditTrail.unshift({
+          id: 'aud-' + generateId(),
+          activity: `Completed ${workOrderNumber} (${record.task_title}) for ${equipmentTag} — Result: ${record.result_status}`,
+          module: 'Maintenance Scheduler',
+          user: performedBy,
+          timestamp: completedAt,
+        });
+        writeLocalStore(store);
+        return res.status(201).json({ success: true, workOrderNumber, historyId, record });
+      }
       console.error('Failed to execute maintenance:', err);
       res.status(500).json({ error: 'Database error executing maintenance: ' + err.message });
     }
@@ -946,6 +1404,16 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
 
       res.json({ history: result.rows });
     } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        const { equipmentTag, limit } = req.query;
+        let history = store.maintenanceHistory || [];
+        if (equipmentTag && equipmentTag !== 'ALL') {
+          history = history.filter((h) => h.equipment_tag === equipmentTag);
+        }
+        history = history.slice(0, parseInt(limit, 10) || 100);
+        return res.json({ history });
+      }
       console.error('Failed to get maintenance history:', err);
       res.status(500).json({ error: 'Database error fetching history' });
     }
@@ -981,6 +1449,25 @@ module.exports = function (pool, generateId, realTimeEvents, sendEmailDispatcher
         }
       });
     } catch (err) {
+      if (isLocalFallback(err)) {
+        const store = readLocalStore();
+        const { id } = req.params;
+        const record = (store.maintenanceHistory || []).find((h) => h.id === id || h.work_order_number === id);
+        if (!record) return res.status(404).json({ error: 'Maintenance record not found' });
+        const eq = buildLocalEquipmentList(store).find((e) => e.equipment_tag === record.equipment_tag || e.id === record.equipment_id) || {};
+        return res.json({
+          certificate: {
+            ...record,
+            equipment_category: eq.category || 'In-Line Sensor',
+            equipment_model: eq.model || 'HTTP REST',
+            equipment_location: eq.location || 'Production Floor',
+            equipment_stage: eq.stage_assigned || 'Production Line',
+            governanceStandard: 'FDA 21 CFR Part 11 & EU Annex 11 Compliant',
+            alcoaPlusAttestation: 'Attributable, Legible, Contemporaneous, Original, Accurate',
+            issuedBy: 'Spectroscopic Intelligence Platform Quality Management',
+          },
+        });
+      }
       console.error('Failed to get maintenance certificate:', err);
       res.status(500).json({ error: 'Database error fetching certificate' });
     }

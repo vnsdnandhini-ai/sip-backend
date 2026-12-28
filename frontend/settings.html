@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Settings - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css?v=2.6" />
+  <link rel="stylesheet" href="css/style.css?v=2.8" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
@@ -63,9 +63,6 @@
           <h2 id="pageTitle">Settings</h2>
         </div>
         <div class="topbar-right">
-          <div class="search-wrapper">
-            <input id="globalSearch" type="search" placeholder="Search modules, settings, records..." />
-          </div>
           <button class="button button--secondary" id="signOutButton">Sign Out</button>
         </div>
       </header>
@@ -142,6 +139,41 @@
                   <input type="checkbox" id="confirmStageAdvanceToggle" checked>
                   <span class="slider"></span>
                 </label>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 3: API & Database Integration -->
+          <article class="card card--form" style="justify-content: flex-start; grid-column: 1 / -1;">
+            <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <span>API &amp; Database Integration (ESP32 / IoT Sensors)</span>
+              <span id="settingsDbStatusBadge" class="badge" style="background:#e0f2fe;color:#0369a1;font-size:0.75rem;padding:4px 10px;">Checking DB...</span>
+            </div>
+            <div class="panel-form" style="gap: 12px;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+                <div class="form-group">
+                  <label>Sensor Telemetry Ingest Endpoint (POST)</label>
+                  <div style="display:flex;gap:6px;">
+                    <input type="text" id="settingsIngestUrl" readonly style="font-family:monospace;font-size:0.8rem;flex:1;" />
+                    <button type="button" class="button button--secondary" onclick="copySettingsText('settingsIngestUrl')" style="padding:6px 12px;font-size:0.78rem;">Copy</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>Live SSE Stream Endpoint (GET)</label>
+                  <div style="display:flex;gap:6px;">
+                    <input type="text" id="settingsSseUrl" readonly style="font-family:monospace;font-size:0.8rem;flex:1;" />
+                    <button type="button" class="button button--secondary" onclick="copySettingsText('settingsSseUrl')" style="padding:6px 12px;font-size:0.78rem;">Copy</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="settingsTestDbUrl">Test / Connect Any PostgreSQL Database URL (Supabase, Neon, RDS, Local)</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input type="text" id="settingsTestDbUrl" placeholder="postgresql://user:password@host:5432/dbname" style="font-family:monospace;font-size:0.8rem;flex:1;min-width:240px;" />
+                  <button type="button" id="settingsTestDbBtn" class="button button--primary" onclick="testNewDatabaseConnection()" style="padding:8px 16px;font-size:0.8rem;">Test DB Connection</button>
+                </div>
+                <div id="settingsTestDbResult" style="font-size:0.78rem;margin-top:4px;color:#475569;"></div>
               </div>
             </div>
           </article>
@@ -238,22 +270,22 @@
                 </button>
               </div>
               <div id="customPalettePanel" style="display:none;margin-top:10px;padding:12px;border:1.5px solid var(--border,#94a3b8);border-radius:10px;background:rgba(255,255,255,0.65);">
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;">
-                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
                     <span>Background</span>
-                    <input type="color" id="customBgColor" value="#EDF2F7" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                    <input type="color" id="customBgColor" value="#EDF2F7" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
                   </label>
-                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
                     <span>Sidebar</span>
-                    <input type="color" id="customSidebarColor" value="#1E293B" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                    <input type="color" id="customSidebarColor" value="#1E293B" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
                   </label>
-                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
                     <span>Primary</span>
-                    <input type="color" id="customPrimaryColor" value="#0F766E" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                    <input type="color" id="customPrimaryColor" value="#0F766E" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
                   </label>
-                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
                     <span>Borders</span>
-                    <input type="color" id="customBorderColor" value="#64748B" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                    <input type="color" id="customBorderColor" value="#64748B" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
                   </label>
                 </div>
               </div>
@@ -286,10 +318,70 @@
                   <span>Burgundy &amp; Gold</span>
                   <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#F7F1F2;border:1px solid #C29DA5;"></i><i style="width:10px;height:10px;border-radius:50%;background:#B8925A;"></i><i style="width:10px;height:10px;border-radius:50%;background:#3B0D1C;"></i></span>
                 </button>
+                <button type="button" class="palette-choice-card" data-palette="canva-studio" onclick="selectSettingsPalette('canva-studio')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #7C8DF5;border-radius:8px;background:linear-gradient(135deg,#E6FAFC 0%,#EFE8FF 100%);color:#111827;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Canva Studio</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#00C4CC;"></i><i style="width:10px;height:10px;border-radius:50%;background:#7D2AE8;"></i><i style="width:10px;height:10px;border-radius:50%;background:#5A32FA;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="amazon-prime" onclick="selectSettingsPalette('amazon-prime')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #00A8E1;border-radius:8px;background:linear-gradient(135deg,#EDF6FC 0%,#CBEBFD 100%);color:#071426;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Amazon Prime</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#00A8E1;"></i><i style="width:10px;height:10px;border-radius:50%;background:#007EB9;"></i><i style="width:10px;height:10px;border-radius:50%;background:#071426;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="netflix-studio" onclick="selectSettingsPalette('netflix-studio')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #E50914;border-radius:8px;background:linear-gradient(135deg,#FFF5F5 0%,#F1F5F9 100%);color:#141414;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Netflix Studio</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#E50914;"></i><i style="width:10px;height:10px;border-radius:50%;background:#141414;"></i><i style="width:10px;height:10px;border-radius:50%;background:#B20710;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="figma-spectrum" onclick="selectSettingsPalette('figma-spectrum')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #A259FF;border-radius:8px;background:linear-gradient(135deg,#FFF0EC 0%,#F3ECFF 50%,#E8FAFF 100%);color:#1E1E24;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Figma Spectrum</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#F24E1E;"></i><i style="width:10px;height:10px;border-radius:50%;background:#A259FF;"></i><i style="width:10px;height:10px;border-radius:50%;background:#1ABCFE;"></i><i style="width:10px;height:10px;border-radius:50%;background:#0ACF83;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="stripe-aurora" onclick="selectSettingsPalette('stripe-aurora')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #635BFF;border-radius:8px;background:linear-gradient(135deg,#EEF2FF 0%,#ECFEFF 50%,#FFF1F5 100%);color:#0A2540;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Stripe Aurora</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#635BFF;"></i><i style="width:10px;height:10px;border-radius:50%;background:#00D4FF;"></i><i style="width:10px;height:10px;border-radius:50%;background:#FF5A79;"></i><i style="width:10px;height:10px;border-radius:50%;background:#FFBC00;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="slack-prism" onclick="selectSettingsPalette('slack-prism')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #4A154B;border-radius:8px;background:linear-gradient(135deg,#ECFDF5 0%,#EFF6FF 50%,#FEFCE8 100%);color:#350D36;cursor:pointer;font-size:0.82rem;font-weight:600;">
+                  <span>Slack Prism</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#36C5F0;"></i><i style="width:10px;height:10px;border-radius:50%;background:#2EB67D;"></i><i style="width:10px;height:10px;border-radius:50%;background:#ECB22E;"></i><i style="width:10px;height:10px;border-radius:50%;background:#E01E5A;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="prism-pop" onclick="selectSettingsPalette('prism-pop')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #EC4899;border-radius:8px;background:linear-gradient(135deg,#DBEAFE 0%,#FCE7F3 35%,#D1FAE5 70%,#FEF3C7 100%);color:#0F172A;cursor:pointer;font-size:0.82rem;font-weight:700;">
+                  <span>Prism Pop</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#2563EB;"></i><i style="width:10px;height:10px;border-radius:50%;background:#EC4899;"></i><i style="width:10px;height:10px;border-radius:50%;background:#10B981;"></i><i style="width:10px;height:10px;border-radius:50%;background:#F59E0B;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="aurora-studio" onclick="selectSettingsPalette('aurora-studio')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #0B3B49;border-radius:12px;background:linear-gradient(135deg,#ECFEFF 0%,#FFF1F2 50%,#FEF3C7 100%);color:#0B3B49;cursor:pointer;font-size:0.82rem;font-weight:700;">
+                  <span>Aurora Teal</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#0B3B49;"></i><i style="width:10px;height:10px;border-radius:50%;background:#0D9488;"></i><i style="width:10px;height:10px;border-radius:50%;background:#F43F5E;"></i><i style="width:10px;height:10px;border-radius:50%;background:#F59E0B;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="amazon-store" onclick="selectSettingsPalette('amazon-store')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #131921;border-radius:8px;background:linear-gradient(135deg,#EAEDED 0%,#FFF8DB 100%);color:#0F1111;cursor:pointer;font-size:0.82rem;font-weight:700;">
+                  <span>Amazon Store UI</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#131921;"></i><i style="width:10px;height:10px;border-radius:50%;background:#FFD814;"></i><i style="width:10px;height:10px;border-radius:50%;background:#FF9900;"></i><i style="width:10px;height:10px;border-radius:50%;background:#007185;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="executive-precision" onclick="selectSettingsPalette('executive-precision')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #0B1324;border-radius:10px;background:#EDF1F5;color:#0B1324;cursor:pointer;font-size:0.82rem;font-weight:700;">
+                  <span>Executive Precision</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#0B1324;"></i><i style="width:10px;height:10px;border-radius:50%;background:#1D4ED8;"></i><i style="width:10px;height:10px;border-radius:50%;background:#0F766E;"></i><i style="width:10px;height:10px;border-radius:50%;background:#FFFFFF;border:1px solid #94A3B8;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="qa-status" onclick="selectSettingsPalette('qa-status')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #15803D;border-radius:10px;background:linear-gradient(135deg,#DCFCE7 0%,#EFF6FF 50%,#FEE2E2 100%);color:#0F172A;cursor:pointer;font-size:0.82rem;font-weight:700;">
+                  <span>QA Status Guard</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#22C55E;"></i><i style="width:10px;height:10px;border-radius:50%;background:#3B82F6;"></i><i style="width:10px;height:10px;border-radius:50%;background:#F59E0B;"></i><i style="width:10px;height:10px;border-radius:50%;background:#EF4444;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="linear-slate" onclick="selectSettingsPalette('linear-slate')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #4F46E5;border-radius:10px;background:linear-gradient(135deg,#F7F8FA 0%,#EEF2FF 100%);color:#0F172A;cursor:pointer;font-size:0.82rem;font-weight:700;">
+                  <span>Linear Slate</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#111318;"></i><i style="width:10px;height:10px;border-radius:50%;background:#4F46E5;"></i><i style="width:10px;height:10px;border-radius:50%;background:#FFFFFF;border:1px solid #94A3B8;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="nordic-forest" onclick="selectSettingsPalette('nordic-forest')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #0D7A5F;border-radius:10px;background:linear-gradient(135deg,#F6F7F4 0%,#E6F4EF 100%);color:#0F241D;cursor:pointer;font-size:0.82rem;font-weight:700;">
+                  <span>Nordic Forest</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#0F2922;"></i><i style="width:10px;height:10px;border-radius:50%;background:#0D7A5F;"></i><i style="width:10px;height:10px;border-radius:50%;background:#B45309;"></i></span>
+                </button>
+                <button type="button" class="palette-choice-card" data-palette="royal-sapphire" onclick="selectSettingsPalette('royal-sapphire')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px solid #1D4ED8;border-radius:10px;background:linear-gradient(135deg,#F4F7FC 0%,#E0ECFF 100%);color:#0A1931;cursor:pointer;font-size:0.82rem;font-weight:700;">
+                  <span>Royal Sapphire</span>
+                  <span style="display:inline-flex;gap:3px;"><i style="width:10px;height:10px;border-radius:50%;background:#0A1931;"></i><i style="width:10px;height:10px;border-radius:50%;background:#1D4ED8;"></i><i style="width:10px;height:10px;border-radius:50%;background:#0284C7;"></i></span>
+                </button>
                 <button type="button" class="palette-choice-card" data-palette="custom-theme" onclick="selectSettingsPalette('custom-theme')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1.5px dashed #64748b;border-radius:8px;background:#f8fafc;color:#0f172a;cursor:pointer;font-size:0.82rem;font-weight:600;">
                   <span>Customise Theme</span>
                   <span style="display:inline-flex;gap:3px;"><i id="customThemeDotBg" style="width:10px;height:10px;border-radius:50%;background:#F4F2EE;border:1px solid #94a3b8;"></i><i id="customThemeDotAccent" style="width:10px;height:10px;border-radius:50%;background:#0F766E;"></i><i id="customThemeDotSidebar" style="width:10px;height:10px;border-radius:50%;background:#1E293B;"></i></span>
                 </button>
+              </div>
+              <div id="themeCustomActionsRow" style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                <button type="button" id="customizeActiveThemeBtn" class="button button--secondary" style="padding:5px 12px;font-size:0.78rem;">Customise Selected Theme</button>
+                <button type="button" id="resetThemePresetBtn" class="button button--secondary" style="padding:5px 12px;font-size:0.78rem;">Reset to Predefined</button>
               </div>
               <div id="customThemePanel" style="display:none;margin-top:10px;padding:12px;border:1.5px solid var(--border,#94a3b8);border-radius:10px;background:rgba(255,255,255,0.65);">
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:10px;">
@@ -309,33 +401,110 @@
                     </select>
                   </label>
                   <label style="display:flex;flex-direction:column;gap:4px;font-size:0.78rem;font-weight:600;">
+                    <span>Sidebar &amp; Header Pattern</span>
+                    <select id="customThemeSidebarPattern" style="padding:5px 8px;border-radius:6px;">
+                      <option value="theme">Theme Default</option>
+                      <option value="waves">Flowing Waves</option>
+                      <option value="grid">Architectural Grid</option>
+                      <option value="dots">Dot Matrix</option>
+                      <option value="hex">Molecular Hex</option>
+                      <option value="diamond">Diamond Lattice</option>
+                      <option value="rings">Contour Rings</option>
+                      <option value="diagonal">Diagonal Lines</option>
+                      <option value="pinstripe">Vertical Pinstripe</option>
+                      <option value="none">Clean Solid</option>
+                    </select>
+                  </label>
+                  <label style="display:flex;flex-direction:column;gap:4px;font-size:0.78rem;font-weight:600;">
                     <span>Heading Font</span>
                     <select id="customThemeFont" style="padding:5px 8px;border-radius:6px;">
                       <option value="sans">Clean Sans</option>
                       <option value="serif">Editorial Serif</option>
+                      <option value="mono">Technical Mono</option>
+                    </select>
+                  </label>
+                  <label style="display:flex;flex-direction:column;gap:4px;font-size:0.78rem;font-weight:600;">
+                    <span>Card Shape</span>
+                    <select id="customThemeRadius" style="padding:5px 8px;border-radius:6px;">
+                      <option value="12px">Modern Balanced (12px)</option>
+                      <option value="4px">Sharp Technical (4px)</option>
+                      <option value="22px">Bento Rounded (22px)</option>
+                    </select>
+                  </label>
+                  <label style="display:flex;flex-direction:column;gap:4px;font-size:0.78rem;font-weight:600;">
+                    <span>Card Shadow</span>
+                    <select id="customThemeShadow" style="padding:5px 8px;border-radius:6px;">
+                      <option value="soft">Soft Float</option>
+                      <option value="flat">Clean Flat</option>
+                      <option value="bold">Bold Offset</option>
+                    </select>
+                  </label>
+                  <label style="display:flex;flex-direction:column;gap:4px;font-size:0.78rem;font-weight:600;">
+                    <span>Sidebar Layout</span>
+                    <select id="customThemeSidebarPos" style="padding:5px 8px;border-radius:6px;">
+                      <option value="left">Left Docked</option>
+                      <option value="right">Right Docked</option>
+                      <option value="island">Floating Island</option>
                     </select>
                   </label>
                 </div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;">
-                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
                     <span>Background</span>
-                    <input type="color" id="customThemeBgColor" value="#F4F2EE" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                    <input type="color" id="customThemeBgColor" value="#F4F2EE" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
                   </label>
-                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
                     <span>Sidebar</span>
-                    <input type="color" id="customThemeSidebarColor" value="#1E293B" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                    <input type="color" id="customThemeSidebarColor" value="#1E293B" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
                   </label>
-                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
+                    <span>Card Surface</span>
+                    <input type="color" id="customThemeCardBgColor" value="#FFFFFF" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
                     <span>Accent</span>
-                    <input type="color" id="customThemeAccentColor" value="#0F766E" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                    <input type="color" id="customThemeAccentColor" value="#0F766E" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
                   </label>
-                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:600;">
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
                     <span>Borders</span>
-                    <input type="color" id="customThemeBorderColor" value="#64748B" style="width:36px;height:26px;padding:1px;border-radius:6px;cursor:pointer;" />
+                    <input type="color" id="customThemeBorderColor" value="#64748B" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
                   </label>
+                  <label style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1.5px solid var(--border,#cbd5e1);border-radius:8px;background:#fff;font-size:0.8rem;font-weight:600;color:#0f172a;cursor:pointer;">
+                    <span>Scrollbar</span>
+                    <input type="color" id="customThemeScrollColor" value="#3B82F6" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
+                  </label>
+                </div>
+                <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border,#cbd5e1);">
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                    <span style="font-size:0.78rem;font-weight:700;">Box / Card Colors (Each box cycles through your colors)</span>
+                    <button type="button" id="addCustomBoxColorBtn" class="button button--secondary" style="padding:3px 10px;font-size:0.75rem;">+ Add Color</button>
+                  </div>
+                  <div id="customBoxColorsList" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"></div>
                 </div>
               </div>
               <input type="hidden" id="colorPaletteSelect" value="" />
+            </div>
+
+            <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px dashed var(--border,#cbd5e1);">
+              <div>
+                <label for="topNavUiToggle" style="margin-bottom:2px;font-weight:700;">Nav UI (Top Navigation Bar)</label>
+                <div style="font-size:0.76rem;color:#64748b;">Switch between Sidebar and Top Horizontal Navigation across all themes</div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="topNavUiToggle" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px dashed var(--border,#cbd5e1);">
+              <div>
+                <label for="sidebarPatternToggle" style="margin-bottom:2px;font-weight:700;">Sidebar Pattern</label>
+                <div style="font-size:0.76rem;color:#64748b;">Enable or disable geometric pattern designs on the sidebar across all themes</div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="sidebarPatternToggle" />
+                <span class="slider"></span>
+              </label>
             </div>
           </div>
         </article>
@@ -352,8 +521,8 @@
   </div>
 
   <script src="js/app.js"></script>
-  <script src="js/nav.js"></script>
-  <script src="js/settings.js"></script>
+  <script src="js/nav.js?v=2.8"></script>
+  <script src="js/settings.js?v=4.8"></script>
 </body>
 </html>
 

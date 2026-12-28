@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Compliance Engine - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css?v=2.6" />
+  <link rel="stylesheet" href="css/style.css?v=2.8" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
@@ -80,19 +80,33 @@
             <button class="button button--secondary" onclick="window.location.href='cgmp-standards.html?tab=deviations'">Deviations</button>
           </div>
         </div>
-        <div class="card" style="padding:12px 14px;margin-bottom:16px;background:#f8fafc;width:fit-content;min-width:290px;max-width:420px;">
-          <div style="display:flex;flex-direction:column;gap:8px;width:270px;">
-            <select id="ceMedicineSelect" onchange="onCeMedicineChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.85rem;width:100%;">
-              <option value="">Select Medicine...</option>
-            </select>
-            <select id="ceFlowSelect" onchange="onCeFlowChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.85rem;width:100%;">
-              <option value="">Select Process Flow...</option>
-            </select>
-            <select id="ceStepSelect" onchange="onCeStepChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.85rem;width:100%;">
-              <option value="">Select Step...</option>
-            </select>
+        <div style="display:flex;align-items:stretch;gap:18px;flex-wrap:wrap;margin-bottom:16px;">
+          <div class="card" style="padding:14px 16px;background:#f8fafc;width:fit-content;min-width:290px;max-width:340px;margin-bottom:0;display:flex;flex-direction:column;justify-content:center;gap:8px;">
+            <div style="display:flex;flex-direction:column;gap:8px;width:270px;">
+              <select id="ceMedicineSelect" onchange="onCeMedicineChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.85rem;width:100%;">
+                <option value="">Select Medicine...</option>
+              </select>
+              <select id="ceFlowSelect" onchange="onCeFlowChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.85rem;width:100%;">
+                <option value="">Select Process Flow...</option>
+              </select>
+              <select id="ceStepSelect" onchange="onCeStepChange(this.value)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:0.85rem;width:100%;">
+                <option value="">Select Step...</option>
+              </select>
+            </div>
+            <div id="ceStepSensorsBadge" style="font-size:0.74rem;color:#475569;font-weight:600;"></div>
+          </div>
+          <div class="card" id="cePieChartCard" style="flex:1;min-width:300px;padding:14px 18px;margin-bottom:0;display:none;flex-direction:column;justify-content:center;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong style="font-size:0.88rem;color:#0f172a;">Compliance Report Distribution</strong>
+              <span id="cePieChartTotalBadge" style="font-size:0.74rem;font-weight:700;color:#475569;">0 Total</span>
+            </div>
+            <div id="cePieChartBody" style="display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap;"></div>
           </div>
         </div>
+        <div id="ceSelectPromptMsg" class="card" style="padding:28px 20px;text-align:center;color:#475569;font-size:0.9rem;border:1.5px dashed #94a3b8;background:#f8fafc;margin-bottom:16px;">
+          Please select a <strong>Medicine</strong>, <strong>Process Flow</strong>, and <strong>Step</strong> above to evaluate compliance for that step's integrated sensors.
+        </div>
+        <div id="ceReportContentWrap" style="display:none;">
         <div class="filter-buttons">
           <button class="filter-button active" data-filter="all" onclick="setComplianceFilter('all')">All</button>
           <button class="filter-button" data-filter="PASS" onclick="setComplianceFilter('PASS')">Pass</button>
@@ -127,6 +141,7 @@
             </thead>
             <tbody></tbody>
           </table>
+        </div>
         </div>
       </section>
 
@@ -169,8 +184,8 @@
   <div id="modalPanel" class="modal hidden"></div>
 
   <script src="js/app.js?v=2.2"></script>
-  <script src="js/compliance.js?v=2.2"></script>
-  <script src="js/nav.js?v=2.2"></script>
+  <script src="js/compliance.js?v=2.8"></script>
+  <script src="js/nav.js?v=2.8"></script>
 </body>
 </html>
 

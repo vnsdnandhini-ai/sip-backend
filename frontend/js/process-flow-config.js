@@ -723,13 +723,23 @@
     ].join('');
 
     const sensorSet = new Set(existing ? existing.integratedSensorIds || [] : []);
+    const usedInOtherSteps = new Set();
+    draftSteps.forEach((st, idx) => {
+      if (idx === stepIndex) return;
+      (st.integratedSensorIds || []).forEach((sid) => usedInOtherSteps.add(sid));
+    });
+    const availablePfSensors = pfSensors.filter((s) => !usedInOtherSteps.has(s.id) || sensorSet.has(s.id));
+
     const sensorCheckboxes =
       pfSensors.length === 0
         ? '<div style="color:#94a3b8;font-size:0.84rem;">No sensors registered yet (add sensors on Sensor Data Entry).</div>'
-        : pfSensors
+        : availablePfSensors.length === 0
+          ? '<div style="color:#64748b;font-size:0.84rem;">All registered sensors are already integrated into other process stages. Disconnect a sensor from its stage to reassign it.</div>'
+          : availablePfSensors
             .map((s) => {
-              const st = s.connectionStatus || 'Not Tested';
-              const stColor = st === 'Connected' ? '#16a34a' : st === 'Error' || st === 'Disconnected' ? '#dc2626' : '#64748b';
+              const isActive = s.connectionStatus === 'Connected' || s.connectionStatus === 'Active';
+              const st = isActive ? 'Active' : 'Inactive';
+              const stColor = isActive ? '#16a34a' : '#64748b';
               return `
                 <div class="pf-checkbox-item" style="justify-content:space-between;width:100%;">
                   <label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;">
@@ -828,17 +838,53 @@
           <textarea id="pfStepDescInput" rows="2" placeholder="Describe process actions or controls...">${esc(existing ? existing.description : '')}</textarea>
         </div>
         <div class="form-group" style="grid-column:1/-1;">
-          <label>Integrate Sensors at This Step</label>
-          <div class="pf-checkbox-list">${sensorCheckboxes}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
+            <label style="margin:0;">Integrate Sensors at This Step</label>
+            <div class="search-wrapper" style="max-width:210px;margin:0;">
+              <input type="search" id="pfStepSensorSearch" placeholder="Search..." oninput="window.filterPfStepCheckboxList('pfStepSensorList', this.value)" style="width:200px;padding:5px 10px 5px 30px;font-size:0.8rem;" />
+            </div>
+          </div>
+          <div id="pfStepSensorList" class="pf-checkbox-list">${sensorCheckboxes}</div>
         </div>
         <div class="form-group" style="grid-column:1/-1;">
-          <label>Raw Materials Used in This Step</label>
-          <div class="pf-checkbox-list">${rmCheckboxes}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
+            <label style="margin:0;">Raw Materials Used in This Step</label>
+            <div class="search-wrapper" style="max-width:210px;margin:0;">
+              <input type="search" id="pfStepRmSearch" placeholder="Search..." oninput="window.filterPfStepCheckboxList('pfStepRmList', this.value)" style="width:200px;padding:5px 10px 5px 30px;font-size:0.8rem;" />
+            </div>
+          </div>
+          <div id="pfStepRmList" class="pf-checkbox-list">${rmCheckboxes}</div>
         </div>
       </form>`,
       existing ? 'Update Step' : 'Add Step',
       () => submitStepForm(stepIndex)
     );
+  };
+
+  window.filterPfStepCheckboxList = function filterPfStepCheckboxList(listId, rawQuery) {
+    const list = document.getElementById(listId);
+    if (!list) return;
+    const q = String(rawQuery || '').trim().toLowerCase();
+    const items = list.querySelectorAll('.pf-checkbox-item');
+    let visibleCount = 0;
+    items.forEach((item) => {
+      const match = !q || (item.textContent || '').toLowerCase().includes(q);
+      item.style.display = match ? '' : 'none';
+      if (match) visibleCount += 1;
+    });
+    let emptyEl = list.querySelector('.pf-search-empty');
+    if (visibleCount === 0 && items.length > 0) {
+      if (!emptyEl) {
+        emptyEl = document.createElement('div');
+        emptyEl.className = 'pf-search-empty';
+        emptyEl.style.cssText = 'color:#64748b;font-size:0.82rem;padding:4px 2px;';
+        emptyEl.textContent = 'No matching items.';
+        list.appendChild(emptyEl);
+      }
+      emptyEl.style.display = '';
+    } else if (emptyEl) {
+      emptyEl.style.display = 'none';
+    }
   };
 
   window.onPfStepPresetSelect = function onPfStepPresetSelect(sel) {
@@ -863,23 +909,46 @@
       badge.style.color = '#0284c7';
     }
     const base = getApiBase();
+    const sensorObj = pfSensors.find((s) => s.id === sensorId) || {};
     try {
-      const res = await fetch(`${base}/api/sensor-master/${encodeURIComponent(sensorId)}/test`, { method: 'POST' });
+      const res = await fetch(`${base}/api/sensor-master/${encodeURIComponent(sensorId)}/test-connection`, { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       const updated = data.sensor || data;
-      const st = updated.connectionStatus || (res.ok ? 'Connected' : 'Error');
+      const rawStatus = updated.connectionStatus || (res.ok ? 'Connected' : 'Error');
+      const isActive = rawStatus === 'Connected' || rawStatus === 'Active';
       const idx = pfSensors.findIndex((s) => s.id === sensorId);
       if (idx !== -1 && updated.id) pfSensors[idx] = { ...pfSensors[idx], ...updated };
       if (badge) {
-        const stColor = st === 'Connected' ? '#16a34a' : st === 'Error' || st === 'Disconnected' ? '#dc2626' : '#64748b';
-        badge.textContent = st;
+        const stColor = isActive ? '#16a34a' : '#dc2626';
+        badge.textContent = isActive ? 'Active' : 'Inactive';
         badge.style.color = stColor;
         badge.style.background = `${stColor}14`;
-        badge.title = updated.lastError || (updated.lastReadingValue !== null && updated.lastReadingValue !== undefined ? `Reading: ${updated.lastReadingValue}` : '');
+      }
+      const sInfo = { ...sensorObj, ...updated };
+      const hasSample = sInfo.lastReadingValue !== null && sInfo.lastReadingValue !== undefined && sInfo.lastReadingValue !== '';
+      const sampleText = hasSample
+        ? `${sInfo.lastReadingValue} ${sInfo.lastReadingUnit || sInfo.measurementUnit || ''}`.trim()
+        : 'No sample data received';
+      let resultEl = document.getElementById(`pfSensTestResult_${sensorId}`);
+      if (!resultEl && badge && badge.closest('.pf-checkbox-item')) {
+        resultEl = document.createElement('div');
+        resultEl.id = `pfSensTestResult_${sensorId}`;
+        resultEl.style.cssText = 'width:100%;margin-top:6px;padding:8px 10px;border-radius:8px;font-size:0.78rem;background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;';
+        badge.closest('.pf-checkbox-item').style.flexWrap = 'wrap';
+        badge.closest('.pf-checkbox-item').appendChild(resultEl);
+      }
+      if (resultEl) {
+        resultEl.style.borderColor = isActive ? '#86efac' : '#fca5a5';
+        resultEl.style.background = isActive ? '#f0fdf4' : '#fef2f2';
+        resultEl.innerHTML = `
+          <div><strong>Connection Test:</strong> ${esc(sInfo.protocol || 'HTTP REST')} → <code>${esc(sInfo.addressPort || 'No address configured')}</code></div>
+          <div><strong>Status:</strong> <span style="color:${isActive ? '#15803d' : '#b91c1c'};font-weight:700;">${isActive ? 'Active (Connected)' : 'Inactive (Unreachable)'}</span> • <strong>Sample Data:</strong> ${esc(sampleText)}</div>
+          ${!isActive && sInfo.lastError ? `<div style="color:#b91c1c;margin-top:2px;"><strong>Reason:</strong> ${esc(sInfo.lastError)}</div>` : ''}
+        `;
       }
     } catch (err) {
       if (badge) {
-        badge.textContent = 'Error';
+        badge.textContent = 'Inactive';
         badge.style.color = '#dc2626';
       }
     }

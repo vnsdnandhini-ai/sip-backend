@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Process Workflow & Monitoring - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css?v=2.6" />
+  <link rel="stylesheet" href="css/style.css?v=2.8" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -100,9 +100,12 @@
           <div id="pfStepConfigWorkspace" class="pf-step-workspace hidden"></div>
         </div>
 
-        <div style="display:flex;justify-content:flex-start;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
-          <button class="button button--secondary" onclick="window.location.href='sensors.html'">
-            ← Back to Sensor Data Entry
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
+          <button class="button button--secondary" onclick="window.location.href='batches.html'">
+            ← Back to Batch Management
+          </button>
+          <button class="button button--primary" onclick="window.location.href='sensors.html'">
+            Proceed to Sensor Data Entry →
           </button>
         </div>
       </section>
@@ -117,8 +120,8 @@
   <div class="modal hidden" id="coaModalPanel" style="max-width: 800px;"></div>
 
   <script src="js/app.js?v=2.6"></script>
-  <script src="js/nav.js?v=2.6"></script>
-  <script src="js/process-flow-config.js?v=1.1"></script>
+  <script src="js/nav.js?v=2.8"></script>
+  <script src="js/process-flow-config.js?v=1.2"></script>
 </body>
 </html>
 

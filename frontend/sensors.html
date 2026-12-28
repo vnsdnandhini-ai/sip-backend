@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sensor Data Entry - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css?v=2.6" />
+  <link rel="stylesheet" href="css/style.css?v=2.9" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
@@ -63,9 +63,6 @@
           <h2 id="pageTitle">Sensor Data Entry</h2>
         </div>
         <div class="topbar-right">
-          <div class="search-wrapper">
-            <input id="sensorSearchInput" type="search" placeholder="Search sensors, stages, parameters..." oninput="renderSensorsTable()" />
-          </div>
           <button class="button button--secondary" id="signOutButton">Sign Out</button>
         </div>
       </header>
@@ -73,8 +70,8 @@
       <section class="content-section">
         <!-- Milestone 2: Sensor & Data Configuration -->
         <div id="sensorConfigPanel">
-          <!-- Compact Configuration Summary + Add Sensor -->
-          <div class="pf-section-block" style="margin-bottom: 22px;">
+          <!-- Compact Configuration Summary + Add Sensor (Clean KPI Row, no outer box) -->
+          <div class="pf-section-block" style="margin-bottom: 18px;">
             <div class="pf-block-header" style="margin-bottom: 12px;">
               <h4>Configuration Summary</h4>
               <button type="button" class="button button--primary" onclick="openSensorMasterModal()">+ Add Sensor</button>
@@ -82,44 +79,50 @@
             <div id="scSummaryGrid" class="sc-summary-grid"></div>
           </div>
 
-          <!-- Registered Sensors (Compact Aesthetic Grid like Medicine Entry) -->
-          <div class="pf-section-block">
-            <div class="pf-block-header">
-              <h4>Registered Sensors <span id="scSensorMasterCount" class="pf-count-pill">0</span></h4>
-            </div>
-            <div id="scSensorMasterGrid" class="medicine-hierarchy-container"></div>
-          </div>
-
-          <!-- Process Steps -->
-          <div class="pf-section-block" id="scProcessStepsBlock" style="margin-top: 24px;">
-            <div class="pf-block-header" style="margin-bottom: 12px; gap: 12px; flex-wrap: wrap;">
-              <h4>Process Steps <span id="scStepCountBadge" class="pf-count-pill">0</span></h4>
-              <div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;">
-                <select id="scMedicineSelect" onchange="onScMedicineChange(this.value)" style="width:auto;max-width:165px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.8rem;">
-                  <option value="">Medicine</option>
-                </select>
-                <select id="scComboSelect" onchange="onScComboChange(this.value)" style="width:auto;max-width:165px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.8rem;">
-                  <option value="">Combination</option>
-                </select>
-                <select id="scFlowSelect" onchange="onScFlowChange(this.value)" style="width:auto;max-width:155px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.8rem;">
-                  <option value="">Process Flow</option>
-                </select>
+          <!-- Unified Sensors & Process Steps Card -->
+          <div class="card" style="padding: 18px 20px; margin-bottom: 16px;">
+            <!-- Registered Sensors -->
+            <div class="pf-section-block" style="margin-bottom: 0;">
+              <div class="pf-block-header" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <h4>Registered Sensors <span id="scSensorMasterCount" class="pf-count-pill">0</span></h4>
+                <div class="search-wrapper" style="max-width:220px;margin:0;">
+                  <input type="search" id="scSensorSearchInput" placeholder="Search..." oninput="if(window.filterRegisteredSensors) window.filterRegisteredSensors(this.value)" style="width:210px;padding:6px 12px 6px 32px;font-size:0.82rem;" />
+                </div>
               </div>
+              <div id="scSensorMasterGrid" class="medicine-hierarchy-container"></div>
             </div>
-            <div id="scStepsContainer" class="sc-flow-sequence"></div>
+
+            <!-- Process Steps -->
+            <div class="pf-section-block" id="scProcessStepsBlock" style="margin-top: 20px; padding-top: 18px; border-top: 1px solid #e2e8f0;">
+              <div class="pf-block-header" style="margin-bottom: 12px; gap: 12px; flex-wrap: wrap;">
+                <h4>Process Steps <span id="scStepCountBadge" class="pf-count-pill">0</span></h4>
+                <div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;">
+                  <select id="scMedicineSelect" class="sc-filter-select" onchange="onScMedicineChange(this.value)" style="max-width:170px;">
+                    <option value="">Medicine</option>
+                  </select>
+                  <select id="scComboSelect" class="sc-filter-select" onchange="onScComboChange(this.value)" style="max-width:170px;">
+                    <option value="">Combination</option>
+                  </select>
+                  <select id="scFlowSelect" class="sc-filter-select" onchange="onScFlowChange(this.value)" style="max-width:160px;">
+                    <option value="">Process Flow</option>
+                  </select>
+                </div>
+              </div>
+              <div id="scStepsContainer" class="sc-flow-sequence"></div>
+            </div>
           </div>
 
           <!-- Selected Step Workspace (appears cleanly when a step is clicked) -->
-          <div id="scStepWorkspace" class="sc-step-workspace hidden"></div>
+          <div id="scStepWorkspace" class="card sc-step-workspace hidden"></div>
         </div>
 
         <!-- Workflow Step Navigator Footer -->
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:12px;">
-          <button class="button button--secondary" onclick="window.location.href='batches.html'">
-            ← Back to Batch Management
+          <button class="button button--secondary" onclick="window.location.href='manufacturing-process.html'">
+            ← Back to Process Workflow
           </button>
-          <button class="button button--primary" onclick="window.location.href='manufacturing-process.html'">
-            Proceed to Process Workflow →
+          <button class="button button--primary" onclick="window.location.href='process-monitoring.html'">
+            Proceed to Live Monitoring →
           </button>
         </div>
       </section>
@@ -151,9 +154,9 @@
   <div id="modalPanel" class="modal hidden"></div>
 
   <script src="js/app.js?v=2.6"></script>
-  <script src="js/nav.js?v=2.6"></script>
+  <script src="js/nav.js?v=2.8"></script>
   <script src="js/sensors.js?v=2.6"></script>
-  <script src="js/sensor-config.js?v=1.0"></script>
+  <script src="js/sensor-config.js?v=1.2"></script>
 </body>
 </html>
 

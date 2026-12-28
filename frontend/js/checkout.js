@@ -2,6 +2,17 @@ let checkoutConditionsCache = [];
 let monitoringPointsForDropdown = [];
 let regulatoryRulesForDropdown = [];
 
+let registeredSensorParamsCache = [];
+
+const DEFAULT_SEEDED_CONDITION_PARAMS = new Set([
+  'Surface Blemish / Defect Area',
+  'Foliar Chlorophyll Index (ExG)',
+  'Visible Atmospherically Resistant Index (VARI)',
+  'Green Leaf Index (GLI)',
+  'Brownness / Necrosis Index (BNI)',
+  'Horsfall-Barratt Severity Grade',
+]);
+
 async function loadCheckoutConditions() {
   try {
     let state = null;
@@ -11,7 +22,73 @@ async function loadCheckoutConditions() {
       const response = await fetch(`${BACKEND_URL}/api/state`);
       state = await response.json();
     }
-    checkoutConditionsCache = (state && state.checkoutConditions) || [];
+
+    let sensors = [];
+    try {
+      const sRes = await fetch(`${BACKEND_URL}/api/sensor-master`);
+      if (sRes.ok) sensors = await sRes.json();
+      if (!Array.isArray(sensors)) sensors = [];
+    } catch (e) {
+      sensors = [];
+    }
+
+    const sensorConditions = [];
+    const paramNames = new Set();
+    sensors.forEach((s) => {
+      const list = Array.isArray(s.parameters) && s.parameters.length > 0
+        ? s.parameters
+        : (s.measurementParameter ? [{ parameterName: s.measurementParameter, unit: s.measurementUnit || '' }] : []);
+      list.forEach((p, idx) => {
+        const pName = p.parameterName || s.measurementParameter || 'Sensor Parameter';
+        paramNames.add(pName);
+        const hasMin = p.minLimit !== null && p.minLimit !== undefined && p.minLimit !== '';
+        const hasMax = p.maxLimit !== null && p.maxLimit !== undefined && p.maxLimit !== '';
+        const unitSuffix = (p.unit || s.measurementUnit) ? ` ${p.unit || s.measurementUnit}` : '';
+        let acceptance = 'Configured in Sensor';
+        let warning = 'Near Limit';
+        let critical = 'Out of Limit';
+        if (hasMin && hasMax) {
+          acceptance = `${p.minLimit}-${p.maxLimit}${unitSuffix}`;
+          warning = `Near ${p.minLimit} / ${p.maxLimit}${unitSuffix}`;
+          critical = `<${p.minLimit} or >${p.maxLimit}${unitSuffix}`;
+        } else if (hasMin) {
+          acceptance = `>=${p.minLimit}${unitSuffix}`;
+          critical = `<${p.minLimit}${unitSuffix}`;
+        } else if (hasMax) {
+          acceptance = `<=${p.maxLimit}${unitSuffix}`;
+          critical = `>${p.maxLimit}${unitSuffix}`;
+        }
+        sensorConditions.push({
+          id: `sensor-cond-${s.id}-${p.id || idx}`,
+          isSensorCondition: true,
+          sensorId: s.id,
+          parameter: pName,
+          applicableLocations: `${s.sensorName || 'Sensor'} (${s.sensorCode || ''})`,
+          acceptance,
+          warning,
+          critical,
+          action: 'Verify sensor reading & alert QA',
+          updatedAt: s.updatedAt || s.createdAt || '',
+        });
+      });
+    });
+    registeredSensorParamsCache = Array.from(paramNames);
+
+    const rawStateConditions = (state && state.checkoutConditions) || [];
+    const customStateConditions = rawStateConditions.filter((c) => !DEFAULT_SEEDED_CONDITION_PARAMS.has(c.parameter));
+
+    // If the user already saved/edited a condition for a sensor parameter + location, prefer the saved one
+    const savedKeySet = new Set(
+      customStateConditions.map((c) => `${String(c.parameter || '').toLowerCase()}||${String(c.applicableLocations || '').toLowerCase()}`)
+    );
+    const remainingSensorConditions = sensorConditions.filter(
+      (sc) => !savedKeySet.has(`${String(sc.parameter || '').toLowerCase()}||${String(sc.applicableLocations || '').toLowerCase()}`)
+    );
+
+    checkoutConditionsCache = (sensorConditions.length > 0 || customStateConditions.length > 0)
+      ? [...customStateConditions, ...remainingSensorConditions]
+      : rawStateConditions;
+
     monitoringPointsForDropdown = (state && state.monitoringPoints) || [];
     regulatoryRulesForDropdown = (state && state.regulatoryRules) || [];
     appState.checkoutConditions = checkoutConditionsCache;
@@ -42,10 +119,18 @@ function openConditionForm(id = null) {
     .map((r) => `<option value="${r.id}" ${condition.regulatoryRuleId === r.id ? 'selected' : ''}>${r.name}</option>`)
     .join('');
 
+  const sensorParamDatalist = registeredSensorParamsCache
+    .map((p) => `<option value="${p}"></option>`)
+    .join('');
+
   openModal(
     id ? 'Edit Checkout Condition' : 'Add Checkout Condition',
     `<form id="checkoutForm" class="panel-form">
-      <div class="form-group"><label>Parameter *</label><input id="conditionParameter" type="text" value="${condition.parameter}" placeholder="e.g. Temperature" required/></div>
+      <div class="form-group">
+        <label>Parameter *</label>
+        <input id="conditionParameter" list="sensorParamSuggestions" type="text" value="${condition.parameter}" placeholder="Select or type sensor parameter..." required/>
+        <datalist id="sensorParamSuggestions">${sensorParamDatalist}</datalist>
+      </div>
       <div class="form-group">
         <label>Applicable Location</label>
         <input id="conditionLocation" type="text" value="${condition.applicableLocations || ''}" placeholder="e.g. Line 1 - Granulation (optional)" />
@@ -73,6 +158,30 @@ function openConditionForm(id = null) {
     () => submitConditionForm(id)
   );
 }
+function getConditionTimestampMap() {
+  try { return JSON.parse(localStorage.getItem('sipConditionTimestamps') || '{}') || {}; } catch (e) { return {}; }
+}
+
+function saveConditionTimestamp(id, parameter, applicableLocations) {
+  const map = getConditionTimestampMap();
+  const nowIso = new Date().toISOString();
+  if (id) map[String(id)] = nowIso;
+  const key = `${String(parameter || '').toLowerCase()}||${String(applicableLocations || '').toLowerCase()}`;
+  map[key] = nowIso;
+  try { localStorage.setItem('sipConditionTimestamps', JSON.stringify(map)); } catch (e) {}
+  return nowIso;
+}
+
+function getResolvedConditionTimestamp(condition) {
+  const map = getConditionTimestampMap();
+  const key = `${String(condition.parameter || '').toLowerCase()}||${String(condition.applicableLocations || '').toLowerCase()}`;
+  const raw = map[String(condition.id)] || map[key] || condition.updatedAt || condition.created_at || condition.createdAt || '';
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 async function submitConditionForm(id) {
   const parameter = document.getElementById('conditionParameter').value.trim();
   const applicableLocations = document.getElementById('conditionLocation')?.value.trim() || '';
@@ -90,8 +199,10 @@ async function submitConditionForm(id) {
 
   const payload = { parameter, applicableLocations, acceptance, warning, critical, action, monitoringPointId: monitoringPointId || null, regulatoryRuleId: regulatoryRuleId || null };
 
+  const isVirtualSensorCond = id && String(id).startsWith('sensor-cond-');
+
   try {
-    if (id) {
+    if (id && !isVirtualSensorCond) {
       await fetch(`${BACKEND_URL}/api/conditions/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -104,6 +215,7 @@ async function submitConditionForm(id) {
         body: JSON.stringify(payload),
       });
     }
+    saveConditionTimestamp(id, parameter, applicableLocations);
     recordAudit(id ? 'Checkout Condition Updated' : 'Checkout Condition Added', 'Checkout Condition Management');
     closeModal();
     await refreshCheckoutTable();
@@ -149,10 +261,10 @@ async function duplicateCondition(id) {
 }
 
 function exportConditionsToCsv() {
-  const rows = [['Parameter', 'Monitoring Point', 'Acceptance', 'Warning', 'Critical', 'Corrective Action']];
+  const rows = [['Parameter', 'Monitoring Point', 'Acceptance', 'Warning', 'Critical', 'Corrective Action', 'Timestamp']];
   checkoutConditionsCache.forEach((c) => {
     const mpName = monitoringPointsForDropdown.find((mp) => mp.id === c.monitoringPointId)?.name || 'Global';
-    rows.push([c.parameter, mpName, c.acceptance, c.warning, c.critical, c.action || '']);
+    rows.push([c.parameter, mpName, c.acceptance, c.warning, c.critical, c.action || '', getResolvedConditionTimestamp(c)]);
   });
   const csvContent = rows.map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -241,7 +353,7 @@ function renderCheckoutRows(conditions) {
   tbody.innerHTML = '';
 
   if (conditions.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:20px;">No checkout conditions defined yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:20px;">No checkout conditions defined yet.</td></tr>`;
     return;
   }
 
@@ -257,19 +369,24 @@ function renderCheckoutRows(conditions) {
       ? `<span style="background:#7c3aed1a;color:#7c3aed;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${ruleName}</span>`
       : `<span style="color:#94a3b8;font-size:0.8rem;">-</span>`;
 
+    const actionsHtml = condition.isSensorCondition
+      ? `<button type="button" class="table-action-button" onclick="openConditionForm('${condition.id}')">Edit</button>
+         <button type="button" class="table-action-button" onclick="window.location.href='sensors.html'">Sensors</button>`
+      : `${createRowActions(condition.id, 'condition')}
+        <button class="table-action-button" onclick="duplicateCondition('${condition.id}')">Duplicate</button>`;
+
+    const tsLabel = getResolvedConditionTimestamp(condition);
     const row = document.createElement('tr');
     row.innerHTML = `
-      <td>${condition.parameter}</td>
+      <td><strong>${condition.parameter}</strong></td>
       <td>${mpBadge}</td>
       <td>${ruleBadge}</td>
       <td>${condition.acceptance}</td>
       <td>${condition.warning}</td>
       <td>${condition.critical}</td>
       <td>${condition.action || '-'}</td>
-      <td>
-        ${createRowActions(condition.id, 'condition')}
-        <button class="table-action-button" onclick="duplicateCondition('${condition.id}')">Duplicate</button>
-      </td>`;
+      <td style="font-size:0.8rem;color:#475569;white-space:nowrap;">${tsLabel}</td>
+      <td>${actionsHtml}</td>`;
     tbody.appendChild(row);
   });
 }

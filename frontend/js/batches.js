@@ -448,9 +448,131 @@ function renderMedicineHierarchy() {
       `;
     })
     .join('');
+
+  renderBatchSummaryTable(filtered);
+}
+
+function renderBatchSummaryTable(medicinesList) {
+  const host = document.getElementById('batchSummaryTableContainer');
+  if (!host) return;
+  const list = Array.isArray(medicinesList) ? medicinesList : medicinesCache;
+
+  const rows = [];
+  let totalRmBatches = 0;
+  list.forEach((med) => {
+    const medLabel = `${med.medicineName || 'Medicine'}${med.medicineId ? ` (${med.medicineId})` : ''}`;
+    (med.rawMaterials || []).forEach((rm) => {
+      const rmBatches = sortBatchesNewestFirst(rm.batches || [], `rmb:${rm.id}`);
+      totalRmBatches += rmBatches.length;
+      const latest = rmBatches[0] || null;
+      const latestKey = latest ? `rmb:${latest.id || latest.batchNumber}` : '';
+      const latestTsRaw = latest ? getBatchTimestampRaw(latest, latestKey) : '';
+      rows.push({
+        medicinePk: med.id,
+        medicineLabel: medLabel,
+        materialName: rm.materialName || 'Raw Material',
+        materialCode: rm.materialCode || rm.code || '',
+        spec: rm.specification || rm.grade || '-',
+        batchCount: rmBatches.length,
+        latestBatchNo: latest ? (latest.batchNumber || '-') : '—',
+        supplier: latest ? (latest.supplierName || '') : '',
+        status: latest ? (latest.qcStatus || latest.status || 'Pending') : 'No Batches',
+        tsRaw: latestTsRaw,
+        tsLabel: latest ? formatBatchTimestamp(latest, latestKey) : '—',
+      });
+    });
+  });
+
+  host.innerHTML = `
+    <div class="data-table-wrapper" style="padding:18px 20px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+        <div>
+          <h3 style="margin:0;font-size:1.05rem;">Raw Material Summary</h3>
+          <div style="font-size:0.8rem;color:#64748b;margin-top:2px;">${rows.length} Raw Material${rows.length !== 1 ? 's' : ''} • ${totalRmBatches} Batch${totalRmBatches !== 1 ? 'es' : ''} Recorded</div>
+        </div>
+      </div>
+      ${rows.length === 0 ? `
+        <div style="text-align:center;padding:24px;color:#64748b;font-size:0.86rem;border:1px dashed #cbd5e1;border-radius:10px;">
+          No raw materials registered yet. Click a medicine card above to add raw materials.
+        </div>
+      ` : `
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%;border-collapse:collapse;">
+            <thead>
+              <tr>
+                <th>Raw Material</th>
+                <th>Medicine</th>
+                <th>Specification / Grade</th>
+                <th>Batches</th>
+                <th>Latest Batch</th>
+                <th>Status</th>
+                <th>Last Updated</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map((r) => `
+                <tr>
+                  <td style="font-weight:700;">
+                    ${escapeHtml(r.materialName)}
+                    ${r.materialCode ? `<span style="font-family:monospace;font-size:0.75rem;color:#64748b;margin-left:6px;">(${escapeHtml(r.materialCode)})</span>` : ''}
+                  </td>
+                  <td style="font-weight:600;">${escapeHtml(r.medicineLabel)}</td>
+                  <td>${escapeHtml(r.spec)}</td>
+                  <td>
+                    <span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:700;">${r.batchCount}</span>
+                  </td>
+                  <td style="font-family:monospace;font-size:0.82rem;">
+                    ${escapeHtml(r.latestBatchNo)}${r.supplier ? `<div style="font-family:inherit;font-size:0.74rem;color:#64748b;">${escapeHtml(r.supplier)}</div>` : ''}
+                  </td>
+                  <td>${r.batchCount > 0 ? statusBadge(r.status) : '<span class="badge" style="background:#f1f5f9;color:#64748b;">No Batches</span>'}</td>
+                  <td style="font-size:0.8rem;color:#64748b;white-space:nowrap;">${escapeHtml(r.tsLabel)}</td>
+                  <td>
+                    <button type="button" class="button button--secondary" onclick="openMedicineDetailPopup('${escapeHtml(r.medicinePk)}')" style="padding:4px 10px;font-size:0.76rem;">View</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
+    </div>
+  `;
 }
 
 let activeDetailMedicineId = null;
+
+function getBatchTimestampMap() {
+  try { return JSON.parse(localStorage.getItem('sipBatchTimestamps') || '{}') || {}; } catch (e) { return {}; }
+}
+
+function saveBatchTimestamp(key) {
+  if (!key) return;
+  const map = getBatchTimestampMap();
+  map[String(key)] = new Date().toISOString();
+  try { localStorage.setItem('sipBatchTimestamps', JSON.stringify(map)); } catch (e) {}
+}
+
+function getBatchTimestampRaw(b, fallbackKey) {
+  const map = getBatchTimestampMap();
+  return (b && (b.updatedAt || b.createdAt || b.created_at)) || (b && b.id && map[String(b.id)]) || (fallbackKey && map[String(fallbackKey)]) || '';
+}
+
+function formatBatchTimestamp(b, fallbackKey) {
+  const raw = getBatchTimestampRaw(b, fallbackKey);
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function sortBatchesNewestFirst(list, keyPrefix) {
+  return (list || []).slice().sort((a, b) => {
+    const ta = new Date(getBatchTimestampRaw(a, `${keyPrefix}:${a.batchNumber || a.productionBatchNumber || ''}`) || a.manufacturingDate || 0).getTime() || 0;
+    const tb = new Date(getBatchTimestampRaw(b, `${keyPrefix}:${b.batchNumber || b.productionBatchNumber || ''}`) || b.manufacturingDate || 0).getTime() || 0;
+    return tb - ta;
+  });
+}
 
 function buildMedicineDetailHtml(med) {
   const rawMaterials = med.rawMaterials || [];
@@ -461,9 +583,11 @@ function buildMedicineDetailHtml(med) {
       ? `<div class="hierarchy-empty-note">No raw materials added yet.</div>`
       : rawMaterials
           .map((rm) => {
-            const batches = rm.batches || [];
+            const allBatches = sortBatchesNewestFirst(rm.batches || [], `rm:${rm.id}`);
+            const recentBatches = allBatches.slice(0, 3);
+            const olderCount = allBatches.length - recentBatches.length;
             const batchesHtml =
-              batches.length === 0
+              allBatches.length === 0
                 ? `<div class="hierarchy-empty-note">No batches recorded for ${escapeHtml(rm.materialName)}.</div>`
                 : `
                   <div class="data-table-wrapper" style="margin-top:8px;">
@@ -475,11 +599,12 @@ function buildMedicineDetailHtml(med) {
                           <th>Quantity</th>
                           <th>Mfg Date</th>
                           <th>Expiry Date</th>
+                          <th>Timestamp</th>
                           <th>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
-                        ${batches
+                        ${recentBatches
                           .map(
                             (b) => `
                               <tr>
@@ -488,6 +613,7 @@ function buildMedicineDetailHtml(med) {
                                 <td>${escapeHtml(b.batchQuantity || '-')}</td>
                                 <td>${escapeHtml(b.manufacturingDate || '-')}</td>
                                 <td>${escapeHtml(b.expiryDate || '-')}</td>
+                                <td style="font-size:0.78rem;color:#475569;white-space:nowrap;">${escapeHtml(formatBatchTimestamp(b, `rm:${rm.id}:${b.batchNumber}`))}</td>
                                 <td style="white-space:nowrap;">
                                   <button type="button" class="table-action-button" title="Edit Batch" onclick="openRmBatchModal('${escapeHtml(med.id)}','${escapeHtml(rm.id)}','${escapeHtml(b.id)}')">&#9998;</button>
                                   <button type="button" class="table-action-button danger" title="Delete Batch" onclick="deleteRmBatch('${escapeHtml(b.id)}')">&#128465;</button>
@@ -498,6 +624,9 @@ function buildMedicineDetailHtml(med) {
                           .join('')}
                       </tbody>
                     </table>
+                  </div>
+                  <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+                    <button type="button" onclick="openRmBatchHistoryModal('${escapeHtml(med.id)}','${escapeHtml(rm.id)}')" style="background:none;border:none;color:var(--primary,#2563eb);font-size:0.78rem;font-weight:600;cursor:pointer;padding:2px 4px;text-decoration:underline;text-underline-offset:3px;">${olderCount > 0 ? `Show Old History (${allBatches.length} total • +${olderCount} older)` : 'Show Old History'}</button>
                   </div>
                 `;
 
@@ -525,8 +654,12 @@ function buildMedicineDetailHtml(med) {
           })
           .join('');
 
+  const sortedProdBatches = sortBatchesNewestFirst(prodBatches, `pb:${med.id}`);
+  const recentProdBatches = sortedProdBatches.slice(0, 3);
+  const olderProdCount = sortedProdBatches.length - recentProdBatches.length;
+
   const prodBatchesHtml =
-    prodBatches.length === 0
+    sortedProdBatches.length === 0
       ? `<div class="hierarchy-empty-note">No production batches registered yet.</div>`
       : `
         <div class="data-table-wrapper">
@@ -537,11 +670,12 @@ function buildMedicineDetailHtml(med) {
                 <th>Target Qty</th>
                 <th>Mfg Date</th>
                 <th>Expiry Date</th>
+                <th>Timestamp</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              ${prodBatches
+              ${recentProdBatches
                 .map(
                   (pb) => `
                     <tr>
@@ -549,6 +683,7 @@ function buildMedicineDetailHtml(med) {
                       <td>${escapeHtml(pb.targetQuantity || '-')}</td>
                       <td>${escapeHtml(pb.manufacturingDate || '-')}</td>
                       <td>${escapeHtml(pb.expiryDate || '-')}</td>
+                      <td style="font-size:0.78rem;color:#475569;white-space:nowrap;">${escapeHtml(formatBatchTimestamp(pb, `pb:${med.id}:${pb.productionBatchNumber}`))}</td>
                       <td style="white-space:nowrap;">
                         ${
                           pb.linkedProjectId
@@ -565,6 +700,9 @@ function buildMedicineDetailHtml(med) {
                 .join('')}
             </tbody>
           </table>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+          <button type="button" onclick="openProdBatchHistoryModal('${escapeHtml(med.id)}')" style="background:none;border:none;color:var(--primary,#2563eb);font-size:0.78rem;font-weight:600;cursor:pointer;padding:2px 4px;text-decoration:underline;text-underline-offset:3px;">${olderProdCount > 0 ? `Show Old History (${sortedProdBatches.length} total • +${olderProdCount} older)` : 'Show Old History'}</button>
         </div>
       `;
 
@@ -902,6 +1040,8 @@ async function submitRmBatchForm(medicinePk, rawMaterialId, batchId, guided = fa
       alert(body.error || `Failed to save raw material batch (HTTP ${res.status}).`);
       return;
     }
+    saveBatchTimestamp(batchId || `rm:${rawMaterialId}:${batchNumber}`);
+    if (body && body.id) saveBatchTimestamp(body.id);
     recordAudit(
       batchId ? `Raw Material Batch Updated: ${batchNumber}` : `Raw Material Batch Added: ${batchNumber}`,
       'Medicine Registration'
@@ -1013,6 +1153,8 @@ async function submitProductionBatchForm(medicinePk, prodBatchId) {
       alert(body.error || `Failed to save production batch (HTTP ${res.status}).`);
       return;
     }
+    saveBatchTimestamp(prodBatchId || `pb:${medicinePk}:${productionBatchNumber}`);
+    if (body && body.id) saveBatchTimestamp(body.id);
     recordAudit(
       prodBatchId
         ? `Production Batch Updated: ${productionBatchNumber}`
@@ -1050,3 +1192,122 @@ async function deleteProductionBatch(prodBatchId) {
     alert('Failed to delete production batch.');
   }
 }
+
+window.openRmBatchHistoryModal = function openRmBatchHistoryModal(medicinePk, rawMaterialId) {
+  const med = (medicinesCache || []).find((m) => m.id === medicinePk);
+  const rm = med && (med.rawMaterials || []).find((r) => r.id === rawMaterialId);
+  if (!med || !rm) return;
+  const allBatches = sortBatchesNewestFirst(rm.batches || [], `rm:${rm.id}`);
+
+  const rowsHtml = allBatches
+    .map(
+      (b) => `
+        <tr class="batch-history-row">
+          <td style="font-family:monospace;font-weight:600;">${escapeHtml(b.batchNumber)}</td>
+          <td>${escapeHtml(b.supplierName || '-')}</td>
+          <td>${escapeHtml(b.batchQuantity || '-')}</td>
+          <td>${escapeHtml(b.manufacturingDate || '-')}</td>
+          <td>${escapeHtml(b.expiryDate || '-')}</td>
+          <td style="font-size:0.78rem;color:#475569;white-space:nowrap;">${escapeHtml(formatBatchTimestamp(b, `rm:${rm.id}:${b.batchNumber}`))}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="table-action-button" title="Edit Batch" onclick="openRmBatchModal('${escapeHtml(med.id)}','${escapeHtml(rm.id)}','${escapeHtml(b.id)}')">&#9998;</button>
+            <button type="button" class="table-action-button danger" title="Delete Batch" onclick="deleteRmBatch('${escapeHtml(b.id)}')">&#128465;</button>
+          </td>
+        </tr>
+      `
+    )
+    .join('');
+
+  document.getElementById('modalPanel')?.classList.add('modal--wide');
+  openModal(
+    `Batch History — ${escapeHtml(rm.materialName)} (${allBatches.length})`,
+    `<div style="margin-bottom:10px;">
+       <input type="search" placeholder="Search batch #, supplier, date..." oninput="window.filterBatchHistoryPopup(this.value)" style="width:100%;padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.84rem;" />
+     </div>
+     <div class="data-table-wrapper" style="max-height:380px;overflow-y:auto;">
+       <table class="data-table" style="font-size:0.84rem;">
+         <thead>
+           <tr>
+             <th>Batch #</th>
+             <th>Supplier</th>
+             <th>Quantity</th>
+             <th>Mfg Date</th>
+             <th>Expiry Date</th>
+             <th>Timestamp</th>
+             <th>Actions</th>
+           </tr>
+         </thead>
+         <tbody id="batchHistoryTbody">
+           ${rowsHtml || '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:16px;">No batch history recorded.</td></tr>'}
+         </tbody>
+       </table>
+     </div>
+     <div class="form-actions" style="margin-top:14px;justify-content:space-between;">
+       <button type="button" class="button button--secondary" onclick="openMedicineDetailPopup('${escapeHtml(med.id)}')">← Back to ${escapeHtml(med.medicineName)}</button>
+       <button type="button" class="button button--primary" onclick="closeModal()">Close</button>
+     </div>`
+  );
+};
+
+window.openProdBatchHistoryModal = function openProdBatchHistoryModal(medicinePk) {
+  const med = (medicinesCache || []).find((m) => m.id === medicinePk);
+  if (!med) return;
+  const allBatches = sortBatchesNewestFirst(med.productionBatches || [], `pb:${med.id}`);
+
+  const rowsHtml = allBatches
+    .map(
+      (pb) => `
+        <tr class="batch-history-row">
+          <td style="font-family:monospace;font-weight:700;">${escapeHtml(pb.productionBatchNumber)}</td>
+          <td>${escapeHtml(pb.targetQuantity || '-')}</td>
+          <td>${escapeHtml(pb.manufacturingDate || '-')}</td>
+          <td>${escapeHtml(pb.expiryDate || '-')}</td>
+          <td style="font-size:0.78rem;color:#475569;white-space:nowrap;">${escapeHtml(formatBatchTimestamp(pb, `pb:${med.id}:${pb.productionBatchNumber}`))}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="table-action-button" title="Edit Production Batch" onclick="openProductionBatchModal('${escapeHtml(med.id)}','${escapeHtml(pb.id)}')">&#9998;</button>
+            <button type="button" class="table-action-button danger" title="Delete Production Batch" onclick="deleteProductionBatch('${escapeHtml(pb.id)}')">&#128465;</button>
+          </td>
+        </tr>
+      `
+    )
+    .join('');
+
+  document.getElementById('modalPanel')?.classList.add('modal--wide');
+  openModal(
+    `Production Batch History — ${escapeHtml(med.medicineName)} (${allBatches.length})`,
+    `<div style="margin-bottom:10px;">
+       <input type="search" placeholder="Search production batch #, date..." oninput="window.filterBatchHistoryPopup(this.value)" style="width:100%;padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.84rem;" />
+     </div>
+     <div class="data-table-wrapper" style="max-height:380px;overflow-y:auto;">
+       <table class="data-table" style="font-size:0.84rem;">
+         <thead>
+           <tr>
+             <th>Production Batch #</th>
+             <th>Target Qty</th>
+             <th>Mfg Date</th>
+             <th>Expiry Date</th>
+             <th>Timestamp</th>
+             <th>Actions</th>
+           </tr>
+         </thead>
+         <tbody id="batchHistoryTbody">
+           ${rowsHtml || '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px;">No production batch history recorded.</td></tr>'}
+         </tbody>
+       </table>
+     </div>
+     <div class="form-actions" style="margin-top:14px;justify-content:space-between;">
+       <button type="button" class="button button--secondary" onclick="openMedicineDetailPopup('${escapeHtml(med.id)}')">← Back to ${escapeHtml(med.medicineName)}</button>
+       <button type="button" class="button button--primary" onclick="closeModal()">Close</button>
+     </div>`
+  );
+};
+
+window.filterBatchHistoryPopup = function filterBatchHistoryPopup(query) {
+  const tbody = document.getElementById('batchHistoryTbody');
+  if (!tbody) return;
+  const q = String(query || '').trim().toLowerCase();
+  tbody.querySelectorAll('.batch-history-row').forEach((row) => {
+    const match = !q || (row.textContent || '').toLowerCase().includes(q);
+    row.style.display = match ? '' : 'none';
+  });
+};

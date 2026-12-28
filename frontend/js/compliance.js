@@ -1,5 +1,8 @@
 let complianceResultsCache = [];
+let ceAnalyticalDataCache = [];
+let ceCheckoutConditions = [];
 let monitoringPointsCache = [];
+let ceAssignsByFlow = new Map();
 let complianceFilter = 'all';
 
 async function executeComplianceEvaluation() {
@@ -24,6 +27,8 @@ async function executeComplianceEvaluation() {
     if (!state) throw new Error('No state available');
 
     complianceResultsCache = state.complianceResults || [];
+    ceAnalyticalDataCache = Array.isArray(state.analyticalData) ? state.analyticalData : [];
+    ceCheckoutConditions = Array.isArray(state.checkoutConditions) ? state.checkoutConditions : [];
     monitoringPointsCache = state.monitoringPoints || [];
 
     // If running on static Netlify with no backend complianceResults, derive from V2 analyticalData image QA
@@ -43,30 +48,235 @@ async function executeComplianceEvaluation() {
       });
     }
 
-    const total = complianceResultsCache.length;
-    const passCount = complianceResultsCache.filter((r) => r.result === 'PASS').length;
-    const deviationCount = complianceResultsCache.filter((r) => r.result === 'WARNING' || r.result === 'CRITICAL').length;
-    const criticalCount = complianceResultsCache.filter((r) => r.result === 'CRITICAL').length;
-    const passRate = total > 0 ? ((passCount / total) * 100) : 0;
-
-    statusEl.textContent = 'Completed';
-    passRateEl.textContent = `${passRate.toFixed(1)}%`;
-    deviationsEl.textContent = deviationCount;
-
-    statusCard.classList.remove('status-good', 'status-warn', 'status-bad');
-    statusCard.classList.add('status-good');
-
-    passRateCard.classList.remove('status-good', 'status-warn', 'status-bad');
-    passRateCard.classList.add(passRate >= 90 ? 'status-good' : passRate >= 70 ? 'status-warn' : 'status-bad');
-
-    deviationsCard.classList.remove('status-good', 'status-warn', 'status-bad');
-    deviationsCard.classList.add(criticalCount > 0 ? 'status-bad' : deviationCount > 0 ? 'status-warn' : 'status-good');
-
-    renderComplianceTable();
+    refreshComplianceView();
   } catch (err) {
     console.error('Compliance evaluation failed:', err);
     statusEl.textContent = 'Error';
   }
+}
+
+function getScopedComplianceResults() {
+  const medId = document.getElementById('ceMedicineSelect')?.value || '';
+  const flowId = document.getElementById('ceFlowSelect')?.value || '';
+  const stepId = document.getElementById('ceStepSelect')?.value || '';
+  const sensBadge = document.getElementById('ceStepSensorsBadge');
+
+  if (!medId || !flowId || !stepId) {
+    if (sensBadge) sensBadge.innerHTML = '';
+    return [];
+  }
+
+  const flow = ceFlows.find((f) => f.id === flowId);
+  const step = flow && Array.isArray(flow.steps) ? flow.steps.find((st) => st.id === stepId) : null;
+  if (!flow || !step) {
+    if (sensBadge) sensBadge.innerHTML = '';
+    return [];
+  }
+
+  const sensorMap = new Map(ceSensors.map((s) => [s.id, s]));
+  const assigns = ceAssignsByFlow.get(flow.id) || [];
+  const sIds = new Set(Array.isArray(step.integratedSensorIds) ? step.integratedSensorIds : []);
+  assigns.forEach((a) => {
+    const sid = a.sensorId || (a.sensor && a.sensor.id);
+    if (a.stepId === step.id && sid) {
+      sIds.add(sid);
+      if (a.sensor && !sensorMap.has(sid)) sensorMap.set(sid, a.sensor);
+    }
+  });
+  const targetSensors = Array.from(sIds).map((sid) => sensorMap.get(sid)).filter(Boolean);
+
+  if (sensBadge) {
+    sensBadge.innerHTML = targetSensors.length > 0
+      ? `Sensors: <span style="color:#0369a1;">${targetSensors.map((s) => s.sensorName).join(', ')}</span>`
+      : `<span style="color:#b45309;">No sensors integrated in this step</span>`;
+  }
+
+  if (targetSensors.length === 0) return [];
+
+  const matchedSensorForReading = (r) => targetSensors.find((s) => {
+    if (r.sensorId && r.sensorId === s.id) return true;
+    const dev = String(r.deviceId || '').toLowerCase();
+    const inst = String(r.instrument || r.monitoringPointName || '').toLowerCase();
+    const sDev = String(s.deviceId || '').toLowerCase();
+    const sName = String(s.sensorName || '').toLowerCase();
+    const sCode = String(s.sensorCode || '').toLowerCase();
+    return (
+      (dev && sDev && dev === sDev) ||
+      (inst && ((sName && inst.includes(sName)) || (sCode && inst.includes(sCode)) || (sDev && inst === sDev)))
+    );
+  });
+
+  // 1. Evaluate directly from live analytical readings belonging to this step's sensors
+  const liveMatches = (ceAnalyticalDataCache || [])
+    .map((r) => ({ r, sens: matchedSensorForReading(r) }))
+    .filter((x) => Boolean(x.sens));
+
+  if (liveMatches.length > 0) {
+    return liveMatches.map(({ r, sens }) => {
+      const paramList = Array.isArray(sens.parameters) ? sens.parameters : [];
+      const rParamLow = String(r.parameter || '').trim().toLowerCase();
+      const matchedParam =
+        paramList.find((p) => String(p.parameterName || '').trim().toLowerCase() === rParamLow) ||
+        paramList.find((p) => {
+          const pl = String(p.parameterName || '').trim().toLowerCase();
+          return pl.length >= 3 && (rParamLow.includes(pl) || pl.includes(rParamLow));
+        }) ||
+        null;
+      const rawMin = matchedParam ? (matchedParam.minLimit !== undefined && matchedParam.minLimit !== '' && matchedParam.minLimit !== null ? matchedParam.minLimit : matchedParam.minThreshold) : null;
+      const rawMax = matchedParam ? (matchedParam.maxLimit !== undefined && matchedParam.maxLimit !== '' && matchedParam.maxLimit !== null ? matchedParam.maxLimit : matchedParam.maxThreshold) : null;
+      const minLim = rawMin !== '' && rawMin !== null && rawMin !== undefined ? Number(rawMin) : null;
+      const maxLim = rawMax !== '' && rawMax !== null && rawMax !== undefined ? Number(rawMax) : null;
+
+      const numVal = parseFloat(r.value);
+      let outcome = 'PASS';
+      const rawRes = String(r.result || '').toLowerCase();
+      if (rawRes.includes('critical') || rawRes.includes('fail') || rawRes.includes('defect')) {
+        outcome = 'CRITICAL';
+      } else if (rawRes.includes('warn')) {
+        outcome = 'WARNING';
+      } else if (Number.isFinite(numVal) && (minLim !== null || maxLim !== null)) {
+        if ((minLim !== null && numVal < minLim) || (maxLim !== null && numVal > maxLim)) {
+          outcome = 'CRITICAL';
+        }
+      }
+
+      const ia = r.imageAnalysis || {};
+      const valDisplay = r.value !== undefined && r.value !== null && r.value !== ''
+        ? `${r.value}${r.unit ? ' ' + r.unit : ''}`
+        : (ia.defectPercent !== undefined ? `${ia.defectPercent}% Defect` : '-');
+      const limText = (minLim !== null || maxLim !== null)
+        ? `Accept: ${minLim ?? '–'} .. ${maxLim ?? '–'}${matchedParam && matchedParam.unit ? ' ' + matchedParam.unit : ''}`
+        : 'Configured Sensor Limit';
+
+      return {
+        parameter: r.parameter || (matchedParam && matchedParam.parameterName) || sens.measurementParameter || 'Parameter',
+        monitoringPointName: `${sens.sensorName} (${sens.sensorCode})`,
+        measuredValue: valDisplay,
+        reason: limText,
+        result: outcome,
+        recommendedAction: outcome === 'PASS' ? 'Within Spec' : (ia.conveyorAction || 'Inspect & Verify Step'),
+      };
+    });
+  }
+
+  // 2. Fallback to backend complianceResults strictly scoped to this stepId or its sensors
+  return (complianceResultsCache || []).filter((r) => {
+    if (r.stepId && r.stepId === stepId) return true;
+    return Boolean(matchedSensorForReading(r));
+  });
+}
+
+function refreshComplianceView() {
+  const medId = document.getElementById('ceMedicineSelect')?.value || '';
+  const flowId = document.getElementById('ceFlowSelect')?.value || '';
+  const stepId = document.getElementById('ceStepSelect')?.value || '';
+  const isReady = Boolean(medId && flowId && stepId);
+
+  const pieCard = document.getElementById('cePieChartCard');
+  const promptMsg = document.getElementById('ceSelectPromptMsg');
+  const reportWrap = document.getElementById('ceReportContentWrap');
+
+  if (!isReady) {
+    if (pieCard) pieCard.style.display = 'none';
+    if (reportWrap) reportWrap.style.display = 'none';
+    if (promptMsg) promptMsg.style.display = 'block';
+    const sensBadge = document.getElementById('ceStepSensorsBadge');
+    if (sensBadge) sensBadge.innerHTML = '';
+    return;
+  }
+
+  if (pieCard) pieCard.style.display = 'flex';
+  if (reportWrap) reportWrap.style.display = 'block';
+  if (promptMsg) promptMsg.style.display = 'none';
+
+  const scoped = getScopedComplianceResults();
+  const statusEl = document.getElementById('complianceStatus');
+  const passRateEl = document.getElementById('compliancePassRate');
+  const deviationsEl = document.getElementById('complianceDeviations');
+  const statusCard = statusEl ? statusEl.closest('.card--metric') : null;
+  const passRateCard = passRateEl ? passRateEl.closest('.card--metric') : null;
+  const deviationsCard = deviationsEl ? deviationsEl.closest('.card--metric') : null;
+
+  const total = scoped.length;
+  const passCount = scoped.filter((r) => r.result === 'PASS').length;
+  const deviationCount = scoped.filter((r) => r.result === 'WARNING' || r.result === 'CRITICAL').length;
+  const criticalCount = scoped.filter((r) => r.result === 'CRITICAL').length;
+  const passRate = total > 0 ? ((passCount / total) * 100) : 0;
+
+  if (statusEl) statusEl.textContent = total > 0 ? 'Completed' : 'No Live Data';
+  if (passRateEl) passRateEl.textContent = `${passRate.toFixed(1)}%`;
+  if (deviationsEl) deviationsEl.textContent = String(deviationCount);
+
+  if (statusCard) {
+    statusCard.classList.remove('status-good', 'status-warn', 'status-bad');
+    statusCard.classList.add(total > 0 ? 'status-good' : 'status-warn');
+  }
+  if (passRateCard) {
+    passRateCard.classList.remove('status-good', 'status-warn', 'status-bad');
+    passRateCard.classList.add(total === 0 ? 'status-warn' : passRate >= 90 ? 'status-good' : passRate >= 70 ? 'status-warn' : 'status-bad');
+  }
+  if (deviationsCard) {
+    deviationsCard.classList.remove('status-good', 'status-warn', 'status-bad');
+    deviationsCard.classList.add(criticalCount > 0 ? 'status-bad' : deviationCount > 0 ? 'status-warn' : 'status-good');
+  }
+
+  renderCompliancePieChart(scoped);
+  renderComplianceTable(scoped);
+}
+
+function renderCompliancePieChart(scopedList) {
+  const body = document.getElementById('cePieChartBody');
+  const badge = document.getElementById('cePieChartTotalBadge');
+  if (!body) return;
+
+  const list = Array.isArray(scopedList) ? scopedList : getScopedComplianceResults();
+  const total = list.length;
+  if (badge) badge.textContent = `${total} Total`;
+
+  if (total === 0) {
+    body.innerHTML = `<div style="font-size:0.84rem;color:#64748b;padding:12px 0;">No compliance evaluation results yet. Click <strong>Run Evaluation</strong> to generate the report.</div>`;
+    return;
+  }
+
+  const passCount = list.filter((r) => r.result === 'PASS').length;
+  const warnCount = list.filter((r) => r.result === 'WARNING').length;
+  const critCount = list.filter((r) => r.result === 'CRITICAL').length;
+  const passPct = Math.round((passCount / total) * 100);
+  const warnPct = Math.round((warnCount / total) * 100);
+  const critPct = Math.max(0, 100 - passPct - warnPct);
+
+  const r = 46;
+  const cx = 62;
+  const cy = 62;
+  const circ = 2 * Math.PI * r;
+  const sPass = (passCount / total) * circ;
+  const sWarn = (warnCount / total) * circ;
+  const sCrit = (critCount / total) * circ;
+
+  body.innerHTML = `
+    <svg width="124" height="124" viewBox="0 0 124 124" style="flex-shrink:0;">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="18"></circle>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#10b981" stroke-width="18" stroke-dasharray="${sPass} ${circ}" stroke-dashoffset="0" transform="rotate(-90 ${cx} ${cy})"></circle>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f59e0b" stroke-width="18" stroke-dasharray="${sWarn} ${circ}" stroke-dashoffset="${-sPass}" transform="rotate(-90 ${cx} ${cy})"></circle>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#ef4444" stroke-width="18" stroke-dasharray="${sCrit} ${circ}" stroke-dashoffset="${-(sPass + sWarn)}" transform="rotate(-90 ${cx} ${cy})"></circle>
+      <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">${total}</text>
+      <text x="${cx}" y="${cy + 12}" text-anchor="middle" font-size="9" font-weight="700" fill="#64748b">TOTAL</text>
+    </svg>
+    <div style="display:flex;flex-direction:column;gap:6px;min-width:190px;flex:1;max-width:260px;font-size:0.8rem;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;">
+        <span style="font-weight:700;color:#065f46;">● Pass</span>
+        <strong style="color:#059669;">${passCount} (${passPct}%)</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;">
+        <span style="font-weight:700;color:#92400e;">● Warning</span>
+        <strong style="color:#d97706;">${warnCount} (${warnPct}%)</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;">
+        <span style="font-weight:700;color:#991b1b;">● Critical</span>
+        <strong style="color:#dc2626;">${critCount} (${critPct}%)</strong>
+      </div>
+    </div>
+  `;
 }
 
 function setComplianceFilter(filter) {
@@ -78,12 +288,134 @@ function setComplianceFilter(filter) {
   renderComplianceTable();
 }
 
-function renderComplianceTable() {
-  const tbody = document.querySelector('#complianceTable tbody');
-  const filtered = complianceFilter === 'all'
-    ? complianceResultsCache
-    : complianceResultsCache.filter((r) => r.result === complianceFilter);
+const ceOlderDataStore = new Map();
 
+window.openCeOlderHistoryModal = function openCeOlderHistoryModal(paramKey) {
+  const olderRows = ceOlderDataStore.get(paramKey) || [];
+  if (olderRows.length === 0 || typeof openModal !== 'function') return;
+  const escC = (v) => String(v === null || v === undefined ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  openModal(`
+    <div style="margin-bottom:12px;">
+      <h3 style="margin:0;">${escC(paramKey)} — Older Compliance Evaluations</h3>
+      <div style="font-size:0.82rem;color:#64748b;">Showing ${olderRows.length} older record${olderRows.length !== 1 ? 's' : ''}</div>
+    </div>
+    <div style="max-height:60vh;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;">
+      <table class="data-table" style="width:100%;border-collapse:collapse;">
+        <thead style="position:sticky;top:0;z-index:2;">
+          <tr><th>Monitoring Point</th><th>Value</th><th>Limit Status</th><th>Result</th><th>Corrective Action</th></tr>
+        </thead>
+        <tbody>
+          ${olderRows.map((r) => `
+            <tr>
+              <td>${escC(r.monitoringPointName || '-')}</td>
+              <td><strong>${escC(r.measuredValue ?? '-')}</strong></td>
+              <td>${escC(r.reason || '-')}</td>
+              <td><span class="badge ${r.result === 'PASS' ? 'badge--pass' : r.result === 'WARNING' ? 'badge--warning' : 'badge--critical'}">${escC(r.result || 'PASS')}</span></td>
+              <td>${escC(r.recommendedAction || '-')}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `);
+};
+
+function renderComplianceTable(scopedList) {
+  const tableEl = document.getElementById('complianceTable');
+  const tbody = tableEl ? tableEl.querySelector('tbody') : null;
+  const baseList = Array.isArray(scopedList) ? scopedList : getScopedComplianceResults();
+  const filtered = complianceFilter === 'all'
+    ? baseList
+    : baseList.filter((r) => r.result === complianceFilter);
+
+  if (tableEl) {
+    let groupedHost = document.getElementById('ceGroupedTablesContainer');
+    if (!groupedHost) {
+      groupedHost = document.createElement('div');
+      groupedHost.id = 'ceGroupedTablesContainer';
+      groupedHost.style.cssText = 'display:flex;flex-direction:column;gap:18px;margin-top:8px;';
+      tableEl.parentNode.insertBefore(groupedHost, tableEl);
+    }
+    tableEl.style.display = 'none';
+    ceOlderDataStore.clear();
+
+    const ordered = [...filtered].reverse();
+    if (ordered.length === 0) {
+      groupedHost.innerHTML = '<div style="text-align:center;color:#64748b;padding:24px;border:1px dashed #cbd5e1;border-radius:10px;">No compliance records for this filter.</div>';
+      return;
+    }
+
+    const escC = (v) => String(v === null || v === undefined ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const byParam = new Map();
+    ordered.forEach((r) => {
+      const pName = String(r.parameter || 'General').trim() || 'General';
+      if (!byParam.has(pName)) byParam.set(pName, []);
+      byParam.get(pName).push(r);
+    });
+
+    groupedHost.innerHTML = Array.from(byParam.entries()).map(([pName, rows]) => {
+      const latest50 = rows.slice(0, 50);
+      const older = rows.slice(50);
+      if (older.length > 0) ceOlderDataStore.set(pName, older);
+      const sampleLim = latest50[0] ? (latest50[0].acceptanceCriteria ? `Accept: ${latest50[0].acceptanceCriteria}` : (latest50[0].reason || '')) : '';
+
+      const rowsHtml = latest50.map((r) => {
+        const limitStatus = r.acceptanceCriteria
+          ? `Accept: ${r.acceptanceCriteria} | Warn: ${r.warningCriteria || '-'} | Crit: ${r.criticalCriteria || '-'}`
+          : (r.reason || '-');
+        const mp = monitoringPointsCache.find((m) => m.id === r.monitoringPointId);
+        const mpDisplay = r.monitoringPointName
+          ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${escC(r.monitoringPointName)}</span>`
+          : (mp
+              ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${escC(mp.name)}</span>`
+              : `<span style="color:#94a3b8;font-size:0.8rem;">Unassigned</span>`);
+        const resultBadgeClass = r.result === 'PASS' ? 'badge--pass' : r.result === 'WARNING' ? 'badge--warning' : r.result === 'CRITICAL' ? 'badge--critical' : 'badge--pending';
+        return `
+          <tr>
+            <td>${escC(r.parameter || '-')}</td>
+            <td>${mpDisplay}</td>
+            <td><strong>${escC(r.measuredValue !== undefined ? r.measuredValue : '-')}</strong></td>
+            <td>${escC(limitStatus)}</td>
+            <td><span class="badge ${resultBadgeClass}">${escC(r.result)}</span></td>
+            <td>${escC(r.recommendedAction || '-')}</td>
+          </tr>
+        `;
+      }).join('');
+
+      return `
+        <div class="card" style="padding:14px 16px;border:1px solid rgba(148,163,184,0.3);border-radius:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:0.98rem;color:#0f172a;">${escC(pName)}</strong>
+              <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:0.74rem;padding:3px 9px;border-radius:999px;">Last ${latest50.length} of ${rows.length}</span>
+              ${sampleLim ? `<span style="font-size:0.76rem;color:#64748b;">${escC(sampleLim)}</span>` : ''}
+            </div>
+            ${older.length > 0 ? `<button type="button" class="button button--secondary" onclick="openCeOlderHistoryModal('${pName.replace(/'/g, "\\'")}')" style="padding:5px 12px;font-size:0.76rem;">Show More (${older.length} Older)</button>` : ''}
+          </div>
+          <div style="max-height:340px;overflow-y:auto;overflow-x:auto;border:1px solid rgba(148,163,184,0.25);border-radius:10px;">
+            <table class="data-table" style="width:100%;border-collapse:collapse;">
+              <thead style="position:sticky;top:0;z-index:2;">
+                <tr>
+                  <th>Parameter</th>
+                  <th>Monitoring Point</th>
+                  <th>Value</th>
+                  <th>Limit Status</th>
+                  <th>Result</th>
+                  <th>Corrective Action</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return;
+  }
+
+  if (!tbody) return;
   tbody.innerHTML = '';
   [...filtered].reverse().forEach((r) => {
     const row = document.createElement('tr');
@@ -92,9 +424,11 @@ function renderComplianceTable() {
       : (r.reason || '-');
 
     const mp = monitoringPointsCache.find((m) => m.id === r.monitoringPointId);
-    const mpDisplay = mp
-      ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${mp.name}</span>`
-      : `<span style="color:#94a3b8;font-size:0.8rem;">Unassigned</span>`;
+    const mpDisplay = r.monitoringPointName
+      ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${r.monitoringPointName}</span>`
+      : (mp
+          ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${mp.name}</span>`
+          : `<span style="color:#94a3b8;font-size:0.8rem;">Unassigned</span>`);
 
     const resultBadgeClass = r.result === 'PASS' ? 'badge--pass' : r.result === 'WARNING' ? 'badge--warning' : r.result === 'CRITICAL' ? 'badge--critical' : 'badge--pending';
 
@@ -124,6 +458,7 @@ async function clearComplianceResults() {
       document.getElementById('compliancePassRate').textContent = '0%';
       document.getElementById('complianceDeviations').textContent = '0';
       document.querySelector('#complianceTable tbody').innerHTML = '';
+      renderCompliancePieChart();
     } else {
       alert('Failed to clear results.');
     }
@@ -223,6 +558,8 @@ async function loadInitialCompliance() {
 
     if (state) {
       complianceResultsCache = state.complianceResults || [];
+      ceAnalyticalDataCache = Array.isArray(state.analyticalData) ? state.analyticalData : [];
+      ceCheckoutConditions = Array.isArray(state.checkoutConditions) ? state.checkoutConditions : [];
       monitoringPointsCache = state.monitoringPoints || [];
 
       if (complianceResultsCache.length === 0) {
@@ -230,34 +567,7 @@ async function loadInitialCompliance() {
         return;
       }
 
-      const total = complianceResultsCache.length;
-      const passCount = complianceResultsCache.filter((r) => r.result === 'PASS').length;
-      const deviationCount = complianceResultsCache.filter((r) => r.result === 'WARNING' || r.result === 'CRITICAL').length;
-      const criticalCount = complianceResultsCache.filter((r) => r.result === 'CRITICAL').length;
-      const passRate = total > 0 ? ((passCount / total) * 100) : 0;
-
-      if (statusEl) statusEl.textContent = 'Active (Evaluated)';
-      if (passRateEl) passRateEl.textContent = `${passRate.toFixed(1)}%`;
-      if (deviationsEl) deviationsEl.textContent = deviationCount;
-
-      const statusCard = statusEl ? statusEl.closest('.card--metric') : null;
-      const passRateCard = passRateEl ? passRateEl.closest('.card--metric') : null;
-      const deviationsCard = deviationsEl ? deviationsEl.closest('.card--metric') : null;
-
-      if (statusCard) {
-        statusCard.classList.remove('status-good', 'status-warn', 'status-bad');
-        statusCard.classList.add('status-good');
-      }
-      if (passRateCard) {
-        passRateCard.classList.remove('status-good', 'status-warn', 'status-bad');
-        passRateCard.classList.add(passRate >= 90 ? 'status-good' : passRate >= 70 ? 'status-warn' : 'status-bad');
-      }
-      if (deviationsCard) {
-        deviationsCard.classList.remove('status-good', 'status-warn', 'status-bad');
-        deviationsCard.classList.add(criticalCount > 0 ? 'status-bad' : deviationCount > 0 ? 'status-warn' : 'status-good');
-      }
-
-      renderComplianceTable();
+      refreshComplianceView();
     }
   } catch (err) {
     console.error('Initial compliance load failed:', err);
@@ -293,6 +603,18 @@ async function initComplianceStepSelectors() {
 
     medSel.innerHTML = `<option value="">Select Medicine...</option>` +
       ceMedicines.map((m) => `<option value="${m.id}">${m.medicineName} (${m.medicineId})</option>`).join('');
+
+    await Promise.all(
+      ceFlows.map(async (f) => {
+        try {
+          const r = await fetch(`${base}/api/process-flows/${encodeURIComponent(f.id)}/sensor-config`).catch(() => null);
+          if (r && r.ok) {
+            const d = await r.json().catch(() => ({}));
+            ceAssignsByFlow.set(f.id, Array.isArray(d.assignments) ? d.assignments : []);
+          }
+        } catch (e) {}
+      })
+    );
   } catch (e) {
     console.warn('Step selector init notice:', e.message);
   }
@@ -306,8 +628,11 @@ window.onCeMedicineChange = function onCeMedicineChange(medId) {
   flowSel.innerHTML = `<option value="">Select Process Flow...</option>` +
     flows.map((f) => `<option value="${f.id}">${f.flowName}</option>`).join('');
   stepSel.innerHTML = `<option value="">Select Step...</option>`;
-  document.getElementById('ceStepMetaPills').innerHTML = '';
-  document.getElementById('ceStepLimitsBox').innerHTML = '';
+  const pillsEl = document.getElementById('ceStepMetaPills');
+  const boxEl = document.getElementById('ceStepLimitsBox');
+  if (pillsEl) pillsEl.innerHTML = '';
+  if (boxEl) boxEl.innerHTML = '';
+  refreshComplianceView();
 };
 
 window.onCeFlowChange = function onCeFlowChange(flowId) {
@@ -317,8 +642,11 @@ window.onCeFlowChange = function onCeFlowChange(flowId) {
   const steps = flow && Array.isArray(flow.steps) ? flow.steps : [];
   stepSel.innerHTML = `<option value="">Select Step...</option>` +
     steps.map((s) => `<option value="${s.id}">Step ${s.stepOrder}: ${s.stepName}</option>`).join('');
-  document.getElementById('ceStepMetaPills').innerHTML = '';
-  document.getElementById('ceStepLimitsBox').innerHTML = '';
+  const pillsEl = document.getElementById('ceStepMetaPills');
+  const boxEl = document.getElementById('ceStepLimitsBox');
+  if (pillsEl) pillsEl.innerHTML = '';
+  if (boxEl) boxEl.innerHTML = '';
+  refreshComplianceView();
 };
 
 window.onCeStepChange = function onCeStepChange(stepId) {
@@ -326,6 +654,7 @@ window.onCeStepChange = function onCeStepChange(stepId) {
   const boxEl = document.getElementById('ceStepLimitsBox');
   if (pillsEl) pillsEl.innerHTML = '';
   if (boxEl) boxEl.innerHTML = '';
+  refreshComplianceView();
 };
 
 window.evaluateSingleStepParam = async function evaluateSingleStepParam(key, stepId, flowId, parameterName, unit, minLimit, maxLimit, location) {
@@ -373,16 +702,55 @@ if (document.readyState === 'loading') {
   }
 }
 
-// Auto-evaluate compliance when real-time sensor streams arrive
+// Auto-sync live sensor readings & thresholds in Compliance Engine (SSE + 5s polling)
+let ceLiveSyncBusy = false;
+async function syncComplianceLiveData() {
+  if (!document.getElementById('complianceTable') || ceLiveSyncBusy) return;
+  ceLiveSyncBusy = true;
+  try {
+    const base = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : '';
+    const [stRes, smRes] = await Promise.all([
+      fetch(`${base}/api/state`),
+      fetch(`${base}/api/sensor-master`),
+    ]);
+    if (stRes.ok) {
+      const stData = await stRes.json();
+      if (stData && Array.isArray(stData.analyticalData)) ceAnalyticalDataCache = stData.analyticalData;
+      if (stData && Array.isArray(stData.complianceResults)) complianceResultsCache = stData.complianceResults;
+    }
+    if (smRes.ok) {
+      const smData = await smRes.json();
+      if (Array.isArray(smData)) ceSensorsCache = smData;
+    }
+    refreshComplianceView();
+  } catch (e) {
+  } finally {
+    ceLiveSyncBusy = false;
+  }
+}
+
 if (typeof window !== 'undefined' && typeof window.subscribeTelemetry === 'function') {
   window.subscribeTelemetry((eventType) => {
     if (['compliance-updated', 'sensor-reading', 'stage-telemetry', 'image-uploaded'].includes(eventType)) {
       if (document.getElementById('complianceTable')) {
-        executeComplianceEvaluation();
+        syncComplianceLiveData();
       }
       if (document.getElementById('combinedVerdictTable')) {
         loadCombinedVerdict();
       }
     }
   });
+}
+
+if (document.getElementById('complianceTable')) {
+  const base = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL) ? BACKEND_URL : '';
+  if (typeof EventSource !== 'undefined') {
+    try {
+      const ceSse = new EventSource(`${base}/api/telemetry/stream`);
+      ceSse.addEventListener('telemetry', syncComplianceLiveData);
+      ceSse.addEventListener('stage-telemetry', syncComplianceLiveData);
+      ceSse.onmessage = syncComplianceLiveData;
+    } catch (e) {}
+  }
+  setInterval(syncComplianceLiveData, 5000);
 }

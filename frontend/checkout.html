@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Checkout Conditions - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css?v=2.6" />
+  <link rel="stylesheet" href="css/style.css?v=2.8" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
@@ -79,16 +79,6 @@
           <button class="button button--primary" id="openConditionForm">+ Add Condition</button>
         </div>
 
-        <div class="card" style="padding:14px 16px;margin-bottom:16px;background:#f8fafc;">
-          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
-            <strong style="font-size:0.9rem;color:#334155;">Quick Limit Check:</strong>
-            <select id="testValueParameter" style="padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;min-width:180px;"></select>
-            <input id="testValueInput" type="number" step="any" placeholder="Enter value..." style="padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;width:150px;" />
-            <button class="button button--primary" id="runTestValue">Check Result</button>
-            <span id="testValueResult"></span>
-          </div>
-        </div>
-
         <div class="data-table-wrapper">
           <table class="data-table" id="checkoutTable">
           <thead>
@@ -100,6 +90,7 @@
     <th>Warning</th>
     <th>Critical</th>
     <th>Action</th>
+    <th>Timestamp</th>
     <th>Actions</th>
   </tr>
 </thead>
@@ -126,7 +117,7 @@
 
   <script src="js/app.js"></script>
   <script src="js/checkout.js"></script>
-  <script src="js/nav.js"></script>
+  <script src="js/nav.js?v=2.8"></script>
 </body>
 </html>
 

@@ -344,11 +344,283 @@ async function refreshDataTable() {
   renderDataTableView();
 }
 if (window.location.pathname.split('/').pop() === 'analytical.html') {
+  initAnalyticalLiveConnectivity();
+}
+
+let anaLivePaused = false;
+let anaLiveEventSource = null;
+let anaSelectedParamFilter = '';
+let anaSensorMasterList = [];
+const anaCollapsedDays = new Set();
+
+window.setAnalyticalParamFilter = function setAnalyticalParamFilter(paramName) {
+  anaSelectedParamFilter = (anaSelectedParamFilter === paramName) ? '' : (paramName || '');
+  renderDataTableView();
+  updateAnalyticalLatestCard();
+};
+
+window.clearAnalyticalDateFilter = function clearAnalyticalDateFilter() {
+  const inp = document.getElementById('anaDateFilter');
+  const btn = document.getElementById('anaDateClearBtn');
+  if (inp) inp.value = '';
+  if (btn) btn.style.display = 'none';
+  renderDataTableView();
+};
+
+window.toggleAnalyticalDayGroup = function toggleAnalyticalDayGroup(dayKey) {
+  if (!dayKey) return;
+  if (anaCollapsedDays.has(dayKey)) anaCollapsedDays.delete(dayKey);
+  else anaCollapsedDays.add(dayKey);
+  renderDataTableView();
+};
+
+const anaGroupedDataStore = new Map();
+
+window.openAnaOlderHistoryModal = function openAnaOlderHistoryModal(paramKey) {
+  const olderRows = anaGroupedDataStore.get(paramKey) || [];
+  if (olderRows.length === 0) return;
+  const escH = (v) => String(v === null || v === undefined ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <div>
+        <h3 style="margin:0;">${escH(paramKey)} — Older History</h3>
+        <div style="font-size:0.82rem;color:#64748b;">Showing ${olderRows.length} reading${olderRows.length !== 1 ? 's' : ''} prior to the latest 50</div>
+      </div>
+    </div>
+    <div style="max-height:60vh;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;">
+      <table class="data-table" style="width:100%;border-collapse:collapse;">
+        <thead style="position:sticky;top:0;z-index:2;">
+          <tr>
+            <th>Instrument</th>
+            <th>Value</th>
+            <th>Unit</th>
+            <th>Timestamp</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${olderRows.map((r) => `
+            <tr>
+              <td>${escH(r.instrument || '-')}</td>
+              <td style="font-weight:700;">${r.dataType === 'image' ? 'Image' : escH(r.value ?? '-')}</td>
+              <td>${escH(r.unit || '')}</td>
+              <td style="font-family:monospace;font-size:0.8rem;">${escH(r.timestamp || r.received_at || '-')}</td>
+              <td><span class="badge">${escH(r.result || 'PASS')}</span></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  if (typeof openModal === 'function') {
+    openModal(html);
+  }
+};
+
+function updateAnalyticalLatestCard(latestItem) {
+  const valEl = document.getElementById('anaLiveLatestValue');
+  const metaEl = document.getElementById('anaLiveLatestMeta');
+  const cardsEl = document.getElementById('anaLiveParamCards');
+  const data = Array.isArray(appState.analyticalData) ? appState.analyticalData : [];
+  const item = latestItem || data[0] || null;
+  if (valEl && metaEl) {
+    if (!item) {
+      valEl.textContent = 'No readings yet';
+      metaEl.textContent = 'Stream listening';
+    } else {
+      const valText = item.dataType === 'image'
+        ? `Image Captured (${item.instrument || 'Camera'})`
+        : `${item.value ?? '-'} ${item.unit || ''}`.trim();
+      valEl.textContent = `${item.parameter || 'Reading'}: ${valText}`;
+      const ts = item.timestamp || item.received_at || '';
+      const tsFmt = ts ? new Date(ts).toLocaleTimeString() : new Date().toLocaleTimeString();
+      metaEl.textContent = `${item.instrument || 'Sensor'} • ${tsFmt}`;
+    }
+  }
+
+  if (!cardsEl) return;
+  const qp = new URLSearchParams(window.location.search);
+  const urlSensorId = qp.get('sensorId') || '';
+  const activeSensorObj = urlSensorId
+    ? anaSensorMasterList.find((s) => s.id === urlSensorId)
+    : null;
+  const thresholdLookup = new Map();
+  anaSensorMasterList.forEach((s) => {
+    if (urlSensorId && s.id !== urlSensorId) return;
+    (s.parameters || []).forEach((p) => {
+      thresholdLookup.set(String(p.parameterName || '').trim().toLowerCase(), p);
+    });
+  });
+
+  // Group latest reading per parameter
+  const byParam = new Map();
+  data.forEach((r) => {
+    if (activeSensorObj) {
+      const inst = String(r.instrument || '').toLowerCase();
+      const dev = String(r.deviceId || '').toLowerCase();
+      const sName = String(activeSensorObj.sensorName || '').toLowerCase();
+      const sCode = String(activeSensorObj.sensorCode || '').toLowerCase();
+      const match = r.sensorId === activeSensorObj.id || (sCode && (dev === sCode || inst.includes(sCode))) || (sName && inst.includes(sName));
+      if (!match) return;
+    }
+    const pName = String(r.parameter || '').trim();
+    if (!pName || r.dataType === 'image') return;
+    if (!byParam.has(pName)) byParam.set(pName, r);
+  });
+
+  if (byParam.size === 0) {
+    cardsEl.innerHTML = '';
+    return;
+  }
+
+  cardsEl.innerHTML = Array.from(byParam.entries()).map(([pName, r]) => {
+    const pLow = pName.toLowerCase();
+    let cfg = thresholdLookup.get(pLow) || null;
+    if (!cfg) {
+      for (const [k, v] of thresholdLookup.entries()) {
+        if (k.length >= 3 && (pLow.includes(k) || k.includes(pLow))) {
+          cfg = v;
+          break;
+        }
+      }
+    }
+    const rawMin = cfg ? (cfg.minLimit !== undefined && cfg.minLimit !== '' && cfg.minLimit !== null ? cfg.minLimit : cfg.minThreshold) : null;
+    const rawMax = cfg ? (cfg.maxLimit !== undefined && cfg.maxLimit !== '' && cfg.maxLimit !== null ? cfg.maxLimit : cfg.maxThreshold) : null;
+    const minT = rawMin !== null && rawMin !== undefined && rawMin !== '' ? rawMin : null;
+    const maxT = rawMax !== null && rawMax !== undefined && rawMax !== '' ? rawMax : null;
+    const unit = (cfg && cfg.unit) || r.unit || '';
+    const limitStr = (minT !== null || maxT !== null)
+      ? `Limit: ${minT !== null ? minT : '—'} – ${maxT !== null ? maxT : '—'} ${unit}`.trim()
+      : 'Limit: Default';
+    const res = String(r.result || 'PASS').toUpperCase();
+    const isCrit = res.includes('CRIT') || res.includes('FAIL');
+    const isWarn = res.includes('WARN');
+    const stCol = isCrit ? '#dc2626' : (isWarn ? '#d97706' : '#16a34a');
+    const stBg = isCrit ? '#fee2e2' : (isWarn ? '#fef3c7' : '#dcfce7');
+    const isSelected = anaSelectedParamFilter === pName;
+    return `
+      <div onclick="setAnalyticalParamFilter('${pName.replace(/'/g, "\\'")}')" style="cursor:pointer;padding:10px 12px;border-radius:10px;border:1.5px solid ${isSelected ? '#0284c7' : 'rgba(148,163,184,0.35)'};background:${isSelected ? '#eff6ff' : '#ffffff'};display:flex;flex-direction:column;gap:4px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <span style="font-size:0.78rem;font-weight:700;color:#334155;">${pName}</span>
+          <span style="font-size:0.68rem;font-weight:800;padding:2px 7px;border-radius:999px;background:${stBg};color:${stCol};">${res}</span>
+        </div>
+        <div style="font-size:1.08rem;font-weight:800;color:#0f172a;">${r.value ?? '-'} <span style="font-size:0.78rem;font-weight:600;color:#64748b;">${unit}</span></div>
+        <div style="font-size:0.72rem;color:#64748b;">${limitStr}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+window.fetchAnalyticalLiveNow = async function fetchAnalyticalLiveNow() {
+  await refreshDataTable();
+  const data = Array.isArray(appState.analyticalData) ? appState.analyticalData : [];
+  updateAnalyticalLatestCard(data[0] || null);
+};
+
+window.toggleAnalyticalLiveStream = function toggleAnalyticalLiveStream() {
+  anaLivePaused = !anaLivePaused;
+  const btn = document.getElementById('anaLiveToggleBtn');
+  const dot = document.getElementById('anaLiveDot');
+  const statusEl = document.getElementById('anaLiveStatusText');
+  if (btn) btn.textContent = anaLivePaused ? '▶ Resume Live' : '⏸ Pause Live';
+  if (anaLivePaused) {
+    if (dot) dot.style.background = '#94a3b8';
+    if (statusEl) statusEl.textContent = 'Live Telemetry Paused';
+  } else {
+    if (dot) dot.style.background = '#10b981';
+    if (statusEl) statusEl.textContent = anaLiveEventSource ? 'Live SSE Connected' : 'Live Polling Active';
+    window.fetchAnalyticalLiveNow();
+  }
+};
+
+async function initAnalyticalLiveConnectivity() {
+  const panel = document.getElementById('analyticalLiveConnPanel');
+  if (!panel) return;
+  const sel = document.getElementById('anaLiveSensorSelect');
+  const metaEl = document.getElementById('anaLiveSensorMeta');
+  const dot = document.getElementById('anaLiveDot');
+  const statusEl = document.getElementById('anaLiveStatusText');
+
+  const qp = new URLSearchParams(window.location.search);
+  const urlSensorId = qp.get('sensorId') || '';
+  let savedCtx = null;
+  try {
+    savedCtx = JSON.parse(localStorage.getItem('sipActiveLiveMonitorSensor') || 'null');
+  } catch (e) {}
+
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/sensor-master`);
+    const sensors = res.ok ? await res.json() : [];
+    if (Array.isArray(sensors)) anaSensorMasterList = sensors;
+    if (sel && Array.isArray(sensors)) {
+      sel.innerHTML = '<option value="">All Sensors (Live Stream)</option>' + sensors.map((s) =>
+        `<option value="${s.id}" ${s.id === urlSensorId ? 'selected' : ''}>${s.sensorName} (${s.sensorCode}) • ${s.protocol || '-'}</option>`
+      ).join('');
+      sel.addEventListener('change', () => {
+        const picked = sensors.find((s) => s.id === sel.value);
+        if (!picked) {
+          window.location.href = 'analytical.html';
+          return;
+        }
+        try {
+          localStorage.setItem('sipActiveLiveMonitorSensor', JSON.stringify({
+            sensorId: picked.id,
+            sensorName: picked.sensorName,
+            sensorCode: picked.sensorCode,
+            deviceId: picked.deviceId || '',
+            protocol: picked.protocol || '',
+            addressPort: picked.addressPort || '',
+            measurementParameter: picked.measurementParameter || '',
+          }));
+        } catch (e) {}
+        window.location.href = `analytical.html?sensorId=${encodeURIComponent(picked.id)}`;
+      });
+    }
+  } catch (e) {}
+
+  if (metaEl && savedCtx && (!urlSensorId || savedCtx.sensorId === urlSensorId)) {
+    metaEl.innerHTML = `<strong>${savedCtx.sensorName || ''}</strong> (${savedCtx.sensorCode || '-'}) • ${savedCtx.protocol || '-'} • ${savedCtx.addressPort || 'Auto'}`;
+  }
+
+  const dateFilterEl = document.getElementById('anaDateFilter');
+  const dateClearEl = document.getElementById('anaDateClearBtn');
+  if (dateFilterEl) {
+    dateFilterEl.addEventListener('change', () => {
+      if (dateClearEl) dateClearEl.style.display = dateFilterEl.value ? 'inline-flex' : 'none';
+      renderDataTableView();
+    });
+  }
+
+  // Initial load + SSE live stream + 5s fallback poll
+  await window.fetchAnalyticalLiveNow();
+  if (typeof EventSource !== 'undefined') {
+    try {
+      anaLiveEventSource = new EventSource(`${BACKEND_URL}/api/telemetry/stream`);
+      anaLiveEventSource.addEventListener('connected', () => {
+        if (!anaLivePaused && dot && statusEl) {
+          dot.style.background = '#10b981';
+          statusEl.textContent = 'Live SSE Connected';
+        }
+      });
+      anaLiveEventSource.onmessage = async () => {
+        if (!anaLivePaused) await window.fetchAnalyticalLiveNow();
+      };
+      anaLiveEventSource.addEventListener('telemetry', async () => {
+        if (!anaLivePaused) await window.fetchAnalyticalLiveNow();
+      });
+      anaLiveEventSource.onerror = () => {
+        if (!anaLivePaused && dot && statusEl) {
+          dot.style.background = '#f59e0b';
+          statusEl.textContent = 'Live Polling Active';
+        }
+      };
+    } catch (e) {}
+  }
+
   setInterval(async () => {
-    await fetchLiveAnalyticalData();
-    renderSummaryCards();
-    renderDataTableView();
-  }, 8000);
+    if (!anaLivePaused) await window.fetchAnalyticalLiveNow();
+  }, 5000);
 }
 
 function renderSummaryCards() {
@@ -394,7 +666,57 @@ function sortTableBy(field) {
 }
 
 function renderDataTableView() {
+  const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const activeSensorId = urlParams ? (urlParams.get('sensorId') || '') : '';
+  let activeSensor = null;
+  if (activeSensorId) {
+    try {
+      const savedCtx = JSON.parse(localStorage.getItem('sipActiveLiveMonitorSensor') || 'null');
+      if (savedCtx && savedCtx.sensorId === activeSensorId) activeSensor = savedCtx;
+    } catch (e) {}
+  }
+
+  // Show active sensor filter banner on analytical.html if launched for a specific sensor
+  const dataTableEl = document.getElementById('dataTable');
+  if (dataTableEl && activeSensorId) {
+    let banner = document.getElementById('analyticalSensorFilterBanner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'analyticalSensorFilterBanner';
+      banner.style.cssText = 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;margin-bottom:12px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:0.84rem;color:#0f172a;';
+      dataTableEl.parentElement?.insertBefore(banner, dataTableEl);
+    }
+    const labelText = activeSensor
+      ? `Monitoring Sensor: <strong>${activeSensor.sensorName}</strong> (${activeSensor.sensorCode}) • Protocol: <strong>${activeSensor.protocol || '-'}</strong> • Address: <strong>${activeSensor.addressPort || 'NIL'}</strong> • Medicine: <strong>${activeSensor.medicine || '-'}</strong> • Stage: <strong>${activeSensor.stage || '-'}</strong>`
+      : `Filtering readings for Sensor ID: <strong>${activeSensorId}</strong>`;
+    banner.innerHTML = `<div>${labelText}</div><a href="analytical.html" class="button button--secondary btn-xs" style="text-decoration:none;">Show All Sensors</a>`;
+  }
+
+  const selectedDayFilter = (document.getElementById('anaDateFilter')?.value || '').trim();
+
   let data = appState.analyticalData.filter((item) => {
+    if (anaSelectedParamFilter && String(item.parameter || '').trim() !== anaSelectedParamFilter) {
+      return false;
+    }
+    if (selectedDayFilter) {
+      const rawTs = item.timestamp || item.received_at || '';
+      const d = rawTs ? new Date(rawTs) : null;
+      const itemDay = (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : '';
+      if (itemDay !== selectedDayFilter) return false;
+    }
+    if (activeSensorId && activeSensor) {
+      const inst = String(item.instrument || '').toLowerCase();
+      const dev = String(item.deviceId || '').toLowerCase();
+      const sName = String(activeSensor.sensorName || '').toLowerCase();
+      const sCode = String(activeSensor.sensorCode || '').toLowerCase();
+      const sDev = String(activeSensor.deviceId || '').toLowerCase();
+      const matchesSensor =
+        (item.sensorId && item.sensorId === activeSensorId) ||
+        (sDev && dev === sDev) ||
+        (sName && inst.includes(sName)) ||
+        (sCode && inst.includes(sCode));
+      if (!matchesSensor) return false;
+    }
     const matchesFilter = currentFilter === 'all' || (item.dataType || 'number') === currentFilter;
     const matchesQuery = !currentQuery || ['parameter', 'instrument', 'value', 'unit', 'timestamp', 'result']
       .some((field) => String(item[field] || '').toLowerCase().includes(currentQuery));
@@ -415,9 +737,180 @@ function renderDataTableView() {
       }
       return sortState.direction === 'asc' ? comparison : -comparison;
     });
+  } else {
+    data = [...data].sort((a, b) => new Date(b.timestamp || b.received_at || 0).getTime() - new Date(a.timestamp || a.received_at || 0).getTime());
+  }
+
+  const groupedContainer = document.getElementById('anaGroupedTablesContainer');
+  if (groupedContainer) {
+    anaGroupedDataStore.clear();
+    if (data.length === 0) {
+      const sLabel = activeSensor ? `${activeSensor.sensorName} (${activeSensor.protocol || '-'} • ${activeSensor.addressPort || 'NIL'})` : activeSensorId;
+      groupedContainer.innerHTML = activeSensorId
+        ? `<div style="text-align:center;color:#475569;padding:28px;border:1px dashed #cbd5e1;border-radius:10px;"><strong>NIL</strong> — No data received for <strong>${sLabel}</strong> yet.</div>`
+        : `<div style="text-align:center;color:#64748b;padding:28px;border:1px dashed #cbd5e1;border-radius:10px;">No analytical readings match your filter.</div>`;
+      return;
+    }
+
+    const escCell = (v) => String(v === null || v === undefined ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    const byParam = new Map();
+    data.forEach((item) => {
+      const pName = String(item.parameter || 'General').trim() || 'General';
+      if (!byParam.has(pName)) byParam.set(pName, []);
+      byParam.get(pName).push(item);
+    });
+
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const yestDate = new Date();
+    yestDate.setDate(yestDate.getDate() - 1);
+    const yestKey = yestDate.toISOString().slice(0, 10);
+
+    groupedContainer.innerHTML = Array.from(byParam.entries()).map(([pName, rows]) => {
+      const latest50 = rows.slice(0, 50);
+      const olderRows = rows.slice(50);
+      if (olderRows.length > 0) anaGroupedDataStore.set(pName, olderRows);
+
+      const dayCounts = new Map();
+      const rowDays = latest50.map((item) => {
+        const raw = item.timestamp || item.received_at || '';
+        const d = raw ? new Date(raw) : null;
+        const key = (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Unknown Date';
+        dayCounts.set(key, (dayCounts.get(key) || 0) + 1);
+        return key;
+      });
+
+      let lastDayKey = null;
+      const rowsHtml = latest50.map((item, idx) => {
+        const dk = rowDays[idx];
+        const collapseKey = `${pName}::${dk}`;
+        const isCollapsed = anaCollapsedDays.has(collapseKey);
+        let dayHeaderHtml = '';
+        if (dk && dk !== lastDayKey) {
+          lastDayKey = dk;
+          let label = dk;
+          if (dk !== 'Unknown Date') {
+            const d = new Date(`${dk}T00:00:00Z`);
+            const fmt = d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+            if (dk === todayKey) label = `Today — ${fmt}`;
+            else if (dk === yestKey) label = `Yesterday — ${fmt}`;
+            else label = fmt;
+          }
+          const cnt = dayCounts.get(dk) || 0;
+          dayHeaderHtml = `
+            <tr class="ana-day-group-row" onclick="toggleAnalyticalDayGroup('${collapseKey.replace(/'/g, "\\'")}')">
+              <td colspan="7" style="cursor:pointer;user-select:none;background:rgba(2,132,199,0.08);border-top:2px solid rgba(2,132,199,0.25);border-bottom:1px solid rgba(148,163,184,0.22);padding:8px 12px;font-weight:700;color:#0f172a;font-size:0.83rem;">
+                <span style="display:inline-block;width:16px;color:#0284c7;">${isCollapsed ? '▶' : '▼'}</span>📅 ${escCell(label)}
+                <span class="badge" style="margin-left:8px;background:#e0f2fe;color:#0369a1;font-size:0.72rem;padding:2px 8px;border-radius:999px;">${cnt} Reading${cnt !== 1 ? 's' : ''}</span>
+              </td>
+            </tr>
+          `;
+        }
+
+        const resStr = String(item.result || 'PASS').toUpperCase();
+        const isCrit = resStr.includes('CRIT') || resStr.includes('FAIL');
+        const isWarn = resStr.includes('WARN');
+        const resBg = isCrit ? '#fee2e2' : (isWarn ? '#fef3c7' : (item.dataType === 'image' ? '#e0f2fe' : '#dcfce7'));
+        const resCol = isCrit ? '#dc2626' : (isWarn ? '#d97706' : (item.dataType === 'image' ? '#0369a1' : '#16a34a'));
+        const valCell = item.dataType === 'image'
+          ? `<a href="${escCell(item.imageUrl || item.value || '#')}" target="_blank" style="color:#0284c7;font-weight:600;text-decoration:none;">📷 View Image</a>`
+          : `<strong>${escCell(item.value ?? '-')}</strong>`;
+
+        return `${dayHeaderHtml}
+          <tr style="${isCollapsed ? 'display:none;' : ''}">
+            <td>${escCell(item.parameter || '-')}</td>
+            <td>${escCell(item.instrument || '-')}</td>
+            <td>${valCell}</td>
+            <td>${escCell(item.unit || '')}</td>
+            <td style="font-family:monospace;font-size:0.8rem;">${escCell(item.timestamp || item.received_at || '-')}</td>
+            <td><span class="badge" style="background:${resBg};color:${resCol};font-weight:700;">${escCell(item.result || 'PASS')}</span></td>
+            <td><button type="button" onclick="deleteSingleReading('${escCell(item.id)}')" style="border:none;background:none;color:#ef4444;font-weight:700;cursor:pointer;font-size:0.82rem;">Delete</button></td>
+          </tr>`;
+      }).join('');
+
+      const unitSample = latest50.find((r) => r.unit)?.unit || '';
+      return `
+        <div class="card" style="padding:14px 16px;border:1px solid rgba(148,163,184,0.3);border-radius:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:0.98rem;color:#0f172a;">${escCell(pName)}${unitSample ? ` (${escCell(unitSample)})` : ''}</strong>
+              <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:0.74rem;padding:3px 9px;border-radius:999px;">Last ${latest50.length} of ${rows.length}</span>
+            </div>
+            ${olderRows.length > 0 ? `<button type="button" class="button button--secondary" onclick="openAnaOlderHistoryModal('${pName.replace(/'/g, "\\'")}')" style="padding:5px 12px;font-size:0.76rem;">Show More (${olderRows.length} Older)</button>` : ''}
+          </div>
+          <div style="max-height:360px;overflow-y:auto;overflow-x:auto;border:1px solid rgba(148,163,184,0.25);border-radius:10px;">
+            <table class="data-table" style="width:100%;border-collapse:collapse;">
+              <thead style="position:sticky;top:0;z-index:3;">
+                <tr>
+                  <th>Parameter</th>
+                  <th>Instrument</th>
+                  <th>Value</th>
+                  <th>Unit</th>
+                  <th>Timestamp</th>
+                  <th>Result</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return;
   }
 
   searchTable('dataTable', data, ['parameter', 'instrument', 'value', 'unit', 'timestamp', 'result'], '');
+  if (activeSensorId && data.length === 0 && dataTableEl) {
+    const tbody = dataTableEl.querySelector('tbody');
+    if (tbody) {
+      const sLabel = activeSensor ? `${activeSensor.sensorName} (${activeSensor.protocol || '-'} • ${activeSensor.addressPort || 'NIL'})` : activeSensorId;
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#475569;padding:20px;"><strong>NIL</strong> — No data received for <strong>${sLabel}</strong> yet.</td></tr>`;
+    }
+  } else if (dataTableEl && data.length > 0) {
+    // Segregate rows day-wise with clean date group headers
+    const tbody = dataTableEl.querySelector('tbody');
+    if (tbody) {
+      const rowEls = Array.from(tbody.querySelectorAll('tr'));
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const yestDate = new Date();
+      yestDate.setDate(yestDate.getDate() - 1);
+      const yestKey = yestDate.toISOString().slice(0, 10);
+
+      const dayCounts = new Map();
+      const dayKeys = data.map((item) => {
+        const raw = item.timestamp || item.received_at || '';
+        const d = raw ? new Date(raw) : null;
+        const key = (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Unknown Date';
+        dayCounts.set(key, (dayCounts.get(key) || 0) + 1);
+        return key;
+      });
+
+      let lastDayKey = null;
+      rowEls.forEach((tr, idx) => {
+        const dk = dayKeys[idx];
+        const isCollapsed = anaCollapsedDays.has(dk);
+        if (isCollapsed) tr.style.display = 'none';
+        if (!dk || dk === lastDayKey) return;
+        lastDayKey = dk;
+        let label = dk;
+        if (dk !== 'Unknown Date') {
+          const d = new Date(`${dk}T00:00:00Z`);
+          const fmt = d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+          if (dk === todayKey) label = `Today — ${fmt}`;
+          else if (dk === yestKey) label = `Yesterday — ${fmt}`;
+          else label = fmt;
+        }
+        const count = dayCounts.get(dk) || 0;
+        const hdrTr = document.createElement('tr');
+        hdrTr.className = 'ana-day-group-row';
+        hdrTr.onclick = () => toggleAnalyticalDayGroup(dk);
+        hdrTr.innerHTML = `<td colspan="7" style="cursor:pointer;user-select:none;background:rgba(2,132,199,0.09);border-top:2px solid rgba(2,132,199,0.28);border-bottom:1px solid rgba(148,163,184,0.25);padding:10px 14px;font-weight:700;color:#0f172a;font-size:0.86rem;"><span style="display:inline-block;width:16px;color:#0284c7;">${isCollapsed ? '▶' : '▼'}</span>📅 ${label} <span class="badge" style="margin-left:8px;background:#e0f2fe;color:#0369a1;font-size:0.74rem;padding:2px 9px;border-radius:999px;">${count} Reading${count !== 1 ? 's' : ''}</span></td>`;
+        tbody.insertBefore(hdrTr, tr);
+      });
+    }
+  }
 }
 
 function submitAnalyticalData(event) {
@@ -766,8 +1259,15 @@ async function handleLogin(event) {
     
     // Log the detailed access to the audit trail
     recordAudit(`Platform Access - Purpose: ${purpose}, Location: ${location}`, 'User Identification', name);
-    
-    window.location.href = 'dashboard.html';
+
+    let targetLandingPage = 'dashboard.html';
+    try {
+      const gs = JSON.parse(localStorage.getItem('sipGeneralSettings') || '{}');
+      if (gs && gs.landingPage && typeof gs.landingPage === 'string') {
+        targetLandingPage = gs.landingPage;
+      }
+    } catch (e) {}
+    window.location.href = targetLandingPage;
   } catch (err) {
     console.error('Entry failed:', err);
     alert('An error occurred while accessing the platform. Please try again.');
@@ -971,20 +1471,74 @@ function captureTableActions(event) {
 
 document.addEventListener('click', captureTableActions);
 
-function setupDataSelection() {
+const DEFAULT_ANALYTICAL_SEEDED_PARAMS = new Set([
+  'Surface Blemish / Defect Area',
+  'Foliar Chlorophyll Index (ExG)',
+  'Visible Atmospherically Resistant Index (VARI)',
+  'Green Leaf Index (GLI)',
+  'Brownness / Necrosis Index (BNI)',
+]);
+
+async function setupDataSelection() {
   const parameterSelect = document.getElementById('dataParameter');
+  if (!parameterSelect) return;
+
+  let sensors = [];
+  try {
+    const sRes = await fetch(`${BACKEND_URL}/api/sensor-master`);
+    if (sRes.ok) sensors = await sRes.json();
+    if (!Array.isArray(sensors)) sensors = [];
+  } catch (e) {
+    sensors = [];
+  }
+
+  if (sensors.length > 0) {
+    const sensorParams = [];
+    sensors.forEach((s) => {
+      const list = Array.isArray(s.parameters) && s.parameters.length > 0
+        ? s.parameters
+        : (s.measurementParameter ? [{ parameterName: s.measurementParameter, unit: s.measurementUnit || '' }] : []);
+      list.forEach((p, idx) => {
+        sensorParams.push({
+          id: `sensor-${s.id}-${p.id || idx}`,
+          sensorId: s.id,
+          name: p.parameterName || s.measurementParameter || 'Sensor Parameter',
+          instrument: `${s.sensorName || 'Sensor'}${s.protocol ? ` (${s.protocol})` : ''}`,
+          unit: p.unit || s.measurementUnit || '-',
+        });
+      });
+    });
+    const customParams = (appState.parameters || []).filter((p) => !DEFAULT_ANALYTICAL_SEEDED_PARAMS.has(p.name));
+    appState.parameters = [...sensorParams, ...customParams];
+  }
+
   parameterSelect.innerHTML = '<option value="">Choose parameter</option>';
-  appState.parameters.forEach((parameter) => {
+  (appState.parameters || []).forEach((parameter) => {
     const option = document.createElement('option');
     option.value = parameter.id;
     option.textContent = `${parameter.name} (${parameter.instrument})`;
     parameterSelect.appendChild(option);
   });
-  parameterSelect.addEventListener('change', () => {
-    const parameter = appState.parameters.find((item) => item.id === parameterSelect.value);
-    document.getElementById('dataInstrument').value = parameter?.instrument || '';
-    document.getElementById('dataUnit').value = parameter?.unit || '';
-  });
+
+  if (!parameterSelect.dataset.bound) {
+    parameterSelect.addEventListener('change', () => {
+      const parameter = (appState.parameters || []).find((item) => item.id === parameterSelect.value);
+      document.getElementById('dataInstrument').value = parameter?.instrument || '';
+      document.getElementById('dataUnit').value = parameter?.unit || '';
+    });
+    parameterSelect.dataset.bound = 'true';
+  }
+
+  // Auto-select parameter matching ?sensorId=... if launched from Live Monitoring
+  const urlSensorId = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('sensorId') : '';
+  if (urlSensorId) {
+    const matchParam = (appState.parameters || []).find((p) => p.sensorId === urlSensorId);
+    if (matchParam) {
+      parameterSelect.value = matchParam.id;
+      document.getElementById('dataInstrument').value = matchParam.instrument || '';
+      document.getElementById('dataUnit').value = matchParam.unit || '';
+    }
+  }
 }
 
 function viewAnalyticalImage(id) {

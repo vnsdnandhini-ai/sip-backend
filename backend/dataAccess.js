@@ -61,7 +61,7 @@ async function getFullState(forceRefresh = false) {
       pool.query(`
         (SELECT * FROM analytical_data WHERE data_type = 'image' OR image_path IS NOT NULL ORDER BY received_at DESC)
         UNION ALL
-        (SELECT * FROM analytical_data WHERE (data_type IS NULL OR data_type != 'image') AND image_path IS NULL ORDER BY received_at DESC LIMIT 250)
+        (SELECT * FROM analytical_data WHERE (data_type IS NULL OR data_type != 'image') AND image_path IS NULL ORDER BY received_at DESC)
         ORDER BY received_at DESC
       `),
       pool.query('SELECT * FROM compliance_results ORDER BY evaluated_at DESC LIMIT 200'),

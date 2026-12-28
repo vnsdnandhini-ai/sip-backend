@@ -89,13 +89,20 @@
           });
         } else if (!st.manualApproved && (st.integratedSensorIds || []).length > 0) {
           stepIssues++;
+          const stSensors = (st.integratedSensorIds || []).map((sid) => dpState.sensors.find((s) => s.id === sid)).filter(Boolean);
+          const sensStatusStr = stSensors.length > 0
+            ? stSensors.map((s) => `${s.sensorName}: ${s.connectionStatus === 'Connected' || s.connectionStatus === 'Active' ? 'Active' : (s.connectionStatus || 'Inactive')}`).join(', ')
+            : 'Sensors attached';
           rows.push({
             source: `${medLabel} — ${flow.flowName}`,
             stepLoc: `Step ${st.stepOrder}: ${st.stepName} (${loc})`,
-            issue: 'Sensors attached — awaiting Manual Approval',
+            issue: `Awaiting Manual Approval (${sensStatusStr})`,
             severity: 'Minor',
             status: 'Pending',
-            actionHtml: `<button type="button" class="button button--secondary btn-xs" onclick="window.location.href='manufacturing-process.html'">Approve</button>`,
+            actionHtml: `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="button button--secondary btn-xs" onclick="checkCgmpStepSensors('${dpEsc(flow.id)}', '${dpEsc(st.id)}', this)">Check</button>
+              <button type="button" class="button button--primary btn-xs" onclick="approveCgmpStep('${dpEsc(flow.id)}', '${dpEsc(st.id)}', this)">Approve</button>
+            </div>`,
           });
         }
       });
@@ -116,7 +123,7 @@
           issue: s.lastError || `Connection ${s.connectionStatus}`,
           severity: 'Major',
           status: 'Open',
-          actionHtml: `<button type="button" class="button button--secondary btn-xs" onclick="window.location.href='sensors.html'">Check</button>`,
+          actionHtml: `<button type="button" class="button button--secondary btn-xs" onclick="checkSingleCgmpSensor('${dpEsc(s.id)}', this)">Check</button>`,
         });
       } else if (outMin || outMax) {
         sensorAlerts++;
@@ -151,6 +158,149 @@
     document.getElementById('dpOpenDeviations').textContent = String(openManualDevs + sensorAlerts);
     document.getElementById('dpStepIssues').textContent = String(stepIssues);
     document.getElementById('dpSensorAlerts').textContent = String(sensorAlerts);
+
+    function showDpPopup(title, bodyHtml) {
+      if (typeof openModal === 'function' && document.getElementById('modalPanel')) {
+        openModal(title, `${bodyHtml}<div class="form-actions" style="margin-top:16px;justify-content:flex-end;"><button type="button" class="button button--primary" onclick="closeModal()">OK</button></div>`);
+        return;
+      }
+      let ov = document.getElementById('dpInPageModal');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'dpInPageModal';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+        ov.addEventListener('click', (e) => { if (e.target === ov) ov.style.display = 'none'; });
+        document.body.appendChild(ov);
+      }
+      ov.innerHTML = `
+        <div style="background:var(--surface,#ffffff);color:var(--text,#0f172a);border:1.5px solid var(--border,#cbd5e1);border-radius:14px;max-width:520px;width:100%;padding:20px 22px;box-shadow:0 20px 50px rgba(15,23,42,0.32);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid rgba(148,163,184,0.25);">
+            <strong style="font-size:1rem;">${dpEsc(title)}</strong>
+            <button type="button" onclick="document.getElementById('dpInPageModal').style.display='none'" style="border:none;background:none;font-size:1.2rem;cursor:pointer;color:#64748b;">×</button>
+          </div>
+          <div>${bodyHtml}</div>
+          <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+            <button type="button" class="button button--primary" onclick="document.getElementById('dpInPageModal').style.display='none'">OK</button>
+          </div>
+        </div>
+      `;
+      ov.style.display = 'flex';
+    }
+
+    function buildSensorResultCard(d) {
+      const st = d.connectionStatus || 'Unknown';
+      const isOk = st === 'Connected' || st === 'Active';
+      const badgeBg = isOk ? '#dcfce7' : (st === 'Error' || st === 'Disconnected' ? '#fee2e2' : '#fef3c7');
+      const badgeCol = isOk ? '#15803d' : (st === 'Error' || st === 'Disconnected' ? '#dc2626' : '#b45309');
+      return `
+        <div style="padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:0.88rem;color:#0f172a;">${dpEsc(d.sensorName || d.sensorCode || 'Sensor')}</strong>
+            <span style="font-size:0.74rem;font-weight:700;padding:2px 9px;border-radius:999px;background:${badgeBg};color:${badgeCol};">${dpEsc(st)}</span>
+          </div>
+          <div style="font-size:0.78rem;color:#475569;margin-top:3px;">Address / IP: <span style="font-family:monospace;">${dpEsc(d.addressPort || 'Auto')}</span></div>
+          ${d.lastError ? `<div style="font-size:0.78rem;color:#dc2626;margin-top:3px;">${dpEsc(d.lastError)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    window.checkSingleCgmpSensor = async function checkSingleCgmpSensor(sensorId, btnEl) {
+      const base = getApiBase();
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Checking...'; }
+      let testResData = null;
+      try {
+        const r = await fetch(`${base}/api/sensor-master/${encodeURIComponent(sensorId)}/test-connection`, { method: 'POST' });
+        if (r.ok) testResData = await r.json().catch(() => null);
+        const smRes = await fetch(`${base}/api/sensor-master`);
+        if (smRes.ok) {
+          const latestSensors = await smRes.json();
+          if (Array.isArray(latestSensors)) dpState.sensors = latestSensors;
+        }
+      } catch (e) {}
+      renderDpDashboard();
+      if (testResData) {
+        showDpPopup('Sensor Check Result', buildSensorResultCard(testResData));
+      }
+    };
+
+    window.checkCgmpStepSensors = async function checkCgmpStepSensors(flowId, stepId, btnEl) {
+      const flow = dpState.flows.find((f) => f.id === flowId);
+      const step = flow && Array.isArray(flow.steps) ? flow.steps.find((s) => s.id === stepId) : null;
+      if (!flow || !step) return;
+      const base = getApiBase();
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Checking...'; }
+      const sensorIds = Array.isArray(step.integratedSensorIds) ? step.integratedSensorIds : [];
+      const results = [];
+      try {
+        await Promise.all(
+          sensorIds.map(async (sid) => {
+            const r = await fetch(`${base}/api/sensor-master/${encodeURIComponent(sid)}/test-connection`, { method: 'POST' }).catch(() => null);
+            if (r && r.ok) {
+              const d = await r.json().catch(() => null);
+              if (d) results.push(d);
+            }
+          })
+        );
+        const smRes = await fetch(`${base}/api/sensor-master`);
+        if (smRes.ok) {
+          const latestSensors = await smRes.json();
+          if (Array.isArray(latestSensors)) dpState.sensors = latestSensors;
+        }
+      } catch (e) {}
+      renderDpDashboard();
+      if (results.length > 0) {
+        showDpPopup(`Sensor Check — Step ${step.stepOrder}: ${step.stepName}`, results.map(buildSensorResultCard).join(''));
+      }
+    };
+
+    window.approveCgmpStep = async function approveCgmpStep(flowId, stepId, btnEl) {
+      const flow = dpState.flows.find((f) => f.id === flowId);
+      const step = flow && Array.isArray(flow.steps) ? flow.steps.find((s) => s.id === stepId) : null;
+      if (!flow || !step) return;
+
+      const sensorIds = Array.isArray(step.integratedSensorIds) ? step.integratedSensorIds : [];
+      const attachedSensors = sensorIds.map((sid) => dpState.sensors.find((s) => s.id === sid)).filter(Boolean);
+      const inactiveSensors = attachedSensors.filter((s) => s.connectionStatus !== 'Connected' && s.connectionStatus !== 'Active');
+
+      if (inactiveSensors.length > 0) {
+        showDpPopup(
+          'Cannot Approve Step Yet',
+          `<div style="font-size:0.86rem;color:#334155;margin-bottom:10px;">Attached sensor(s) are not Active. Connect the sensor and click <strong>Check</strong> first:</div>${inactiveSensors.map(buildSensorResultCard).join('')}`
+        );
+        return;
+      }
+
+      const base = getApiBase();
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = 'Approving...';
+      }
+      const updatedSteps = (flow.steps || []).map((st) => {
+        if (st.id !== stepId) return st;
+        return {
+          ...st,
+          manualApproved: true,
+          qualityResult: (!st.qualityResult || st.qualityResult === 'Pending') ? 'Pass' : st.qualityResult,
+        };
+      });
+      try {
+        const res = await fetch(`${base}/api/process-flows/${encodeURIComponent(flowId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...flow, steps: updatedSteps }),
+        });
+        if (res.ok) {
+          flow.steps = updatedSteps;
+          renderDpDashboard();
+          return;
+        }
+      } catch (e) {}
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = 'Approve';
+      }
+      showDpPopup('Approval Failed', '<div style="font-size:0.88rem;color:#dc2626;">Failed to approve step. Please try again.</div>');
+    };
 
     const devBody = document.getElementById('dpDeviationsBody');
     if (devBody) {
@@ -276,10 +426,25 @@
   };
 
   if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', loadRealDeviationsHub);
-    } else {
+    const startLiveSync = () => {
       loadRealDeviationsHub();
+      const base = getApiBase();
+      if (typeof EventSource !== 'undefined') {
+        try {
+          const dpSse = new EventSource(`${base}/api/telemetry/stream`);
+          dpSse.addEventListener('telemetry', () => loadRealDeviationsHub());
+          dpSse.addEventListener('stage-telemetry', () => loadRealDeviationsHub());
+          dpSse.onmessage = () => loadRealDeviationsHub();
+        } catch (e) {}
+      }
+      setInterval(() => {
+        if (!document.hidden) loadRealDeviationsHub();
+      }, 5000);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', startLiveSync);
+    } else {
+      startLiveSync();
     }
   }
 })();

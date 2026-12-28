@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dashboard - Spectroscopic Intelligence Platform</title>
-  <link rel="stylesheet" href="css/style.css?v=2.6" />
+  <link rel="stylesheet" href="css/style.css?v=2.8" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
@@ -60,18 +60,38 @@
 
     <main class="main-content">
       <header class="topbar">
-        <div class="topbar-left">
+        <div class="topbar-left" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
           <h2 id="pageTitle">Dashboard</h2>
+          <div id="dashViewTabs" style="display:inline-flex;gap:6px;padding:4px;background:rgba(255,255,255,0.92);border:1.5px solid #64748b;border-radius:10px;">
+            <button type="button" id="dashTabOverview" class="button button--primary btn-xs" onclick="switchDashboardTab('overview')" style="padding:5px 14px;font-size:0.8rem;">Overview</button>
+            <button type="button" id="dashTabScadaTree" class="button button--secondary btn-xs" onclick="switchDashboardTab('scada-tree')" style="padding:5px 14px;font-size:0.8rem;">SCADA Tree</button>
+          </div>
         </div>
         <div class="topbar-right">
-          <div class="search-wrapper">
-            <input id="globalSearch" type="search" placeholder="Search modules, projects, records..." />
-          </div>
           <button class="button button--secondary" id="signOutButton">Sign Out</button>
         </div>
       </header>
 
       <section class="content-section content-section--active">
+
+        <div id="dashOverviewPane">
+        <div id="dashOverviewBlankMsg" style="display:none;text-align:center;padding:60px 20px;color:#64748b;">
+          <div style="font-size:1.05rem;font-weight:700;color:#0f172a;margin-bottom:8px;">Select a Registered Medicine to Load Dashboard</div>
+          <button type="button" class="button button--primary" onclick="openOverviewMedPickerPopup()">Choose Medicine</button>
+        </div>
+        <div id="dashOverviewContentWrap">
+        <div id="overviewMedContextBar" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 14px;background:rgba(255,255,255,0.92);border:1px solid #cbd5e1;border-radius:12px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="width:8px;height:8px;border-radius:50%;background:var(--primary,#2563eb);display:inline-block;"></span>
+            <span style="font-size:0.78rem;font-weight:700;color:#475569;">Medicine:</span>
+            <strong id="overviewMedLabel" style="font-size:0.88rem;color:#0f172a;">All Medicines</strong>
+            <button type="button" id="overviewChangeMedBtn" class="button button--secondary btn-xs" onclick="openOverviewMedPickerPopup()" style="padding:3px 10px;font-size:0.74rem;">Change Medicine</button>
+          </div>
+          <button type="button" id="overviewComplianceToggleBtn" class="button button--secondary btn-xs" onclick="toggleOverviewCompliancePanel()" style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;font-size:0.76rem;font-weight:700;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+            <span>Compliance Graph</span>
+          </button>
+        </div>
         <div class="card setup-progress-card" id="setupProgressCard">
           <div class="card-header">Setup Progress</div>
           <div class="setup-progress-bar-track"><div class="setup-progress-bar-fill" id="setupProgressFill" style="width:0%;"></div></div>
@@ -96,27 +116,42 @@
           </article>
         </div>
 
-        <!-- SCADA-Style Interactive Process Flow Monitor -->
-        <article class="card" id="scadaDashboardCard" style="margin-bottom:16px;padding:14px 16px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-size:0.98rem;font-weight:700;color:#0f172a;">Process SCADA</span>
-              <span id="dashScadaStatusBadge" class="badge" style="background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;font-size:0.72rem;font-weight:600;">Standby</span>
+        <article class="card" id="overviewCompliancePanel" style="display:none;margin-bottom:16px;padding:16px 20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding-bottom:10px;border-bottom:1px dashed #cbd5e1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong id="overviewComplianceTitle" style="font-size:0.95rem;color:#0f172a;">Compliance Evaluation</strong>
+              <span id="overviewComplianceSub" style="font-size:0.74rem;color:#64748b;font-weight:600;"></span>
+              <select id="overviewParamFilter" onchange="onOverviewParamFilterChange(this.value)" style="padding:3px 9px;border-radius:7px;border:1px solid #cbd5e1;font-size:0.74rem;font-weight:600;background:#ffffff;color:#0f172a;">
+                <option value="">All Parameters</option>
+              </select>
+              <button type="button" class="button button--secondary btn-xs" onclick="openOverviewStagePickerPopup()" style="padding:2px 9px;font-size:0.72rem;">Change Stage</button>
             </div>
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <select id="dashScadaMedSelect" onchange="onDashScadaMedChange(this.value)" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.82rem;max-width:165px;">
-                <option value="">Medicine...</option>
-              </select>
-              <select id="dashScadaFlowSelect" onchange="onDashScadaFlowChange(this.value)" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:0.82rem;max-width:220px;">
-                <option value="">Process Flow...</option>
-              </select>
-              <button type="button" class="button button--secondary btn-xs" onclick="window.location.href='manufacturing-process.html'">Edit</button>
+            <div style="display:inline-flex;gap:3px;padding:3px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;">
+              <button type="button" id="ovChartAllBtn" class="button button--primary btn-xs" onclick="setOverviewChartType('all')" style="padding:4px 10px;font-size:0.74rem;">All 3 Charts</button>
+              <button type="button" id="ovChartGraphBtn" class="button button--secondary btn-xs" onclick="setOverviewChartType('graph')" style="padding:4px 10px;font-size:0.74rem;">Trend Curve</button>
+            </div>
+          </div>
+          <div id="overviewComplianceChartBody"></div>
+        </article>
+
+        <!-- Process SCADA — 2D / 3D Plant CAD Digital Twin -->
+        <article class="card" id="scadaDashboardCard" style="margin-bottom:20px;padding:20px 24px;border:1.5px solid #64748b;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1.5px dashed #94a3b8;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span style="font-size:1.02rem;font-weight:800;color:#0f172a;">Process — 2D / 3D Plant</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="display:inline-flex;gap:3px;padding:3px;background:#f1f5f9;border:1.5px solid #64748b;border-radius:8px;">
+                <button type="button" id="plantMode2dBtn" class="button button--primary btn-xs" onclick="setPlantCadMode('2d')" style="padding:4px 12px;font-size:0.78rem;">2D CAD</button>
+                <button type="button" id="plantMode3dBtn" class="button button--secondary btn-xs" onclick="setPlantCadMode('3d')" style="padding:4px 12px;font-size:0.78rem;">3D View</button>
+              </div>
+              <button type="button" class="button button--secondary btn-xs" onclick="window.location.href='manufacturing-process.html'" style="border:1.5px solid #64748b;">Edit</button>
             </div>
           </div>
 
-          <div id="dashScadaPipeline" style="display:flex;align-items:center;gap:6px;overflow-x:auto;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;"></div>
+          <div id="plantCadViewport" style="width:100%;min-height:420px;border-radius:14px;border:1.5px solid #475569;overflow:hidden;position:relative;background:#0b132b;"></div>
 
-          <div id="dashScadaInspector" style="margin-top:10px;"></div>
+          <div id="plantStationInspector" style="display:none;margin-top:16px;padding:16px 18px;border-radius:14px;border:1.5px solid #475569;background:#f8fafc;"></div>
         </article>
 
         <div class="grid grid--2cols">
@@ -125,7 +160,10 @@
             <div class="card-note" id="criticalAlerts" style="font-size:0.95rem; line-height:1.6; padding:8px 0; color:#16a34a; font-weight:500;">No critical alerts at the moment.</div>
           </article>
           <article class="card card--chart">
-            <div class="card-header">Recent Batch Quality Reports</div>
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Recent Audit Logs</span>
+              <a href="audit.html" style="font-size:0.78rem; font-weight:600; color:#2563eb; text-decoration:none;">View All &rarr;</a>
+            </div>
             <ul class="report-list" id="dashboardReports"></ul>
           </article>
         </div>
@@ -181,6 +219,44 @@
             </div>
           </article>
         </div>
+        </div>
+        </div>
+
+        <div id="dashScadaTreePane" style="display:none;">
+          <article class="card" id="dashMedExplorerCard" style="margin-bottom:24px;padding:28px 32px;border:1.5px solid #64748b;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+              <div>
+                <div style="font-size:1.1rem;font-weight:800;color:#0f172a;letter-spacing:-0.01em;">Registered Medicines — SCADA Hierarchy Tree</div>
+                <div style="font-size:0.82rem;color:#64748b;margin-top:2px;">Select a medicine to inspect its process flows, raw material combinations, and integrated sensors.</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div style="display:inline-flex;gap:3px;padding:3px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;">
+                  <button type="button" id="scadaDirVertBtn" class="button button--primary btn-xs" onclick="setScadaTreeDirection('vertical')" title="Top-Down Branching" style="padding:4px 9px;font-size:0.74rem;">↓ Top-Down</button>
+                  <button type="button" id="scadaDirHorizBtn" class="button button--secondary btn-xs" onclick="setScadaTreeDirection('horizontal')" title="Left-to-Right Branching" style="padding:4px 9px;font-size:0.74rem;">→ Left-Right</button>
+                </div>
+                <div id="scadaExplodedFilterGroup" style="display:none;gap:3px;padding:3px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;">
+                  <button type="button" id="scadaFilterAllBtn" class="button button--primary btn-xs" onclick="setScadaExplodedSensorFilter('all')" style="padding:4px 9px;font-size:0.74rem;">All</button>
+                  <button type="button" id="scadaFilterWithBtn" class="button button--secondary btn-xs" onclick="setScadaExplodedSensorFilter('with')" style="padding:4px 9px;font-size:0.74rem;">With Sensor</button>
+                  <button type="button" id="scadaFilterWithoutBtn" class="button button--secondary btn-xs" onclick="setScadaExplodedSensorFilter('without')" style="padding:4px 9px;font-size:0.74rem;">Without Sensor</button>
+                </div>
+                <div style="display:inline-flex;gap:3px;padding:3px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;">
+                  <button type="button" id="scadaModeTreeBtn" class="button button--primary btn-xs" onclick="setScadaExplorerMode('tree')" style="padding:4px 10px;font-size:0.76rem;">Tree View</button>
+                  <button type="button" id="scadaModeExplodedBtn" class="button button--secondary btn-xs" onclick="setScadaExplorerMode('exploded')" style="padding:4px 10px;font-size:0.76rem;display:inline-flex;align-items:center;gap:4px;">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                    <span>Exploded View</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div id="dashMedExplorerGrid" class="medicine-hierarchy-container" style="margin-bottom:0;gap:16px;"></div>
+            <div id="dashMedExplorerFlowsWrap" style="display:none;margin-top:24px;padding-top:22px;border-top:1.5px solid #94a3b8;">
+              <div>
+                <div style="font-size:0.9rem;font-weight:800;color:#0f172a;margin-bottom:18px;padding-left:6px;display:flex;align-items:center;gap:8px;" id="dashMedFlowsTitle">Created Process Flows &amp; Raw Material Combinations</div>
+                <div id="dashMedFlowsList" style="display:flex;flex-direction:column;gap:16px;"></div>
+              </div>
+            </div>
+          </article>
+        </div>
       </section>
     </main>
   </div>
@@ -189,8 +265,8 @@
   <div id="modalPanel" class="modal hidden"></div>
 
   <script src="js/app.js?v=2.6"></script>
-  <script src="js/dashboard.js?v=2.6"></script>
-  <script src="js/nav.js?v=2.6"></script>
+  <script src="js/dashboard.js?v=11.8"></script>
+  <script src="js/nav.js?v=2.8"></script>
   <script src="js/conveyor-alerts.js?v=2.6"></script>
 </body>
 </html>

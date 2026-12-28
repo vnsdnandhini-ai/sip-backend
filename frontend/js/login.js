@@ -656,7 +656,7 @@
           ]);
         } catch(e) {}
 
-        window.location.href = 'dashboard.html';
+        window.location.href = getConfiguredLandingPage();
         return;
       } else {
         showToast('Incorrect Password', 'Password does not match. Please enter the correct admin password.');
@@ -879,12 +879,22 @@
       showToast('Access Authorized', `Welcome ${name}! Entering platform...`);
 
       setTimeout(() => {
-        window.location.href = 'dashboard.html';
+        window.location.href = getConfiguredLandingPage();
       }, 500);
     } catch (err) {
       console.error('Session establishment error:', err);
-      window.location.href = 'dashboard.html';
+      window.location.href = getConfiguredLandingPage();
     }
+  }
+
+  function getConfiguredLandingPage() {
+    try {
+      const gs = JSON.parse(localStorage.getItem('sipGeneralSettings') || '{}');
+      if (gs && gs.landingPage && typeof gs.landingPage === 'string') {
+        return gs.landingPage;
+      }
+    } catch (e) {}
+    return 'dashboard.html';
   }
 
   if (submitAuditBtn) {

@@ -2420,23 +2420,47 @@ app.post('/api/analytical', async (req, res) => {
 // High-Speed Universal Real-Time Telemetry Ingestion Endpoint
 // Ingests live sensor streams from ESP32, Spectrometers, PLCs, LabVIEW, or Python sensors
 app.post('/api/telemetry/ingest', async (req, res) => {
-  const { batchId, stage, deviceId, operator, parameters, timestamp } = req.body;
-  const activeDeviceId = deviceId || 'ESP32-PAT-IOT';
+  const requiredKey = (process.env.INGEST_API_KEY || '').trim();
+  if (requiredKey) {
+    const providedKey = (req.headers['x-api-key'] || req.query.apiKey || '').trim();
+    if (providedKey !== requiredKey) {
+      return res.status(401).json({ error: 'Invalid or missing x-api-key' });
+    }
+  }
+
+  const { batchId, stage, deviceId, sensorCode, sensorId, operator, parameters, timestamp } = req.body;
+  const activeDeviceId = deviceId || sensorCode || sensorId || 'ESP32-PAT-IOT';
   const now = timestamp || new Date().toISOString();
   const savedRecords = [];
 
   try {
     let resolvedStage = stage;
-    const canonicalStage = getCanonicalStageName(resolvedStage || 'Raw Material Receipt');
     let deviceName = 'In-Line Sensor Unit';
-    if (activeDeviceId) {
+    let dbAvailable = true;
+
+    try {
+      const smRes = await pool.query(
+        'SELECT id, sensor_name, process_stage FROM sensor_master WHERE id = $1 OR LOWER(sensor_code) = LOWER($1) OR LOWER(device_id) = LOWER($1) OR LOWER(sensor_name) = LOWER($1) LIMIT 1',
+        [activeDeviceId]
+      );
+      if (smRes.rows.length > 0) {
+        if (!resolvedStage && smRes.rows[0].process_stage) resolvedStage = smRes.rows[0].process_stage;
+        deviceName = smRes.rows[0].sensor_name || deviceName;
+        await pool.query("UPDATE sensor_master SET connection_status = 'Connected', last_seen_at = now() WHERE id = $1", [smRes.rows[0].id]).catch(() => {});
+      }
+    } catch (err) {
+      if (err && err.message === 'V2_LOCAL_MODE_ISOLATED') dbAvailable = false;
+    }
+
+    const canonicalStage = getCanonicalStageName(resolvedStage || 'Raw Material Receipt');
+
+    if (dbAvailable && activeDeviceId) {
       const devRes = await pool.query('SELECT name, process_stage FROM devices WHERE device_id = $1', [activeDeviceId]).catch(() => ({ rows: [] }));
       if (devRes.rows.length > 0) {
         if (!resolvedStage) resolvedStage = devRes.rows[0].process_stage;
         deviceName = devRes.rows[0].name || deviceName;
         await pool.query("UPDATE devices SET last_seen_at = now(), status = 'active' WHERE device_id = $1", [activeDeviceId]).catch(() => { });
       } else {
-        // Auto-register new hardware sensor node
         await pool.query(`
           INSERT INTO devices (device_id, api_key, name, model, category, connection_type, protocol, process_stage, status, registered_at, last_seen_at)
           VALUES ($1, $2, $3, $4, 'IoT Sensor Node', 'HTTP REST', 'HTTP REST', $5, 'active', now(), now())
@@ -2446,43 +2470,194 @@ app.post('/api/telemetry/ingest', async (req, res) => {
     }
 
     let targetBatchId = batchId;
-    if (!targetBatchId) {
-      const activeBatch = await pool.query("SELECT id FROM projects ORDER BY created_at DESC LIMIT 1");
+    if (dbAvailable && !targetBatchId) {
+      const activeBatch = await pool.query("SELECT id FROM projects ORDER BY created_at DESC LIMIT 1").catch(() => ({ rows: [] }));
       targetBatchId = activeBatch.rows[0]?.id || 'LOT-PCM-2026-01';
+    }
+    if (!targetBatchId) targetBatchId = 'LOT-PCM-2026-01';
+
+    // Load per-parameter thresholds for this sensor (supports both PostgreSQL and local-isolated mode)
+    const paramThresholdMap = new Map();
+    let localStoreCache = null;
+    let localTargetPath = null;
+    let matchedLocalSensor = null;
+
+    if (dbAvailable) {
+      try {
+        const spRes = await pool.query(
+          `SELECT sp.parameter_name, sp.unit, sp.min_limit, sp.max_limit
+           FROM sensor_parameters sp
+           JOIN sensor_master sm ON sm.id = sp.sensor_id
+           WHERE sm.id = $1 OR LOWER(sm.sensor_code) = LOWER($1) OR LOWER(sm.device_id) = LOWER($1) OR LOWER(sm.sensor_name) = LOWER($1)`,
+          [activeDeviceId]
+        );
+        spRes.rows.forEach((r) => {
+          paramThresholdMap.set(String(r.parameter_name || '').trim().toLowerCase(), {
+            unit: r.unit || '',
+            min: r.min_limit !== null && r.min_limit !== undefined ? Number(r.min_limit) : null,
+            max: r.max_limit !== null && r.max_limit !== undefined ? Number(r.max_limit) : null,
+          });
+        });
+      } catch (e) {}
+    } else {
+      try {
+        const fs = require('fs');
+        const backupPath = path.join(__dirname, 'local_state_backup.json');
+        const dataPath = path.join(__dirname, 'data.json');
+        localTargetPath = fs.existsSync(backupPath) ? backupPath : dataPath;
+        if (fs.existsSync(localTargetPath)) {
+          localStoreCache = JSON.parse(fs.readFileSync(localTargetPath, 'utf8') || '{}');
+        } else {
+          localStoreCache = {};
+        }
+        if (!Array.isArray(localStoreCache.sensorMaster)) localStoreCache.sensorMaster = [];
+        if (!Array.isArray(localStoreCache.sensorParameters)) localStoreCache.sensorParameters = [];
+        if (!Array.isArray(localStoreCache.analyticalData)) localStoreCache.analyticalData = [];
+
+        const devKey = String(activeDeviceId).trim().toLowerCase();
+        matchedLocalSensor = localStoreCache.sensorMaster.find((s) =>
+          String(s.id || '').toLowerCase() === devKey ||
+          String(s.sensorCode || '').toLowerCase() === devKey ||
+          String(s.deviceId || '').toLowerCase() === devKey ||
+          String(s.sensorName || '').toLowerCase() === devKey
+        );
+        if (matchedLocalSensor) {
+          matchedLocalSensor.connectionStatus = 'Connected';
+          matchedLocalSensor.lastSeenAt = now;
+          matchedLocalSensor.lastTestedAt = now;
+          deviceName = matchedLocalSensor.sensorName || deviceName;
+        } else {
+          matchedLocalSensor = {
+            id: generateId(),
+            sensorName: activeDeviceId,
+            sensorCode: activeDeviceId,
+            deviceId: activeDeviceId,
+            sensorType: 'ESP32 / Microcontroller',
+            measurementParameter: Object.keys(parameters || {}).join(', ') || 'Telemetry',
+            protocol: 'HTTP REST',
+            addressPort: req.ip || 'WiFi',
+            processStage: canonicalStage,
+            connectionStatus: 'Connected',
+            lastSeenAt: now,
+            lastTestedAt: now,
+            createdAt: now,
+          };
+          localStoreCache.sensorMaster.unshift(matchedLocalSensor);
+        }
+
+        localStoreCache.sensorParameters
+          .filter((sp) => sp.sensorId === matchedLocalSensor.id)
+          .forEach((sp) => {
+            const rawMin = sp.minLimit !== undefined && sp.minLimit !== '' && sp.minLimit !== null ? sp.minLimit : sp.minThreshold;
+            const rawMax = sp.maxLimit !== undefined && sp.maxLimit !== '' && sp.maxLimit !== null ? sp.maxLimit : sp.maxThreshold;
+            paramThresholdMap.set(String(sp.parameterName || '').trim().toLowerCase(), {
+              unit: sp.unit || '',
+              min: rawMin !== null && rawMin !== undefined && rawMin !== '' ? Number(rawMin) : null,
+              max: rawMax !== null && rawMax !== undefined && rawMax !== '' ? Number(rawMax) : null,
+            });
+          });
+      } catch (e) {}
     }
 
     if (parameters && typeof parameters === 'object') {
       for (const [paramName, paramVal] of Object.entries(parameters)) {
         const readingId = generateId();
         const numericVal = typeof paramVal === 'number' ? paramVal : parseFloat(paramVal);
+        const pKey = String(paramName || '').trim().toLowerCase();
+        let cfg = paramThresholdMap.get(pKey) || null;
+        if (!cfg) {
+          for (const [k, v] of paramThresholdMap.entries()) {
+            if (k.length >= 3 && (pKey.includes(k) || k.includes(pKey))) {
+              cfg = v;
+              break;
+            }
+          }
+        }
+        const unit = (cfg && cfg.unit) || (pKey.includes('temp') ? '°C' : (pKey.includes('moist') || pKey.includes('rsd') || pKey.includes('humid') ? '%' : ''));
         let resultStatus = 'PASS';
 
-        // Check if value exceeds normal bounds (simple safety check)
         if (Number.isFinite(numericVal)) {
-          if (paramName.toLowerCase().includes('rsd') && numericVal > 6.0) resultStatus = 'WARNING';
-          if (paramName.toLowerCase().includes('moisture') && numericVal > 2.5) resultStatus = 'WARNING';
-          if (paramName.toLowerCase().includes('hardness') && (numericVal < 6.0 || numericVal > 14.0)) resultStatus = 'WARNING';
+          if (cfg && (Number.isFinite(cfg.min) || Number.isFinite(cfg.max))) {
+            const minV = Number.isFinite(cfg.min) ? cfg.min : -Infinity;
+            const maxV = Number.isFinite(cfg.max) ? cfg.max : Infinity;
+            if (numericVal < minV || numericVal > maxV) {
+              resultStatus = 'CRITICAL';
+            } else if (Number.isFinite(cfg.min) && Number.isFinite(cfg.max)) {
+              const margin = (cfg.max - cfg.min) * 0.1;
+              if (numericVal <= cfg.min + margin || numericVal >= cfg.max - margin) {
+                resultStatus = 'WARNING';
+              }
+            }
+          } else {
+            if (pKey.includes('rsd') && numericVal > 6.0) resultStatus = 'WARNING';
+            if (pKey.includes('moisture') && numericVal > 2.5) resultStatus = 'WARNING';
+            if (pKey.includes('hardness') && (numericVal < 6.0 || numericVal > 14.0)) resultStatus = 'WARNING';
+          }
         }
 
-        await pool.query(
-          `INSERT INTO analytical_data (
-            id, project_id, device_id, parameter, instrument, value,
-            process_stage, reading_type, result, received_at, device_timestamp
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-          [
-            readingId, targetBatchId, activeDeviceId, paramName, deviceName,
-            String(paramVal), canonicalStage, 'realtime_sensor',
-            resultStatus, now, now
-          ]
-        );
+        if (!dbAvailable && localStoreCache && matchedLocalSensor && !cfg) {
+          localStoreCache.sensorParameters.push({
+            id: generateId(),
+            sensorId: matchedLocalSensor.id,
+            parameterName: paramName,
+            unit,
+            minLimit: pKey.includes('temp') ? 15 : (pKey.includes('moist') ? 0.5 : (pKey.includes('rsd') ? 0 : null)),
+            maxLimit: pKey.includes('temp') ? 65 : (pKey.includes('moist') ? 2.5 : (pKey.includes('rsd') ? 5.0 : null)),
+            createdAt: now,
+          });
+        }
+
+        if (dbAvailable) {
+          await pool.query(
+            `INSERT INTO analytical_data (
+              id, project_id, device_id, parameter, instrument, value, unit,
+              process_stage, reading_type, result, received_at, device_timestamp
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+            [
+              readingId, targetBatchId, activeDeviceId, paramName, deviceName,
+              String(paramVal), unit || null, canonicalStage, 'realtime_sensor',
+              resultStatus, now, now
+            ]
+          );
+        }
 
         savedRecords.push({
           id: readingId,
           parameter: paramName,
           value: paramVal,
+          unit,
           instrument: deviceName,
-          result: resultStatus
+          result: resultStatus,
+          timestamp: now,
         });
+      }
+    }
+
+    if (!dbAvailable && localStoreCache && localTargetPath) {
+      try {
+        const fs = require('fs');
+        if (savedRecords.length > 0) {
+          savedRecords.forEach((rec) => {
+            localStoreCache.analyticalData.unshift({
+              id: rec.id,
+              projectId: targetBatchId,
+              deviceId: activeDeviceId,
+              parameter: rec.parameter,
+              instrument: rec.instrument,
+              value: String(rec.value),
+              unit: rec.unit || '',
+              processStage: canonicalStage,
+              dataType: 'number',
+              result: rec.result,
+              timestamp: rec.timestamp,
+              receivedAt: rec.timestamp,
+            });
+          });
+        }
+        fs.writeFileSync(localTargetPath, JSON.stringify(localStoreCache, null, 2));
+        if (typeof invalidateStateCache === 'function') invalidateStateCache();
+      } catch (e) {
+        console.warn('Local ingest store update warning:', e.message);
       }
     }
 
@@ -2499,6 +2674,7 @@ app.post('/api/telemetry/ingest', async (req, res) => {
 
     res.json({
       success: true,
+      storageMode: dbAvailable ? 'postgresql' : 'local-isolated',
       batchId: targetBatchId,
       stage: canonicalStage,
       deviceId: activeDeviceId,
@@ -2509,6 +2685,46 @@ app.post('/api/telemetry/ingest', async (req, res) => {
   } catch (err) {
     console.error('Failed to ingest telemetry:', err);
     res.status(500).json({ error: 'Database error ingesting telemetry.' });
+  }
+});
+
+// Integration & Database Diagnostics for Settings UI
+app.get('/api/settings/integration', async (req, res) => {
+  let dbConnected = false;
+  let dbError = '';
+  try {
+    await pool.query('SELECT 1');
+    dbConnected = true;
+  } catch (err) {
+    dbError = err && err.message ? err.message : 'Not connected';
+  }
+  res.json({
+    dbConnected,
+    dbError: dbConnected ? '' : dbError,
+    dbSchema: process.env.DB_SCHEMA || 'public',
+    ingestEndpoint: '/api/telemetry/ingest',
+    sseEndpoint: '/api/telemetry/stream',
+    apiKeyRequired: Boolean((process.env.INGEST_API_KEY || '').trim()),
+  });
+});
+
+app.post('/api/settings/test-db', async (req, res) => {
+  const { databaseUrl } = req.body || {};
+  const url = String(databaseUrl || '').trim();
+  if (!url) return res.status(400).json({ ok: false, error: 'Database URL is required.' });
+  const { Pool } = require('pg');
+  const testPool = new Pool({
+    connectionString: url,
+    ssl: { rejectUnauthorized: false },
+    connectionTimeoutMillis: 4500,
+  });
+  try {
+    await testPool.query('SELECT 1');
+    await testPool.end();
+    res.json({ ok: true, message: 'PostgreSQL connection succeeded! Add this as DATABASE_URL in backend/.env and run: node backend/runMigrations.js' });
+  } catch (err) {
+    try { await testPool.end(); } catch (e) {}
+    res.status(400).json({ ok: false, error: err && err.message ? err.message : 'Connection failed.' });
   }
 });
 

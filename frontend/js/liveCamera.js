@@ -1,4 +1,36 @@
 
+function buildMinimalStillRowHtml(img, mpName, secondsAgo) {
+  const imageUrl = resolveImageUrl(img.value || img.imagePath);
+  const analysis = img.imageAnalysis || {};
+  const ai = analysis.ai || {};
+  const rawMatClass = analysis.rawMaterialClass || ai.raw_material_class || img.parameter || 'Raw Material';
+  const isForeign = rawMatClass.toLowerCase().includes('foreign') || (img.defectTags && img.defectTags.toLowerCase().includes('foreign')) || (analysis.detectedDefect && analysis.detectedDefect.toLowerCase().includes('foreign'));
+  const defectPercent = typeof analysis.defectPercent === 'number' ? analysis.defectPercent : (typeof ai.defect_percentage === 'number' ? ai.defect_percentage : (isForeign ? 100 : 0));
+  const isAnomaly = isForeign || (typeof defectPercent === 'number' && defectPercent > 1.0) || analysis.isDefective || (img.defectTags && !img.defectTags.toLowerCase().includes('clean') && !img.defectTags.toLowerCase().includes('verified normal') && !img.defectTags.toLowerCase().includes('approved'));
+  const badgeColor = isAnomaly ? '#dc2626' : '#16a34a';
+  const badgeBg = isAnomaly ? '#fee2e2' : '#dcfce7';
+  const statusText = isAnomaly ? 'DEFECT' : 'PASS';
+  const detailText = isAnomaly ? `${img.defectTags || 'Anomaly'} (${defectPercent}%)` : (img.defectTags || 'Pure Specimen');
+  const timeText = secondsAgo < 60 ? `T-${secondsAgo}s` : new Date(img.receivedAt || img.deviceTimestamp || Date.now()).toLocaleTimeString();
+
+  return `
+    <div class="camera-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:10px;background:#ffffff;border:1px solid ${isAnomaly ? '#fca5a5' : '#cbd5e1'};box-shadow:0 1px 3px rgba(15,23,42,0.05);">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;cursor:pointer;" onclick="openLiveView('${img.id}', '${mpName}')">
+        <img src="${imageUrl}" alt="${mpName}" style="width:58px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;background:#0f172a;border:1px solid #cbd5e1;" onerror="this.onerror=null;this.style.opacity='0.3';" />
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:700;font-size:0.86rem;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${rawMatClass}</div>
+          <div style="font-size:0.76rem;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${detailText}</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+        <span style="background:${badgeBg};color:${badgeColor};padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:700;">${statusText}</span>
+        <span class="camera-time-tag" style="font-size:0.75rem;color:#64748b;font-family:monospace;min-width:64px;text-align:right;">${timeText}</span>
+        <button type="button" class="button button--secondary btn-xs" onclick="openLiveView('${img.id}', '${mpName}')">Expand</button>
+      </div>
+    </div>
+  `;
+}
+
 // -------------------------------------------------------------
 // Real Industrial Specimen Assets (Preloaded in specimenAssets.js)
 // -------------------------------------------------------------
@@ -33,13 +65,64 @@ function resolveImageUrl(url) {
 
 let cameraRefreshInterval = null;
 let _lastRenderedHash = '';
+let _cachedLiveSensorCtx = null;
+
+async function getSelectedLiveSensorContext() {
+  const urlSensorId = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('sensorId') : '';
+  if (!urlSensorId) return null;
+  if (_cachedLiveSensorCtx && _cachedLiveSensorCtx.sensorId === urlSensorId) return _cachedLiveSensorCtx;
+  try {
+    const saved = JSON.parse(localStorage.getItem('sipActiveLiveMonitorSensor') || 'null');
+    if (saved && saved.sensorId === urlSensorId) {
+      _cachedLiveSensorCtx = saved;
+      return saved;
+    }
+  } catch (e) {}
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/sensor-master`);
+    if (res.ok) {
+      const list = await res.json();
+      const s = Array.isArray(list) ? list.find((x) => x.id === urlSensorId) : null;
+      if (s) {
+        _cachedLiveSensorCtx = {
+          sensorId: s.id,
+          sensorName: s.sensorName,
+          sensorCode: s.sensorCode,
+          deviceId: s.deviceId || '',
+          protocol: s.protocol || '',
+          addressPort: s.addressPort || '',
+        };
+        return _cachedLiveSensorCtx;
+      }
+    }
+  } catch (e) {}
+  return { sensorId: urlSensorId, sensorName: urlSensorId, sensorCode: '', deviceId: '', protocol: '', addressPort: '' };
+}
 
 async function loadLatestImages() {
   try {
+    const activeSensor = await getSelectedLiveSensorContext();
     const response = await fetch(`${BACKEND_URL}/api/state`);
     const state = await response.json();
 
-    const imageReadings = (state.analyticalData || []).filter((item) => item.dataType === 'image' || (item.value && item.value.includes('/uploads/')));
+    let imageReadings = (state.analyticalData || []).filter((item) => item.dataType === 'image' || (item.value && item.value.includes('/uploads/')));
+
+    if (activeSensor) {
+      const sId = activeSensor.sensorId;
+      const sName = String(activeSensor.sensorName || '').toLowerCase();
+      const sCode = String(activeSensor.sensorCode || '').toLowerCase();
+      const sDev = String(activeSensor.deviceId || '').toLowerCase();
+      imageReadings = imageReadings.filter((img) => {
+        const inst = String(img.instrument || '').toLowerCase();
+        const dev = String(img.deviceId || '').toLowerCase();
+        return (
+          (img.sensorId && img.sensorId === sId) ||
+          (sDev && dev === sDev) ||
+          (sName && inst.includes(sName)) ||
+          (sCode && inst.includes(sCode))
+        );
+      });
+    }
     const monitoringPoints = state.monitoringPoints || [];
 
     const filterSelect = document.getElementById('cameraMonitoringPointFilter');
@@ -68,6 +151,26 @@ async function loadLatestImages() {
     const grid = document.getElementById('cameraGrid');
     if (!grid) return;
 
+    if (activeSensor) {
+      const titleEl = document.getElementById('standbySensorTitle');
+      if (titleEl) titleEl.textContent = `${activeSensor.sensorName || 'Sensor'} Stream Standby`;
+      const targetEl = document.getElementById('offlineTargetDisplay');
+      if (targetEl) targetEl.textContent = activeSensor.addressPort || 'No stream address configured';
+      const urlInput = document.getElementById('streamUrlInput');
+      if (urlInput && !urlInput.dataset.sensorSynced) {
+        urlInput.value = activeSensor.addressPort || '';
+        urlInput.dataset.sensorSynced = 'true';
+      }
+      let banner = document.getElementById('liveCamSensorBanner');
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'liveCamSensorBanner';
+        banner.style.cssText = 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;margin-bottom:12px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:0.84rem;color:#0f172a;';
+        grid.parentElement?.insertBefore(banner, grid);
+      }
+      banner.innerHTML = `<div>Monitoring Sensor: <strong>${activeSensor.sensorName || activeSensor.sensorId}</strong>${activeSensor.sensorCode ? ` (${activeSensor.sensorCode})` : ''} • Protocol: <strong>${activeSensor.protocol || 'Not Set'}</strong> • Address: <strong>${activeSensor.addressPort || 'NIL'}</strong></div><a href="live-camera.html" class="button button--secondary btn-xs" style="text-decoration:none;">Show All Sensors</a>`;
+    }
+
     const lastUpdatedEl = document.getElementById('cameraLastUpdated');
     if (lastUpdatedEl) {
       lastUpdatedEl.textContent = `Last checked: ${new Date().toLocaleTimeString()}`;
@@ -89,66 +192,14 @@ async function loadLatestImages() {
     _lastRenderedHash = currentHash;
 
     if (entries.length === 0) {
-      grid.innerHTML = `<p style="color:#94a3b8;grid-column:1/-1;text-align:center;padding:2rem;">No camera images captured yet. Click "📸 Capture & Run AI QA" above or start the ESP32-CAM stream.</p>`;
+      grid.innerHTML = activeSensor
+        ? `<div style="padding:18px;border:1px dashed #cbd5e1;border-radius:10px;text-align:center;color:#475569;background:#f8fafc;"><strong>NIL</strong> — No captures/data received from <strong>${activeSensor.sensorName}</strong> (${activeSensor.protocol || '-'} • ${activeSensor.addressPort || 'No address configured'}).</div>`
+        : `<p style="color:#94a3b8;text-align:center;padding:2rem;">No camera images captured yet. Click "📸 Capture &amp; Run AI QA" above or start the ESP32-CAM stream.</p>`;
     } else {
       grid.innerHTML = entries.map((img) => {
         const mpName = monitoringPoints.find((mp) => mp.id === img.monitoringPointId)?.name || img.parameter || 'Conveyor Camera';
-        const imageUrl = resolveImageUrl(img.value || img.imagePath);
         const secondsAgo = Math.max(0, Math.round((Date.now() - new Date(img.receivedAt || img.deviceTimestamp || Date.now()).getTime()) / 1000));
-
-        const analysis = img.imageAnalysis || {};
-        const ai = analysis.ai || {};
-        const rawMatClass = analysis.rawMaterialClass || ai.raw_material_class || img.parameter || 'Raw Material';
-        const isForeign = rawMatClass.toLowerCase().includes('foreign') || (img.defectTags && img.defectTags.toLowerCase().includes('foreign')) || (analysis.detectedDefect && analysis.detectedDefect.toLowerCase().includes('foreign'));
-        const defectPercent = typeof analysis.defectPercent === 'number' ? analysis.defectPercent : (typeof ai.defect_percentage === 'number' ? ai.defect_percentage : (isForeign ? 100 : 0));
-        const isAnomaly = isForeign || (typeof defectPercent === 'number' && defectPercent > 1.0) || analysis.isDefective || (img.defectTags && !img.defectTags.toLowerCase().includes('clean') && !img.defectTags.toLowerCase().includes('verified normal') && !img.defectTags.toLowerCase().includes('approved'));
-        const badgeColor = isAnomaly ? '#ef4444' : '#10b981';
-        const badgeBg = isAnomaly ? 'rgba(239,68,68,0.2)' : 'rgba(16,185,129,0.2)';
-
-        return `
-          <div class="camera-card" style="position:relative; border-radius:12px; overflow:hidden; background:#0f172a; border:1px solid ${isAnomaly ? '#ef4444' : '#334155'}; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05); display:flex; flex-direction:column; transition: transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.transform='scale(1.02)'; this.style.boxShadow='0 20px 25px -5px rgba(0,0,0,0.2)';" onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 10px 15px -3px rgba(0,0,0,0.1)';">
-            <div style="position:relative; width:100%; height:240px; overflow:hidden; background:#000; cursor:pointer;" onclick="openLiveView('${img.id}', '${mpName}')">
-              
-              <img 
-                src="${imageUrl}" 
-                alt="${mpName}" 
-                style="width:100%;height:100%;object-fit:cover; opacity:0.95; filter: contrast(1.08) brightness(1.05);" 
-                onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'300\\' height=\\'240\\' viewBox=\\'0 0 300 240\\'%3E%3Crect width=\\'300\\' height=\\'240\\' fill=\\'%23000\\'/%3E%3Ctext x=\\'50%25\\' y=\\'50%25\\' dominant-baseline=\\'middle\\' text-anchor=\\'middle\\' font-family=\\'monospace\\' font-size=\\'14\\' fill=\\'%23ef4444\\'%3EIMAGE PENDING%3C/text%3E%3C/svg%3E';"
-              />
-          
-              <div style="position:absolute; top:12px; left:12px; display:flex; align-items:center; gap:6px; background:rgba(0,0,0,0.7); padding:4px 10px; border-radius:6px; border: 1px solid rgba(255,255,255,0.1);">
-                <div style="width:8px; height:8px; background:${badgeColor}; border-radius:50%; animation: cameraBlink 1.5s infinite;"></div>
-                <span style="color:${badgeColor}; font-size:0.75rem; font-weight:700; letter-spacing:1px; font-family:monospace;">${isAnomaly ? 'DEFECT' : 'PASS'}</span>
-              </div>
-          
-              <div style="position:absolute; top:12px; right:12px; background:${badgeBg}; border: 1px solid ${badgeColor}; padding:4px 10px; border-radius:6px; color:${badgeColor}; font-size:0.7rem; font-weight:600; font-family:monospace; display:flex; align-items:center; gap:4px; max-width:65%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10H12V2z"/><path d="M12 12 2.1 12"/></svg>
-                ${img.defectTags || (isAnomaly ? 'ANOMALY DETECTED' : 'CLEAN SPECIMEN')}
-              </div>
-          
-              <div style="position:absolute; bottom:12px; left:12px; background:rgba(0,0,0,0.75); padding:4px 10px; border-radius:6px; color:#38bdf8; font-size:0.75rem; font-family:monospace; border: 1px solid rgba(56,189,248,0.3);">
-                ${isForeign ? '⚠️ ' : '🌿 '} ${rawMatClass.toUpperCase()}
-              </div>
-          
-              <div class="camera-time-tag" style="position:absolute; bottom:12px; right:12px; background:rgba(0,0,0,0.7); padding:4px 10px; border-radius:6px; color:#94a3b8; font-size:0.75rem; font-family:monospace; border: 1px solid rgba(255,255,255,0.1);">
-                ${secondsAgo < 60 ? `T-${secondsAgo}s` : new Date(img.receivedAt || img.deviceTimestamp || Date.now()).toLocaleTimeString()}
-              </div>
-            </div>
-            
-            <div style="padding:16px; display:flex; justify-content:space-between; align-items:center; background:#1e293b; border-top:1px solid #334155;">
-              <div style="display:flex; flex-direction:column; gap:4px; max-width:65%;">
-                <strong style="color:#f8fafc; font-size:0.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${rawMatClass}</strong>
-                <div style="display:flex; align-items:center; gap:6px;">
-                  <div style="width:6px; height:6px; border-radius:50%; background:${badgeColor};"></div>
-                  <span style="color:#94a3b8; font-size:0.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    ${isAnomaly ? `${img.defectTags || 'Anomaly'} (${defectPercent}%)` : (img.defectTags || 'Pure Specimen')}
-                  </span>
-                </div>
-              </div>
-              <button class="button button--primary" style="padding:8px 20px; font-size:0.85rem; border-radius:6px; background:#3b82f6; color:white; border:none; cursor:pointer;" onclick="openLiveView('${img.id}', '${mpName}')">Expand</button>
-            </div>
-          </div>
-        `;
+        return buildMinimalStillRowHtml(img, mpName, secondsAgo);
       }).join('');
     }
 
@@ -178,7 +229,8 @@ let _currentFps = 25;
 let _fpsInterval = null;
 
 function normalizeStreamUrl(url) {
-  let u = (url || '').trim() || 'http://10.12.179.90:81/stream';
+  let u = (url || '').trim();
+  if (!u) return '';
   if (!u.startsWith('http://') && !u.startsWith('https://')) {
     u = 'http://' + u;
   }
@@ -191,11 +243,21 @@ function normalizeStreamUrl(url) {
 }
 
 function getStoredStreamUrl() {
+  const urlSensorId = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('sensorId') : '';
+  if (urlSensorId) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('sipActiveLiveMonitorSensor') || 'null');
+      if (saved && saved.sensorId === urlSensorId) {
+        return saved.addressPort ? normalizeStreamUrl(saved.addressPort) : '';
+      }
+    } catch (e) {}
+    return '';
+  }
   const stored = localStorage.getItem('sip_esp32_stream_url');
   if (stored && !stored.includes('192.168.29.197')) {
     return normalizeStreamUrl(stored);
   }
-  return 'http://10.12.179.90:81/stream';
+  return '';
 }
 
 function stopAllActiveStreams() {
@@ -1176,54 +1238,7 @@ function prependImageCardToGallery(img) {
 
   const monitoringPoints = (window.monitoringPoints || []);
   const mpName = monitoringPoints.find((mp) => mp.id === img.monitoringPointId)?.name || img.parameter || 'Conveyor Camera';
-  const imageUrl = resolveImageUrl(img.value || img.imagePath);
-  const analysis = img.imageAnalysis || {};
-  const ai = analysis.ai || {};
-  const rawMatClass = analysis.rawMaterialClass || ai.raw_material_class || img.parameter || 'Raw Material';
-  const isForeign = rawMatClass.toLowerCase().includes('foreign') || (img.defectTags && img.defectTags.toLowerCase().includes('foreign')) || (analysis.detectedDefect && analysis.detectedDefect.toLowerCase().includes('foreign'));
-  const defectPercent = typeof analysis.defectPercent === 'number' ? analysis.defectPercent : (typeof ai.defect_percentage === 'number' ? ai.defect_percentage : (isForeign ? 100 : 0));
-  const isAnomaly = isForeign || (typeof defectPercent === 'number' && defectPercent > 1.0) || analysis.isDefective || (img.defectTags && !img.defectTags.toLowerCase().includes('clean') && !img.defectTags.toLowerCase().includes('verified normal') && !img.defectTags.toLowerCase().includes('approved'));
-  const badgeColor = isAnomaly ? '#ef4444' : '#10b981';
-  const badgeBg = isAnomaly ? 'rgba(239,68,68,0.2)' : 'rgba(16,185,129,0.2)';
-
-  const cardHtml = `
-    <div class="camera-card" style="position:relative; border-radius:12px; overflow:hidden; background:#0f172a; border:1px solid ${isAnomaly ? '#ef4444' : '#334155'}; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05); display:flex; flex-direction:column; transition: transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.transform='scale(1.02)'; this.style.boxShadow='0 20px 25px -5px rgba(0,0,0,0.2)';" onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 10px 15px -3px rgba(0,0,0,0.1)';">
-      <div style="position:relative; width:100%; height:240px; overflow:hidden; background:#000; cursor:pointer;" onclick="openLiveView('${img.id}', '${mpName}')">
-        <img 
-          src="${imageUrl}" 
-          alt="${mpName}" 
-          style="width:100%;height:100%;object-fit:cover; opacity:0.95; filter: contrast(1.08) brightness(1.05);" 
-          onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'300\\' height=\\'240\\' viewBox=\\'0 0 300 240\\'%3E%3Crect width=\\'300\\' height=\\'240\\' fill=\\'%23000\\'/%3E%3Ctext x=\\'50%25\\' y=\\'50%25\\' dominant-baseline=\\'middle\\' text-anchor=\\'middle\\' font-family=\\'monospace\\' font-size=\\'14\\' fill=\\'%23ef4444\\'%3EIMAGE PENDING%3C/text%3E%3C/svg%3E';"
-        />
-        <div style="position:absolute; top:12px; left:12px; display:flex; align-items:center; gap:6px; background:rgba(0,0,0,0.7); padding:4px 10px; border-radius:6px; border: 1px solid rgba(255,255,255,0.1);">
-          <div style="width:8px; height:8px; background:${badgeColor}; border-radius:50%; animation: cameraBlink 1.5s infinite;"></div>
-          <span style="color:${badgeColor}; font-size:0.75rem; font-weight:700; letter-spacing:1px; font-family:monospace;">${isAnomaly ? 'DEFECT' : 'PASS'}</span>
-        </div>
-        <div style="position:absolute; top:12px; right:12px; background:${badgeBg}; border: 1px solid ${badgeColor}; padding:4px 10px; border-radius:6px; color:${badgeColor}; font-size:0.7rem; font-weight:600; font-family:monospace; display:flex; align-items:center; gap:4px; max-width:65%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10H12V2z"/><path d="M12 12 2.1 12"/></svg>
-          ${img.defectTags || (isAnomaly ? 'ANOMALY DETECTED' : 'CLEAN SPECIMEN')}
-        </div>
-        <div style="position:absolute; bottom:12px; left:12px; background:rgba(0,0,0,0.75); padding:4px 10px; border-radius:6px; color:#38bdf8; font-size:0.75rem; font-family:monospace; border: 1px solid rgba(56,189,248,0.3);">
-          ${isForeign ? '⚠️ ' : '🌿 '} ${rawMatClass.toUpperCase()}
-        </div>
-        <div class="camera-time-tag" style="position:absolute; bottom:12px; right:12px; background:rgba(0,0,0,0.7); padding:4px 10px; border-radius:6px; color:#94a3b8; font-size:0.75rem; font-family:monospace; border: 1px solid rgba(255,255,255,0.1);">
-          T-0s
-        </div>
-      </div>
-      <div style="padding:16px; display:flex; justify-content:space-between; align-items:center; background:#1e293b; border-top:1px solid #334155;">
-        <div style="display:flex; flex-direction:column; gap:4px; max-width:65%;">
-          <strong style="color:#f8fafc; font-size:0.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${rawMatClass}</strong>
-          <div style="display:flex; align-items:center; gap:6px;">
-            <div style="width:6px; height:6px; border-radius:50%; background:${badgeColor};"></div>
-            <span style="color:#94a3b8; font-size:0.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-              ${isAnomaly ? `${img.defectTags || 'Anomaly'} (${defectPercent}%)` : (img.defectTags || 'Pure Specimen')}
-            </span>
-          </div>
-        </div>
-        <button class="button button--primary" style="padding:8px 20px; font-size:0.85rem; border-radius:6px; background:#3b82f6; color:white; border:none; cursor:pointer;" onclick="openLiveView('${img.id}', '${mpName}')">Expand</button>
-      </div>
-    </div>
-  `;
+  const cardHtml = buildMinimalStillRowHtml(img, mpName, 0);
 
   grid.insertAdjacentHTML('afterbegin', cardHtml);
 

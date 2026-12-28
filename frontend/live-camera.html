@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="stylesheet" href="css/style.css?v=2.6" />
+  <link rel="stylesheet" href="css/style.css?v=2.8" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <script>
     if ('serviceWorker' in navigator) {
@@ -92,26 +92,48 @@
         <div class="card"
           style="margin-bottom: 24px; border: 1px solid #cbd5e1; box-shadow: 0 4px 14px rgba(0,0,0,0.05); overflow:hidden;">
           <div
-            style="padding: 16px 20px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div style="display:flex; align-items:center; gap:10px;">
-              <span
-                style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#ef4444; box-shadow:0 0 10px #ef4444; animation: cameraBlink 1.2s infinite;"></span>
-              <div>
-                <h3 style="margin:0; font-size:1.1rem; color:#0f172a; font-weight:700;">Conveyor Belt Real-Time
-                  Continuous Video Stream</h3>
-                <p style="margin:2px 0 0 0; font-size:0.8rem; color:#64748b;">Ultra low-latency MJPEG video streaming at
-                  20–25 FPS from ESP32-CAM OV2640</p>
+            style="padding: 20px 24px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                <span
+                  style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#ef4444; box-shadow:0 0 10px #ef4444; animation: cameraBlink 1.2s infinite;"></span>
+                <div>
+                  <h3 style="margin:0; font-size:1.08rem; color:#0f172a; font-weight:700;">Live Video Stream</h3>
+                </div>
+              </div>
+
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button class="button button--secondary btn-xs" id="proxyToggleBtn" onclick="toggleProxyStream()"
+                  style="padding:7px 14px; font-size:0.8rem;"
+                  title="Route stream via backend proxy to bypass CORS/firewalls">
+                  ⚡ Proxy
+                </button>
+                <button class="button button--secondary btn-xs" id="openConveyorSimBtn"
+                  onclick="window.open('http://127.0.0.1:5000', '_blank')"
+                  style="padding:7px 14px; font-size:0.8rem;"
+                  title="Open standalone conveyor in a separate window to aim ESP32-CAM at it">
+                  🏭 Conveyor (:5000)
+                </button>
+                <button class="button button--secondary btn-xs" id="trainAiSamplesBtn" onclick="openAiTrainingModal()"
+                  style="padding:7px 14px; font-size:0.8rem; border-color:#c4b5fd; color:#5b21b6; background:#f5f3ff;"
+                  title="Upload Healthy & Defective sample images to train AI multi-grade classification">
+                  🧠 Train AI
+                </button>
+                <button class="button button--secondary btn-xs" id="camAdjustmentsBtn" onclick="openCamAdjustmentsModal()"
+                  style="padding:7px 14px; font-size:0.8rem; border-color:#bae6fd; color:#0369a1; background:#f0f9ff;"
+                  title="Adjust Focus, Saturation, Sharpness, Brightness, Contrast, Exposure, White Balance & Zoom">
+                  🎛️ Cam Settings
+                </button>
               </div>
             </div>
 
-            <!-- Stream URL Configuration & Switchers -->
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <div
-                style="display:flex; align-items:center; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; padding:4px 10px;">
-                <span style="font-size:0.75rem; color:#64748b; margin-right:6px; font-weight:600;">MATERIAL:</span>
+            <!-- Minimal Stream & Material Bar -->
+            <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding-top:12px; border-top:1px dashed #cbd5e1;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <label for="rawMaterialSelector" style="font-size:0.74rem; color:#475569; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; margin:0;">Material</label>
                 <select id="rawMaterialSelector"
-                  style="border:none; background:transparent; font-size:0.82rem; font-weight:600; outline:none; color:#0f172a; cursor:pointer;">
-                  <option value="auto">Auto-Detect Specimen (Peanuts, Potatoes, Leaves, Nuts)</option>
+                  style="font-size:0.82rem; font-weight:600; color:#0f172a; padding:7px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; cursor:pointer; min-width:220px;">
+                  <option value="auto">Auto-Detect Specimen</option>
                   <option value="potatoes">🥔 Potatoes (Agricultural Sorter)</option>
                   <option value="peanuts">🥜 Peanuts & Groundnuts (Pod QA)</option>
                   <option value="leaves">🌿 Leaves / Foliage (Tulsi, Senna, Mint)</option>
@@ -120,40 +142,16 @@
                   <option value="plants">🪴 Medicinal Plants & Herbal Stems</option>
                 </select>
               </div>
-              <div
-                style="display:flex; align-items:center; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; padding:4px 10px;">
-                <span style="font-size:0.75rem; color:#64748b; margin-right:6px; font-weight:600;">STREAM URL:</span>
-                <input type="text" id="streamUrlInput" value="http://10.12.179.90:81/stream"
-                  style="border:none; background:transparent; font-size:0.85rem; width:260px; font-family:monospace; outline:none;" />
+              <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:260px;">
+                <label for="streamUrlInput" style="font-size:0.74rem; color:#475569; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; margin:0; white-space:nowrap;">Stream URL</label>
+                <input type="text" id="streamUrlInput" value="" placeholder="e.g. http://192.168.1.50:81/stream"
+                  style="font-size:0.82rem; flex:1; min-width:180px; font-family:monospace; padding:7px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff;" />
+                <button class="button button--primary btn-xs" id="connectStreamBtn" onclick="applyStreamUrl()"
+                  style="padding:7px 16px; font-size:0.8rem; font-weight:700; white-space:nowrap;"
+                  title="Connect directly to ESP32-CAM stream">
+                  Direct Connect
+                </button>
               </div>
-              <button class="button button--secondary" id="connectStreamBtn" onclick="applyStreamUrl()"
-                style="padding:6px 14px; font-size:0.82rem; font-weight:700; background:#2563eb; color:#ffffff; border-color:#1d4ed8;"
-                title="Connect directly to ESP32-CAM stream">
-                ✓ Direct Connect
-              </button>
-              <button class="button button--secondary" id="proxyToggleBtn" onclick="toggleProxyStream()"
-                style="padding:6px 14px; font-size:0.82rem;"
-                title="Route stream via backend proxy to bypass CORS/firewalls">
-                ⚡ Proxy
-              </button>
-              <button class="button button--secondary" id="openConveyorSimBtn"
-                onclick="window.open('http://127.0.0.1:5000', '_blank')"
-                style="padding:6px 12px; font-size:0.82rem; background:#0f172a; color:#38bdf8; border:1px solid #0284c7; font-weight:700;"
-                title="Open standalone conveyor in a separate window to aim ESP32-CAM at it">
-                🏭 Conveyor Screen (:5000)
-              </button>
-
-              <button class="button" id="trainAiSamplesBtn" onclick="openAiTrainingModal()"
-                style="padding:6px 14px; font-size:0.82rem; font-weight:700; background:linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%); color:#ffffff; border:none; border-radius:6px; box-shadow:0 2px 8px rgba(124,58,237,0.3); display:flex; align-items:center; gap:6px; cursor:pointer;"
-                title="Upload Healthy & Defective sample images to train AI multi-grade classification">
-                🧠 Train AI Samples
-              </button>
-
-              <button class="button" id="camAdjustmentsBtn" onclick="openCamAdjustmentsModal()"
-                style="padding:6px 14px; font-size:0.82rem; font-weight:700; background:linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%); color:#ffffff; border:none; border-radius:6px; box-shadow:0 2px 8px rgba(14,165,233,0.3); display:flex; align-items:center; gap:6px; cursor:pointer;"
-                title="Adjust Focus, Saturation, Sharpness, Brightness, Contrast, Exposure, White Balance & Zoom">
-                🎛️ Cam Adjustments
-              </button>
             </div>
           </div>
 
@@ -222,12 +220,12 @@
                 style="width:68px; height:68px; border-radius:50%; background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.3); display:flex; align-items:center; justify-content:center; font-size:2rem; margin-bottom:14px; box-shadow:0 0 25px rgba(239,68,68,0.2);">
                 📹
               </div>
-              <h4 style="margin:0 0 8px 0; font-size:1.25rem; font-weight:700; color:#f8fafc; letter-spacing:-0.01em;">
-                ESP32-CAM Stream Standby
+              <h4 id="standbySensorTitle" style="margin:0 0 8px 0; font-size:1.25rem; font-weight:700; color:#f8fafc; letter-spacing:-0.01em;">
+                Camera Stream Standby
               </h4>
               <p style="margin:0 0 8px 0; color:#94a3b8; font-size:0.9rem; max-width:540px; line-height:1.5;">
                 Unable to receive live video frames from <code id="offlineTargetDisplay"
-                  style="color:#38bdf8; background:rgba(56,189,248,0.1); padding:2px 8px; border-radius:4px; font-weight:600;">http://10.12.179.90:81/stream</code>.
+                  style="color:#38bdf8; background:rgba(56,189,248,0.1); padding:2px 8px; border-radius:4px; font-weight:600;">No stream address configured</code>.
               </p>
               <p style="margin:0 0 22px 0; color:#64748b; font-size:0.82rem; max-width:480px;">
                 The camera hardware is offline, powered off, or on another Wi-Fi network. Check the IP above, press the RST button on the ESP32 board once, or switch to Webcam mode.
@@ -236,14 +234,6 @@
                 <button class="button" onclick="toggleProxyStream()"
                   style="padding:10px 18px; font-size:0.88rem; background:#2563eb; color:#ffffff; border:none; border-radius:6px; font-weight:700; cursor:pointer; box-shadow:0 4px 14px rgba(37,99,235,0.4);">
                   ⚡ Connect via Proxy
-                </button>
-                <button class="button" onclick="autoDetectEsp32Ip()"
-                  style="padding:10px 18px; font-size:0.88rem; background:rgba(255,255,255,0.08); color:#f8fafc; border:1px solid rgba(255,255,255,0.2); border-radius:6px; font-weight:600; cursor:pointer;">
-                  🔍 Auto-Detect IP
-                </button>
-                <button class="button" onclick="toggleWebcamStream()"
-                  style="padding:10px 18px; font-size:0.88rem; background:#059669; color:#ffffff; border:none; border-radius:6px; font-weight:700; cursor:pointer;">
-                  📷 Use Webcam
                 </button>
                 <button class="button" onclick="applyStreamUrl()"
                   style="padding:10px 18px; font-size:0.88rem; background:transparent; color:#94a3b8; border:1px solid #475569; border-radius:6px; font-weight:600; cursor:pointer;">
@@ -288,7 +278,7 @@
             <span id="cameraLastUpdated" style="color:#64748b;font-size:0.85rem;"></span>
           </div>
         </div>
-        <div id="cameraGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;">
+        <div id="cameraGrid" style="display:flex;flex-direction:column;gap:8px;">
           <p style="color:#94a3b8;">Loading latest images...</p>
         </div>
       </section>
@@ -648,8 +638,8 @@
 
   <script src="js/app.js?v=24.0"></script>
   <script src="js/specimenAssets.js?v=11.1"></script>
-  <script src="js/liveCamera.js?v=27.0"></script>
-  <script src="js/nav.js"></script>
+  <script src="js/liveCamera.js?v=27.2"></script>
+  <script src="js/nav.js?v=2.8"></script>
 </body>
 
 </html>

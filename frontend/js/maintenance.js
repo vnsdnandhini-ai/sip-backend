@@ -2,10 +2,19 @@
 let equipmentCache = [];
 let schedulesCache = [];
 let historyCache = [];
+let specialistsCache = [];
 let activeTab = 'schedules';
 
 document.addEventListener('DOMContentLoaded', () => {
   loadMaintenanceData();
+  window.addEventListener('focus', () => {
+    const modal = document.getElementById('modalPanel');
+    if (!modal || modal.classList.contains('hidden')) loadMaintenanceData();
+  });
+  setInterval(() => {
+    const modal = document.getElementById('modalPanel');
+    if (!modal || modal.classList.contains('hidden')) loadMaintenanceData();
+  }, 15000);
 });
 
 async function loadMaintenanceData() {
@@ -14,16 +23,59 @@ async function loadMaintenanceData() {
       ? BACKEND_URL
       : ((typeof window !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:3001');
 
-    const [overviewRes, eqRes, schedRes, histRes] = await Promise.all([
-      fetch(`${backend}/api/maintenance/overview`).then(r => r.json()).catch(() => null),
-      fetch(`${backend}/api/maintenance/equipment`).then(r => r.json()).catch(() => ({ equipment: [] })),
-      fetch(`${backend}/api/maintenance/schedules`).then(r => r.json()).catch(() => ({ schedules: [] })),
-      fetch(`${backend}/api/maintenance/history`).then(r => r.json()).catch(() => ({ history: [] }))
+    const [overviewRes, eqRes, schedRes, histRes, specRes] = await Promise.all([
+      fetch(`${backend}/api/maintenance/overview`).then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(`${backend}/api/maintenance/equipment`).then(r => (r.ok ? r.json() : { equipment: [] })).catch(() => ({ equipment: [] })),
+      fetch(`${backend}/api/maintenance/schedules`).then(r => (r.ok ? r.json() : { schedules: [] })).catch(() => ({ schedules: [] })),
+      fetch(`${backend}/api/maintenance/history`).then(r => (r.ok ? r.json() : { history: [] })).catch(() => ({ history: [] })),
+      fetch(`${backend}/api/maintenance/specialists`).then(r => (r.ok ? r.json() : { specialists: [] })).catch(() => ({ specialists: [] }))
     ]);
 
-    equipmentCache = eqRes.equipment || [];
-    schedulesCache = schedRes.schedules || [];
-    historyCache = histRes.history || [];
+    equipmentCache = Array.isArray(eqRes?.equipment) ? eqRes.equipment : [];
+    schedulesCache = Array.isArray(schedRes?.schedules) ? schedRes.schedules : [];
+    historyCache = Array.isArray(histRes?.history) ? histRes.history : [];
+    specialistsCache = Array.isArray(specRes?.specialists) ? specRes.specialists : [];
+
+    // Automatic fallback sync from /api/sensor-master & /api/process-flows if equipment list is empty
+    if (equipmentCache.length === 0) {
+      const [sensors, flows] = await Promise.all([
+        fetch(`${backend}/api/sensor-master`).then(r => (r.ok ? r.json() : [])).catch(() => []),
+        fetch(`${backend}/api/process-flows`).then(r => (r.ok ? r.json() : [])).catch(() => [])
+      ]);
+      if (Array.isArray(sensors) && sensors.length > 0) {
+        const allSteps = [];
+        (Array.isArray(flows) ? flows : []).forEach(f => (f.steps || []).forEach(st => allSteps.push(st)));
+        equipmentCache = sensors.map(s => {
+          const st = allSteps.find(step => Array.isArray(step.integratedSensorIds) && step.integratedSensorIds.includes(s.id));
+          return {
+            id: s.id,
+            equipment_tag: s.sensorCode || s.deviceId || s.id,
+            equipment_name: s.sensorName || s.sensorCode || s.id,
+            category: s.sensorType || 'In-Line Sensor',
+            model: s.protocol || 'HTTP REST',
+            location: s.location || 'Production Floor',
+            stage_assigned: (st && st.stepName) || 'Production Line',
+            operational_status: 'OPERATIONAL',
+            next_maintenance_due: null,
+            fromSensorMaster: true
+          };
+        });
+      }
+    }
+
+    // Automatic fallback sync from /api/state users if specialists list is empty
+    if (specialistsCache.length === 0) {
+      const st = await fetch(`${backend}/api/state`).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+      const users = Array.isArray(st?.users) ? st.users : [];
+      specialistsCache = users
+        .filter(u => (u.email && String(u.email).trim()) || (u.username && String(u.username).includes('@')))
+        .map(u => ({
+          id: u.id,
+          email: u.email || u.username,
+          name: u.fullName || u.name || u.username,
+          role: u.role || 'operator'
+        }));
+    }
 
     // Update KPI Metric Cards
     renderKPIs(overviewRes);
@@ -243,8 +295,10 @@ function renderEquipment() {
         <td>${formatDate(e.next_maintenance_due)}</td>
         <td style="text-align:right;white-space:nowrap;">
           <button class="button button--primary" style="padding:4px 8px;font-size:0.78rem;" onclick="openScheduleForm(null, '${escapeHtml(e.equipment_tag)}')">Schedule</button>
+          ${e.fromSensorMaster ? '' : `
           <button class="button button--secondary" style="padding:4px 8px;font-size:0.78rem;" onclick="openEquipmentForm('${e.id}')">Edit</button>
           <button class="button button--secondary" style="padding:4px 8px;font-size:0.78rem;color:#ef4444;" onclick="deleteEquipment('${e.id}')">Delete</button>
+          `}
         </td>
       </tr>
     `;
@@ -308,8 +362,8 @@ function openScheduleForm(id = null, prefilledTag = null) {
     next_due_date: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
     sop_reference: 'SOP-MAINT-STD',
     priority: 'HIGH',
-    assigned_person: 'R. Venkatesh (Senior Instrumentation Tech)',
-    assigned_email: 'venkatesh.r@deepspectrum.internal'
+    assigned_person: specialistsCache[0]?.name || '',
+    assigned_email: specialistsCache[0]?.email || ''
   };
 
   const eqOptions = equipmentCache.map(e => `
@@ -317,6 +371,15 @@ function openScheduleForm(id = null, prefilledTag = null) {
       ${e.equipment_tag} - ${e.equipment_name} (${e.stage_assigned})
     </option>
   `).join('');
+
+  const emailOptions = [
+    '<option value="">-- Select Registered Email --</option>',
+    ...specialistsCache.map(sp => `
+      <option value="${escapeHtml(sp.email)}" data-name="${escapeHtml(sp.name)}" ${sched.assigned_email === sp.email ? 'selected' : ''}>
+        ${escapeHtml(sp.email)} (${escapeHtml(sp.name)})
+      </option>
+    `)
+  ].join('');
 
   const html = `
     <form id="scheduleModalForm" class="panel-form" style="display:grid; grid-template-columns: 1fr 1fr; gap: 14px;">
@@ -358,12 +421,14 @@ function openScheduleForm(id = null, prefilledTag = null) {
         <input id="fSchedSop" type="text" value="${escapeHtml(sched.sop_reference || 'SOP-MAINT-STD')}" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
       </div>
       <div class="form-group" style="grid-column: 1/-1;">
-        <label>Assigned Specialist</label>
-        <input id="fSchedAssigned" type="text" value="${escapeHtml(sched.assigned_person || '')}" placeholder="e.g. R. Venkatesh (Senior Instrumentation Tech)" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
+        <label>Assigned Specialist Mail ID *</label>
+        <select id="fSchedAssignedEmail" required onchange="onMaintSpecialistEmailChange(this.value)" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+          ${emailOptions}
+        </select>
       </div>
       <div class="form-group" style="grid-column: 1/-1;">
-        <label>Assigned Specialist Mail ID</label>
-        <input id="fSchedAssignedEmail" type="email" value="${escapeHtml(sched.assigned_email || '')}" placeholder="e.g. specialist@deepspectrum.internal" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
+        <label>Assigned Specialist Name (Auto-filled)</label>
+        <input id="fSchedAssigned" type="text" value="${escapeHtml(sched.assigned_person || '')}" readonly placeholder="Select a registered email above" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#334155;" />
       </div>
     </form>
   `;
@@ -374,6 +439,13 @@ function openScheduleForm(id = null, prefilledTag = null) {
     'Save Schedule',
     () => saveSchedule(id)
   );
+}
+
+function onMaintSpecialistEmailChange(selectedEmail) {
+  const nameInput = document.getElementById('fSchedAssigned');
+  if (!nameInput) return;
+  const matched = specialistsCache.find(sp => sp.email === selectedEmail);
+  nameInput.value = matched ? matched.name : '';
 }
 
 function updateFreqDays() {
