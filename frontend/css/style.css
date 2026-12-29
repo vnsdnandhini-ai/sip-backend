@@ -8045,6 +8045,76 @@ body.dark-mode .upload-modal-cancel-btn {
 .scada-pipe {
   display: none;
 }
+
+/* Theme & Dark-Mode synchronization for Process Workflow (.scada-node) cards */
+body[data-palette]:not(.dark-mode) .scada-node {
+  background: var(--surface, #ffffff) !important;
+  border-color: var(--border, #cbd5e1) !important;
+  border-left-color: var(--primary, #0f172a) !important;
+  color: var(--text, #0f172a) !important;
+}
+body[data-palette]:not(.dark-mode) .scada-node--ready {
+  border-left-color: var(--accent, #16a34a) !important;
+}
+body[data-palette]:not(.dark-mode) .scada-node-num {
+  background: var(--primary, #0f172a) !important;
+  color: var(--btn-text, #ffffff) !important;
+}
+body[data-palette]:not(.dark-mode) .scada-node-title {
+  color: var(--text, #0f172a) !important;
+}
+body[data-palette]:not(.dark-mode) .scada-node-meta {
+  color: var(--muted-text, #64748b) !important;
+}
+body[data-palette]:not(.dark-mode) .pf-rm-chip {
+  border-color: var(--primary, #0284c7) !important;
+  color: var(--primary, #0369a1) !important;
+  background: color-mix(in srgb, var(--primary, #0284c7) 10%, transparent) !important;
+}
+body[data-palette="canva-studio"]:not(.dark-mode) .scada-node {
+  border-radius: 22px !important;
+}
+body[data-palette="prism-pop"]:not(.dark-mode) .scada-node-wrap:nth-child(4n+1) .scada-node,
+body[data-palette="aurora-studio"]:not(.dark-mode) .scada-node-wrap:nth-child(4n+1) .scada-node {
+  border-left-color: var(--primary, #2563eb) !important;
+  background: color-mix(in srgb, var(--primary, #2563eb) 6%, var(--surface, #ffffff)) !important;
+}
+body[data-palette="prism-pop"]:not(.dark-mode) .scada-node-wrap:nth-child(4n+2) .scada-node,
+body[data-palette="aurora-studio"]:not(.dark-mode) .scada-node-wrap:nth-child(4n+2) .scada-node {
+  border-left-color: var(--accent, #ec4899) !important;
+  background: color-mix(in srgb, var(--accent, #ec4899) 6%, var(--surface, #ffffff)) !important;
+}
+body[data-palette="prism-pop"]:not(.dark-mode) .scada-node-wrap:nth-child(4n+3) .scada-node,
+body[data-palette="aurora-studio"]:not(.dark-mode) .scada-node-wrap:nth-child(4n+3) .scada-node {
+  border-left-color: #10b981 !important;
+  background: color-mix(in srgb, #10b981 6%, var(--surface, #ffffff)) !important;
+}
+body[data-palette="prism-pop"]:not(.dark-mode) .scada-node-wrap:nth-child(4n+4) .scada-node,
+body[data-palette="aurora-studio"]:not(.dark-mode) .scada-node-wrap:nth-child(4n+4) .scada-node {
+  border-left-color: #f59e0b !important;
+  background: color-mix(in srgb, #f59e0b 6%, var(--surface, #ffffff)) !important;
+}
+body[data-custom-radius]:not(.dark-mode) .scada-node {
+  border-radius: var(--custom-radius, 12px) !important;
+}
+body[data-custom-shadow="flat"]:not(.dark-mode) .scada-node {
+  box-shadow: none !important;
+}
+body[data-custom-shadow="bold"]:not(.dark-mode) .scada-node {
+  box-shadow: 4px 4px 0px rgba(15, 23, 42, 0.22) !important;
+}
+body.dark-mode .scada-node {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  border-left-color: var(--accent, #38bdf8) !important;
+  color: #f1f5f9 !important;
+}
+body.dark-mode .scada-node-title {
+  color: #f8fafc !important;
+}
+body.dark-mode .scada-node-meta {
+  color: #94a3b8 !important;
+}
 select,
 select option {
   background-color: #ffffff;

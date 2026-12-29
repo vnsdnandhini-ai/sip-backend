@@ -424,27 +424,63 @@ function updateAnalyticalLatestCard(latestItem) {
   const cardsEl = document.getElementById('anaLiveParamCards');
   const data = Array.isArray(appState.analyticalData) ? appState.analyticalData : [];
   const item = latestItem || data[0] || null;
-  if (valEl && metaEl) {
-    if (!item) {
-      valEl.textContent = 'No readings yet';
-      metaEl.textContent = 'Stream listening';
-    } else {
-      const valText = item.dataType === 'image'
-        ? `Image Captured (${item.instrument || 'Camera'})`
-        : `${item.value ?? '-'} ${item.unit || ''}`.trim();
-      valEl.textContent = `${item.parameter || 'Reading'}: ${valText}`;
-      const ts = item.timestamp || item.received_at || '';
-      const tsFmt = ts ? new Date(ts).toLocaleTimeString() : new Date().toLocaleTimeString();
-      metaEl.textContent = `${item.instrument || 'Sensor'} • ${tsFmt}`;
-    }
-  }
-
-  if (!cardsEl) return;
   const qp = new URLSearchParams(window.location.search);
   const urlSensorId = qp.get('sensorId') || '';
   const activeSensorObj = urlSensorId
     ? anaSensorMasterList.find((s) => s.id === urlSensorId)
     : null;
+
+  const isReadingForActiveSensor = (r) => {
+    if (!activeSensorObj) return true;
+    const inst = String(r.instrument || '').toLowerCase();
+    const dev = String(r.deviceId || '').toLowerCase();
+    const sName = String(activeSensorObj.sensorName || '').toLowerCase();
+    const sCode = String(activeSensorObj.sensorCode || '').toLowerCase();
+    return r.sensorId === activeSensorObj.id || (sCode && (dev === sCode || inst.includes(sCode))) || (sName && inst.includes(sName));
+  };
+
+  const scopedLatest = latestItem && isReadingForActiveSensor(latestItem)
+    ? latestItem
+    : (data.find(isReadingForActiveSensor) || null);
+
+  const latestTsMs = scopedLatest ? new Date(scopedLatest.timestamp || scopedLatest.received_at || 0).getTime() : 0;
+  const ageSec = latestTsMs ? Math.max(0, Math.floor((Date.now() - latestTsMs) / 1000)) : Infinity;
+  const isSensorLiveNow = Number.isFinite(ageSec) && ageSec <= 60;
+
+  const dotEl = document.getElementById('anaLiveDot');
+  const statusEl = document.getElementById('anaLiveStatusText');
+  const panelEl = document.getElementById('analyticalLiveConnPanel');
+  if (!anaLivePaused && dotEl && statusEl) {
+    if (isSensorLiveNow) {
+      dotEl.style.background = '#10b981';
+      dotEl.style.boxShadow = '0 0 0 4px rgba(16,185,129,0.18)';
+      statusEl.textContent = 'Sensor Live (Receiving Data)';
+      if (panelEl) panelEl.style.borderLeftColor = '#10b981';
+    } else {
+      dotEl.style.background = '#94a3b8';
+      dotEl.style.boxShadow = '0 0 0 4px rgba(148,163,184,0.18)';
+      statusEl.textContent = scopedLatest ? 'Sensor Inactive (Offline)' : 'Waiting for Sensor Data';
+      if (panelEl) panelEl.style.borderLeftColor = '#94a3b8';
+    }
+  }
+
+  if (valEl && metaEl) {
+    const displayItem = scopedLatest || item;
+    if (!displayItem) {
+      valEl.textContent = 'No readings yet';
+      metaEl.textContent = 'Stream listening';
+    } else {
+      const valText = displayItem.dataType === 'image'
+        ? `Image Captured (${displayItem.instrument || 'Camera'})`
+        : `${displayItem.value ?? '-'} ${displayItem.unit || ''}`.trim();
+      valEl.textContent = `${displayItem.parameter || 'Reading'}: ${valText}`;
+      const ts = displayItem.timestamp || displayItem.received_at || '';
+      const tsFmt = ts ? new Date(ts).toLocaleTimeString() : new Date().toLocaleTimeString();
+      metaEl.textContent = `${displayItem.instrument || 'Sensor'} • ${tsFmt}`;
+    }
+  }
+
+  if (!cardsEl) return;
   const thresholdLookup = new Map();
   anaSensorMasterList.forEach((s) => {
     if (urlSensorId && s.id !== urlSensorId) return;
@@ -493,17 +529,30 @@ function updateAnalyticalLatestCard(latestItem) {
     const limitStr = (minT !== null || maxT !== null)
       ? `Limit: ${minT !== null ? minT : '—'} – ${maxT !== null ? maxT : '—'} ${unit}`.trim()
       : 'Limit: Default';
-    const res = String(r.result || 'PASS').toUpperCase();
-    const isCrit = res.includes('CRIT') || res.includes('FAIL');
-    const isWarn = res.includes('WARN');
-    const stCol = isCrit ? '#dc2626' : (isWarn ? '#d97706' : '#16a34a');
-    const stBg = isCrit ? '#fee2e2' : (isWarn ? '#fef3c7' : '#dcfce7');
+    const numVal = parseFloat(r.value);
+    let badgeText = String(r.result || 'PASS').toUpperCase();
+    if (Number.isFinite(numVal) && (minT !== null || maxT !== null)) {
+      if ((minT !== null && numVal < Number(minT)) || (maxT !== null && numVal > Number(maxT))) {
+        badgeText = 'CRITICAL';
+      } else {
+        badgeText = 'PASS';
+      }
+    } else if (badgeText === 'LIVE') {
+      badgeText = isSensorLiveNow ? 'LIVE' : 'LAST';
+    }
+    const rTsMs = new Date(r.timestamp || r.received_at || 0).getTime();
+    const rLive = rTsMs && (Date.now() - rTsMs) <= 60000;
+    const isCrit = badgeText.includes('CRIT') || badgeText.includes('FAIL');
+    const isWarn = badgeText.includes('WARN');
+    const stCol = !rLive && !isCrit ? '#64748b' : (isCrit ? '#dc2626' : (isWarn ? '#d97706' : '#16a34a'));
+    const stBg = !rLive && !isCrit ? '#f1f5f9' : (isCrit ? '#fee2e2' : (isWarn ? '#fef3c7' : '#dcfce7'));
+    const displayBadge = rLive ? `${badgeText} • LIVE` : `${badgeText} • OFFLINE`;
     const isSelected = anaSelectedParamFilter === pName;
     return `
       <div onclick="setAnalyticalParamFilter('${pName.replace(/'/g, "\\'")}')" style="cursor:pointer;padding:10px 12px;border-radius:10px;border:1.5px solid ${isSelected ? '#0284c7' : 'rgba(148,163,184,0.35)'};background:${isSelected ? '#eff6ff' : '#ffffff'};display:flex;flex-direction:column;gap:4px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <span style="font-size:0.78rem;font-weight:700;color:#334155;">${pName}</span>
-          <span style="font-size:0.68rem;font-weight:800;padding:2px 7px;border-radius:999px;background:${stBg};color:${stCol};">${res}</span>
+          <span style="font-size:0.68rem;font-weight:800;padding:2px 7px;border-radius:999px;background:${stBg};color:${stCol};">${displayBadge}</span>
         </div>
         <div style="font-size:1.08rem;font-weight:800;color:#0f172a;">${r.value ?? '-'} <span style="font-size:0.78rem;font-weight:600;color:#64748b;">${unit}</span></div>
         <div style="font-size:0.72rem;color:#64748b;">${limitStr}</div>
@@ -598,9 +647,9 @@ async function initAnalyticalLiveConnectivity() {
     try {
       anaLiveEventSource = new EventSource(`${BACKEND_URL}/api/telemetry/stream`);
       anaLiveEventSource.addEventListener('connected', () => {
-        if (!anaLivePaused && dot && statusEl) {
-          dot.style.background = '#10b981';
-          statusEl.textContent = 'Live SSE Connected';
+        if (!anaLivePaused) {
+          const data = Array.isArray(appState.analyticalData) ? appState.analyticalData : [];
+          updateAnalyticalLatestCard(data[0] || null);
         }
       });
       anaLiveEventSource.onmessage = async () => {
@@ -623,8 +672,8 @@ async function initAnalyticalLiveConnectivity() {
   }, 5000);
 }
 
-function renderSummaryCards() {
-  const data = appState.analyticalData;
+function renderSummaryCards(filteredList) {
+  const data = Array.isArray(filteredList) ? filteredList : appState.analyticalData;
   const counts = { number: 0, string: 0, spectrum: 0, image: 0, manual: 0 };
   data.forEach((item) => {
     const type = item.dataType || 'number';
@@ -722,6 +771,8 @@ function renderDataTableView() {
       .some((field) => String(item[field] || '').toLowerCase().includes(currentQuery));
     return matchesFilter && matchesQuery;
   });
+
+  renderSummaryCards(data);
 
   if (sortState.field) {
     data = [...data].sort((a, b) => {

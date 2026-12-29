@@ -2440,12 +2440,42 @@ app.post('/api/telemetry/ingest', async (req, res) => {
 
     try {
       const smRes = await pool.query(
-        'SELECT id, sensor_name, process_stage FROM sensor_master WHERE id = $1 OR LOWER(sensor_code) = LOWER($1) OR LOWER(device_id) = LOWER($1) OR LOWER(sensor_name) = LOWER($1) LIMIT 1',
+        'SELECT id, sensor_name, process_stage, api_settings FROM sensor_master WHERE id = $1 OR LOWER(sensor_code) = LOWER($1) OR LOWER(device_id) = LOWER($1) OR LOWER(sensor_name) = LOWER($1) LIMIT 1',
         [activeDeviceId]
       );
       if (smRes.rows.length > 0) {
+        const sApi = smRes.rows[0].api_settings || null;
+        if (sApi && sApi.enabled === false) {
+          return res.status(403).json({ error: `Sensor API for ${activeDeviceId} is currently disabled.` });
+        }
+        if (sApi && sApi.requireApiKey && sApi.apiKey) {
+          const providedSensorKey = String(req.headers['x-api-key'] || req.query.apiKey || req.body.apiKey || '').trim();
+          if (providedSensorKey !== sApi.apiKey) {
+            return res.status(401).json({ error: `Invalid or missing API key for sensor ${activeDeviceId}.` });
+          }
+        }
         if (!resolvedStage && smRes.rows[0].process_stage) resolvedStage = smRes.rows[0].process_stage;
         deviceName = smRes.rows[0].sensor_name || deviceName;
+        // Stage-gated auto-pause: if all assigned process steps for this sensor are approved, ignore post-stage idle telemetry
+        try {
+          const stRes = await pool.query(
+            `SELECT mps.id, mps.step_name, mps.manual_approved
+             FROM medicine_process_steps mps
+             JOIN process_step_sensors pss ON pss.step_id = mps.id
+             WHERE pss.sensor_id = $1`,
+            [smRes.rows[0].id]
+          );
+          if (stRes.rows.length > 0 && stRes.rows.every((st) => st.manual_approved === true)) {
+            return res.json({
+              success: true,
+              ignored: true,
+              reason: 'Assigned process stage is already approved/completed',
+              deviceId: activeDeviceId,
+              ingestedCount: 0,
+              timestamp: now,
+            });
+          }
+        } catch (stErr) {}
         await pool.query("UPDATE sensor_master SET connection_status = 'Connected', last_seen_at = now() WHERE id = $1", [smRes.rows[0].id]).catch(() => {});
       }
     } catch (err) {
@@ -2522,6 +2552,33 @@ app.post('/api/telemetry/ingest', async (req, res) => {
           String(s.sensorName || '').toLowerCase() === devKey
         );
         if (matchedLocalSensor) {
+          const sApi = matchedLocalSensor.apiSettings || null;
+          if (sApi && sApi.enabled === false) {
+            return res.status(403).json({ error: `Sensor API for ${activeDeviceId} is currently disabled.` });
+          }
+          if (sApi && sApi.requireApiKey && sApi.apiKey) {
+            const providedSensorKey = String(req.headers['x-api-key'] || req.query.apiKey || req.body.apiKey || '').trim();
+            if (providedSensorKey !== sApi.apiKey) {
+              return res.status(401).json({ error: `Invalid or missing API key for sensor ${activeDeviceId}.` });
+            }
+          }
+          // Stage-gated auto-pause: if all assigned process steps for this sensor are approved, ignore post-stage idle telemetry
+          const steps = Array.isArray(localStoreCache.medicineProcessSteps) ? localStoreCache.medicineProcessSteps : [];
+          const stepLinks = Array.isArray(localStoreCache.processStepSensors) ? localStoreCache.processStepSensors : [];
+          const linkedStepIds = new Set(stepLinks.filter((l) => l.sensorId === matchedLocalSensor.id).map((l) => l.stepId));
+          const attachedSteps = steps.filter(
+            (st) => linkedStepIds.has(st.id) || (Array.isArray(st.integratedSensorIds) && st.integratedSensorIds.includes(matchedLocalSensor.id))
+          );
+          if (attachedSteps.length > 0 && attachedSteps.every((st) => st.manualApproved === true)) {
+            return res.json({
+              success: true,
+              ignored: true,
+              reason: 'Assigned process stage is already approved/completed',
+              deviceId: activeDeviceId,
+              ingestedCount: 0,
+              timestamp: now,
+            });
+          }
           matchedLocalSensor.connectionStatus = 'Connected';
           matchedLocalSensor.lastSeenAt = now;
           matchedLocalSensor.lastTestedAt = now;

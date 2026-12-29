@@ -13,6 +13,7 @@ const { invalidateStateCache } = require('./dataAccess');
  */
 module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
   const router = express.Router();
+  pool.query('ALTER TABLE sensor_master ADD COLUMN IF NOT EXISTS api_settings JSONB').catch(() => {});
 
   const BACKUP_PATH = path.join(__dirname, 'local_state_backup.json');
   const DATA_PATH = path.join(__dirname, 'data.json');
@@ -86,6 +87,7 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
       lastReadingUnit: r.last_reading_unit || '',
       lastReadingAt: r.last_reading_at || null,
       lastError: r.last_error || '',
+      apiSettings: r.api_settings || null,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
@@ -463,6 +465,48 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
       }
       console.error('Failed to update sensor:', err);
       return res.status(500).json({ error: 'Database error.' });
+    }
+  });
+
+  router.put('/sensor-master/:id/api-settings', async (req, res) => {
+    const { id } = req.params;
+    const body = req.body || {};
+    const apiSettings = {
+      enabled: body.enabled !== false,
+      mode: body.mode === 'pull' ? 'pull' : 'push',
+      apiKey: String(body.apiKey || '').trim(),
+      requireApiKey: body.requireApiKey === true,
+      endpointUrl: String(body.endpointUrl || '').trim(),
+      pollIntervalSec: Math.max(1, parseInt(body.pollIntervalSec, 10) || 5),
+      authHeaderName: String(body.authHeaderName || '').trim(),
+      authHeaderValue: String(body.authHeaderValue || '').trim(),
+      updatedAt: new Date().toISOString(),
+    };
+    const now = new Date().toISOString();
+
+    try {
+      const result = await pool.query(
+        'UPDATE sensor_master SET api_settings = $1, updated_at = $2 WHERE id = $3 RETURNING *',
+        [JSON.stringify(apiSettings), now, id]
+      );
+      if (result.rows.length === 0) return res.status(404).json({ error: 'Sensor not found.' });
+      invalidateStateCache();
+      return res.json({ success: true, sensor: mapPgSensor(result.rows[0]), apiSettings });
+    } catch (err) {
+      if (isLocalFallbackError(err)) {
+        const store = readLocalStore();
+        const idx = store.sensorMaster.findIndex((s) => s.id === id);
+        if (idx === -1) return res.status(404).json({ error: 'Sensor not found.' });
+        store.sensorMaster[idx] = {
+          ...store.sensorMaster[idx],
+          apiSettings,
+          updatedAt: now,
+        };
+        writeLocalStore(store);
+        return res.json({ success: true, sensor: store.sensorMaster[idx], apiSettings });
+      }
+      console.error('Failed to save sensor API settings:', err);
+      return res.status(500).json({ error: 'Database error saving sensor API settings.' });
     }
   });
 

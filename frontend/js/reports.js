@@ -1018,14 +1018,24 @@ function renderComplianceReport(report, verification) {
 
   const paramStats = groups.map((g) => {
     const resList = g.results || [];
-    const passC = resList.filter((r) => r.result === 'PASS').length;
-    const devC = resList.length - passC;
+    const passList = resList.filter((r) => r.result === 'PASS');
+    const devList = resList.filter((r) => r.result !== 'PASS');
+    const passC = passList.length;
+    const devC = devList.length;
+    const numVals = resList.map((r) => parseFloat(r.measuredValue)).filter(Number.isFinite);
+    const avgVal = numVals.length ? (numVals.reduce((s, v) => s + v, 0) / numVals.length).toFixed(2) : null;
+    const latestPass = passList[passList.length - 1] || resList[resList.length - 1] || null;
+    const latestDev = devList[devList.length - 1] || null;
     return {
       name: g.monitoringPointId || g.monitoringPointName || 'Parameter',
       total: resList.length,
       passC,
       devC,
       passPct: resList.length ? ((passC / resList.length) * 100).toFixed(1) : '0.0',
+      bestVal: latestPass ? latestPass.measuredValue : '—',
+      avgVal,
+      worstVal: latestDev ? latestDev.measuredValue : '—',
+      limitStr: (latestDev && latestDev.acceptanceCriteria) || (latestPass && latestPass.acceptanceCriteria) || '',
     };
   });
   const bestParam = paramStats.slice().sort((a, b) => Number(b.passPct) - Number(a.passPct))[0] || null;
@@ -1109,11 +1119,13 @@ function renderComplianceReport(report, verification) {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
         <div class="card" style="padding:14px 16px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:12px;">
           <div style="font-size:0.76rem;font-weight:700;color:#15803d;text-transform:uppercase;">Best Performing Parameter</div>
-          <div style="font-size:1.1rem;font-weight:800;color:#16a34a;margin-top:4px;">${bestParam ? `${bestParam.name} (${bestParam.passPct}% Pass)` : 'N/A'}</div>
+          <div style="font-size:1.15rem;font-weight:800;color:#16a34a;margin-top:4px;">${bestParam ? `${bestParam.name}: ${bestParam.bestVal}` : 'N/A'}</div>
+          ${bestParam ? `<div style="font-size:0.8rem;color:#15803d;margin-top:3px;font-weight:600;">${bestParam.passPct}% Pass${bestParam.avgVal ? ` &bull; Avg: ${bestParam.avgVal}` : ''}${bestParam.limitStr ? ` &bull; Spec: ${bestParam.limitStr}` : ''}</div>` : ''}
         </div>
         <div class="card" style="padding:14px 16px;border:1px solid #fecaca;background:#fef2f2;border-radius:12px;">
           <div style="font-size:0.76rem;font-weight:700;color:#b91c1c;text-transform:uppercase;">Highest Deviation Parameter</div>
-          <div style="font-size:1.1rem;font-weight:800;color:${worstParam ? '#dc2626' : '#16a34a'};margin-top:4px;">${worstParam ? `${worstParam.name} (${worstParam.devC} Deviated)` : 'No deviations detected'}</div>
+          <div style="font-size:1.15rem;font-weight:800;color:${worstParam ? '#dc2626' : '#16a34a'};margin-top:4px;">${worstParam ? `${worstParam.name}: ${worstParam.worstVal}` : 'No deviations detected'}</div>
+          ${worstParam ? `<div style="font-size:0.8rem;color:#b91c1c;margin-top:3px;font-weight:600;">${worstParam.devC} Deviated${worstParam.limitStr ? ` &bull; Spec: ${worstParam.limitStr}` : ''}</div>` : ''}
         </div>
       </div>
       ` : `

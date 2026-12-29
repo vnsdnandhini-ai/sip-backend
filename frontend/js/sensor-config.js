@@ -603,6 +603,31 @@
     });
   };
 
+  function getLinkedStepInfo(sensorId) {
+    const assignStepIds = new Set(
+      (scAssignments || []).filter((a) => a.sensorId === sensorId).map((a) => a.stepId)
+    );
+    let fallbackStage = '';
+    for (const flow of scFlows || []) {
+      for (const st of flow.steps || []) {
+        const isLinked =
+          assignStepIds.has(st.id) ||
+          (Array.isArray(st.integratedSensorIds) && st.integratedSensorIds.includes(sensorId));
+        if (isLinked) {
+          if (!fallbackStage && st.stepName) fallbackStage = st.stepName;
+          if (st.manufacturingLine || st.stationLocation) {
+            return {
+              processStage: st.stepName || fallbackStage || '',
+              manufacturingLine: st.manufacturingLine || '',
+              stationLocation: st.stationLocation || '',
+            };
+          }
+        }
+      }
+    }
+    return { processStage: fallbackStage, manufacturingLine: '', stationLocation: '' };
+  }
+
   let activeSensorPopupId = null;
 
   window.openSensorDetailPopup = function openSensorDetailPopup(sensorId) {
@@ -610,6 +635,10 @@
     document.getElementById('modalPanel')?.classList.remove('modal--wide');
     const s = scSensors.find((x) => x.id === sensorId);
     if (!s) return;
+    const linked = getLinkedStepInfo(s.id);
+    const dispStage = linked.processStage || s.processStage || '-';
+    const dispLine = linked.manufacturingLine || s.manufacturingLine || '-';
+    const dispLoc = linked.stationLocation || s.stationLocation || '-';
     const paramsHtml = (s.parameters || [])
       .map((p) => `<li><strong>${esc(p.parameterName)}</strong>${p.unit ? ` (${esc(p.unit)})` : ''}${p.minLimit !== null || p.maxLimit !== null ? ` • Limits: ${p.minLimit ?? '-'} to ${p.maxLimit ?? '-'}` : ''}</li>`)
       .join('');
@@ -627,9 +656,9 @@
         <div><strong>Manufacturer:</strong> ${esc(s.manufacturer || '-')}</div>
         <div><strong>Protocol:</strong> ${esc(s.protocol)}</div>
         <div><strong>Address / Port:</strong> ${esc(s.addressPort || '-')}</div>
-        <div><strong>Process Stage:</strong> ${esc(s.processStage || '-')}</div>
-        <div><strong>Manufacturing Line:</strong> ${esc(s.manufacturingLine || '-')}</div>
-        <div><strong>Station / Location:</strong> ${esc(s.stationLocation || '-')}</div>
+        <div><strong>Process Stage:</strong> ${esc(dispStage)}</div>
+        <div><strong>Manufacturing Line:</strong> ${esc(dispLine)}</div>
+        <div><strong>Station / Location:</strong> ${esc(dispLoc)}</div>
         <div><strong>Status:</strong> ${statusBadgeHtml(s.connectionStatus)}</div>
         <div><strong>Latest Reading:</strong> ${readingText}</div>
         ${s.lastError ? `<div style="grid-column:1/-1;color:#b91c1c;"><strong>Error:</strong> ${esc(s.lastError)}</div>` : ''}
@@ -640,6 +669,7 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test Connection</button>
           <button type="button" class="button button--secondary btn-xs" onclick="openSensorParametersModal('${esc(s.id)}')">Params</button>
+          <button type="button" class="button button--secondary btn-xs" onclick="openSensorApiSettingsModal('${esc(s.id)}')">API Settings</button>
           <button type="button" class="button button--secondary btn-xs" onclick="openSensorMasterModal('${esc(s.id)}')">Edit</button>
           <button type="button" class="button button--secondary btn-xs" style="color:#b91c1c;" onclick="deleteSensorMaster('${esc(s.id)}')">Remove</button>
         </div>
@@ -670,6 +700,7 @@
                   <td>${statusBadgeHtml(s.connectionStatus)}</td>
                   <td style="text-align:right;white-space:nowrap;">
                     <button type="button" class="button button--secondary btn-xs" onclick="testSensorConnection('${esc(s.id)}')">Test</button>
+                    <button type="button" class="button button--secondary btn-xs" onclick="openSensorApiSettingsModal('${esc(s.id)}')">API</button>
                     <button type="button" class="button button--secondary btn-xs" onclick="viewSensorDetails('${esc(s.id)}')">View</button>
                     <button type="button" class="table-action-button" title="Edit Sensor" onclick="openSensorMasterModal('${esc(s.id)}')">&#9998;</button>
                     <button type="button" class="table-action-button danger" title="Remove Sensor" onclick="deleteSensorMaster('${esc(s.id)}')">&#128465;</button>
@@ -1134,6 +1165,11 @@
       .map((p) => `<li><strong>${esc(p.parameterName)}</strong>${p.unit ? ` (${esc(p.unit)})` : ''}</li>`)
       .join('');
 
+    const linked = getLinkedStepInfo(s.id);
+    const dispStage = linked.processStage || s.processStage || '-';
+    const dispLine = linked.manufacturingLine || s.manufacturingLine || '-';
+    const dispLoc = linked.stationLocation || s.stationLocation || '-';
+
     openModal(
       `Sensor Details — ${esc(s.sensorName)}`,
       `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:0.88rem;">
@@ -1143,9 +1179,9 @@
         <div><strong>Manufacturer:</strong> ${esc(s.manufacturer || '-')}</div>
         <div><strong>Protocol:</strong> ${esc(s.protocol)}</div>
         <div><strong>Address / Port:</strong> ${esc(s.addressPort || '-')}</div>
-        <div><strong>Process Stage:</strong> ${esc(s.processStage || '-')}</div>
-        <div><strong>Manufacturing Line:</strong> ${esc(s.manufacturingLine || '-')}</div>
-        <div><strong>Station / Location:</strong> ${esc(s.stationLocation || '-')}</div>
+        <div><strong>Process Stage:</strong> ${esc(dispStage)}</div>
+        <div><strong>Manufacturing Line:</strong> ${esc(dispLine)}</div>
+        <div><strong>Station / Location:</strong> ${esc(dispLoc)}</div>
         <div><strong>Status:</strong> ${statusBadgeHtml(s.connectionStatus)}</div>
         <div><strong>Last Tested:</strong> ${s.lastTestedAt ? new Date(s.lastTestedAt).toLocaleString() : 'Never'}</div>
         <div style="grid-column:1/-1;"><strong>Description:</strong> ${esc(s.description || '-')}</div>
@@ -1304,6 +1340,146 @@
     await loadAllData();
     openSensorParametersModal(sensorId);
   };
+
+  window.openSensorApiSettingsModal = function openSensorApiSettingsModal(sensorId) {
+    document.getElementById('modalPanel')?.classList.add('modal--wide');
+    const s = scSensors.find((x) => x.id === sensorId);
+    if (!s) return;
+
+    const base = getApiBase();
+    const ingestUrl = `${base}/api/telemetry/ingest`;
+    const cfg = s.apiSettings || {};
+    const defaultKey = cfg.apiKey || `sip_${String(s.sensorCode || s.deviceId || 'sensor').toLowerCase().replace(/[^a-z0-9]/g, '')}_${Math.random().toString(36).slice(2, 8)}`;
+    const mode = cfg.mode === 'pull' ? 'pull' : 'push';
+    const enabled = cfg.enabled !== false;
+    const requireApiKey = cfg.requireApiKey === true;
+    const pollIntervalSec = cfg.pollIntervalSec || 5;
+
+    const sampleParams = (Array.isArray(s.parameters) && s.parameters.length > 0 ? s.parameters : [{ parameterName: s.measurementParameter || 'Value' }])
+      .map((p) => ({ parameter: p.parameterName, value: 0 }));
+    const sampleJson = JSON.stringify({
+      deviceId: s.deviceId || s.sensorCode || s.id,
+      stage: s.processStage || 'Blending',
+      parameters: sampleParams,
+    }, null, 2);
+
+    openModal(
+      `API Settings — ${esc(s.sensorName)} (${esc(s.sensorCode)})`,
+      `<form id="scSensorApiForm" class="panel-form" style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;flex-wrap:wrap;gap:10px;">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.86rem;cursor:pointer;margin:0;">
+            <input type="checkbox" id="scApiEnabled" ${enabled ? 'checked' : ''} />
+            Enable Sensor API
+          </label>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label style="font-size:0.82rem;font-weight:600;margin:0;">Mode:</label>
+            <select id="scApiMode" onchange="toggleSensorApiModeFields(this.value)" style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.82rem;">
+              <option value="push" ${mode === 'push' ? 'selected' : ''}>Push (Sensor → SIP API)</option>
+              <option value="pull" ${mode === 'pull' ? 'selected' : ''}>Pull (SIP → Sensor API)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Per-Sensor API Key (x-api-key)</label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input id="scApiKey" type="text" value="${esc(defaultKey)}" style="flex:1;font-family:monospace;" />
+            <button type="button" class="button button--secondary btn-xs" onclick="copySensorApiText('scApiKey')">Copy</button>
+            <button type="button" class="button button--secondary btn-xs" onclick="regenerateSensorApiKey('${esc(s.sensorCode || s.deviceId || 'sensor')}')">New Key</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:0.8rem;color:#334155;cursor:pointer;">
+            <input type="checkbox" id="scRequireApiKey" ${requireApiKey ? 'checked' : ''} />
+            Require this API Key on telemetry ingest (rejects unauthorized requests with 401)
+          </label>
+        </div>
+
+        <div id="scApiPushBox" style="display:${mode === 'push' ? 'flex' : 'none'};flex-direction:column;gap:8px;">
+          <div class="form-group">
+            <label>Push Endpoint URL (POST)</label>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="scApiPushUrl" type="text" value="${esc(ingestUrl)}" readonly style="flex:1;font-family:monospace;background:#f8fafc;" />
+              <button type="button" class="button button--secondary btn-xs" onclick="copySensorApiText('scApiPushUrl')">Copy</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Sample JSON Payload for ${esc(s.sensorName)}</label>
+            <div style="position:relative;">
+              <textarea id="scApiSampleJson" rows="6" readonly style="width:100%;font-family:monospace;font-size:0.78rem;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;border:1px solid #334155;">${esc(sampleJson)}</textarea>
+              <button type="button" class="button button--secondary btn-xs" onclick="copySensorApiText('scApiSampleJson')" style="position:absolute;top:8px;right:8px;">Copy JSON</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="scApiPullBox" style="display:${mode === 'pull' ? 'grid' : 'none'};grid-template-columns:2fr 1fr;gap:10px;">
+          <div class="form-group">
+            <label>External Sensor API URL (GET)</label>
+            <input id="scApiEndpointUrl" type="text" placeholder="http://192.168.1.50/api/readings" value="${esc(cfg.endpointUrl || '')}" />
+          </div>
+          <div class="form-group">
+            <label>Poll Interval (sec)</label>
+            <input id="scApiPollInterval" type="number" min="1" value="${esc(pollIntervalSec)}" />
+          </div>
+          <div class="form-group">
+            <label>Auth Header Name (Optional)</label>
+            <input id="scApiAuthHeaderName" type="text" placeholder="Authorization or x-api-key" value="${esc(cfg.authHeaderName || '')}" />
+          </div>
+          <div class="form-group">
+            <label>Auth Header Value (Optional)</label>
+            <input id="scApiAuthHeaderValue" type="text" placeholder="Bearer ..." value="${esc(cfg.authHeaderValue || '')}" />
+          </div>
+        </div>
+      </form>`,
+      'Save API Settings',
+      () => saveSensorApiSettings(sensorId)
+    );
+  };
+
+  window.toggleSensorApiModeFields = function toggleSensorApiModeFields(mode) {
+    const pushBox = document.getElementById('scApiPushBox');
+    const pullBox = document.getElementById('scApiPullBox');
+    if (pushBox) pushBox.style.display = mode === 'push' ? 'flex' : 'none';
+    if (pullBox) pullBox.style.display = mode === 'pull' ? 'grid' : 'none';
+  };
+
+  window.regenerateSensorApiKey = function regenerateSensorApiKey(prefix) {
+    const inp = document.getElementById('scApiKey');
+    if (!inp) return;
+    const clean = String(prefix || 'sensor').toLowerCase().replace(/[^a-z0-9]/g, '');
+    inp.value = `sip_${clean}_${Math.random().toString(36).slice(2, 10)}`;
+  };
+
+  window.copySensorApiText = function copySensorApiText(elId) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    navigator.clipboard?.writeText(el.value || '').catch(() => {});
+  };
+
+  async function saveSensorApiSettings(sensorId) {
+    const base = getApiBase();
+    const payload = {
+      enabled: Boolean(document.getElementById('scApiEnabled')?.checked),
+      mode: document.getElementById('scApiMode')?.value || 'push',
+      apiKey: document.getElementById('scApiKey')?.value.trim() || '',
+      requireApiKey: Boolean(document.getElementById('scRequireApiKey')?.checked),
+      endpointUrl: document.getElementById('scApiEndpointUrl')?.value.trim() || '',
+      pollIntervalSec: parseInt(document.getElementById('scApiPollInterval')?.value || '5', 10) || 5,
+      authHeaderName: document.getElementById('scApiAuthHeaderName')?.value.trim() || '',
+      authHeaderValue: document.getElementById('scApiAuthHeaderValue')?.value.trim() || '',
+    };
+
+    const res = await fetch(`${base}/api/sensor-master/${encodeURIComponent(sensorId)}/api-settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error || 'Failed to save API settings.');
+      return;
+    }
+    await loadAllData();
+    openSensorDetailPopup(sensorId);
+  }
 
   window.openEditAssignmentModal = function openEditAssignmentModal(assignmentId) {
     document.getElementById('modalPanel')?.classList.remove('modal--wide');
