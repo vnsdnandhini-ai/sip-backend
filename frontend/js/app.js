@@ -381,41 +381,56 @@ window.openAnaOlderHistoryModal = function openAnaOlderHistoryModal(paramKey) {
   if (olderRows.length === 0) return;
   const escH = (v) => String(v === null || v === undefined ? '' : v)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  window.__anaOlderModalRows = olderRows;
   const html = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
       <div>
         <h3 style="margin:0;">${escH(paramKey)} — Older History</h3>
         <div style="font-size:0.82rem;color:#64748b;">Showing ${olderRows.length} reading${olderRows.length !== 1 ? 's' : ''} prior to the latest 50</div>
       </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input type="date" id="anaOlderDateFilter" onchange="renderAnaOlderRows(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.78rem;" />
+        <button type="button" class="button button--secondary btn-xs" onclick="document.getElementById('anaOlderDateFilter').value='';renderAnaOlderRows('')">All</button>
+      </div>
     </div>
-    <div style="max-height:60vh;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;">
-      <table class="data-table" style="width:100%;border-collapse:collapse;">
-        <thead style="position:sticky;top:0;z-index:2;">
-          <tr>
-            <th>Instrument</th>
-            <th>Value</th>
-            <th>Unit</th>
-            <th>Timestamp</th>
-            <th>Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${olderRows.map((r) => `
-            <tr>
-              <td>${escH(r.instrument || '-')}</td>
-              <td style="font-weight:700;">${r.dataType === 'image' ? 'Image' : escH(r.value ?? '-')}</td>
-              <td>${escH(r.unit || '')}</td>
-              <td style="font-family:monospace;font-size:0.8rem;">${escH(r.timestamp || r.received_at || '-')}</td>
-              <td><span class="badge">${escH(r.result || 'PASS')}</span></td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>
+    <div id="anaOlderModalBox" style="max-height:60vh;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;"></div>
   `;
   if (typeof openModal === 'function') {
     openModal(html);
+    window.renderAnaOlderRows('');
   }
+};
+
+window.renderAnaOlderRows = function renderAnaOlderRows(dayFilter) {
+  const box = document.getElementById('anaOlderModalBox');
+  if (!box) return;
+  const escH = (v) => String(v === null || v === undefined ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const getDk = (r) => {
+    const ts = r.timestamp || r.received_at || '';
+    const d = ts ? new Date(ts) : null;
+    return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+  };
+  const list = (window.__anaOlderModalRows || []).filter((r) => !dayFilter || getDk(r) === dayFilter);
+  const byDay = new Map();
+  list.forEach((r) => {
+    const k = getDk(r);
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(r);
+  });
+  const rowsHtml = Array.from(byDay.entries()).map(([dk, rows]) => `
+    <tr style="background:#f8fafc;"><td colspan="5" style="padding:6px 10px;font-weight:700;font-size:0.76rem;color:#334155;">📅 ${escH(dk)} (${rows.length})</td></tr>
+    ${rows.map((r) => `
+      <tr>
+        <td>${escH(r.instrument || '-')}</td>
+        <td style="font-weight:700;">${r.dataType === 'image' ? 'Image' : escH(r.value ?? '-')}</td>
+        <td>${escH(r.unit || '')}</td>
+        <td style="font-family:monospace;font-size:0.8rem;">${escH(r.timestamp || r.received_at || '-')}</td>
+        <td><span class="badge">${escH(r.result || 'PASS')}</span></td>
+      </tr>
+    `).join('')}
+  `).join('');
+  box.innerHTML = `<table class="data-table" style="width:100%;border-collapse:collapse;"><thead style="position:sticky;top:0;z-index:2;"><tr><th>Instrument</th><th>Value</th><th>Unit</th><th>Timestamp</th><th>Result</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="5" style="text-align:center;padding:16px;color:#64748b;">No records for this date.</td></tr>'}</tbody></table>`;
 };
 
 function updateAnalyticalLatestCard(latestItem) {
@@ -562,9 +577,11 @@ function updateAnalyticalLatestCard(latestItem) {
 }
 
 window.fetchAnalyticalLiveNow = async function fetchAnalyticalLiveNow() {
+  const prevWinY = window.scrollY;
   await refreshDataTable();
   const data = Array.isArray(appState.analyticalData) ? appState.analyticalData : [];
   updateAnalyticalLatestCard(data[0] || null);
+  if (prevWinY > 0) window.scrollTo(0, prevWinY);
 };
 
 window.toggleAnalyticalLiveStream = function toggleAnalyticalLiveStream() {
@@ -794,6 +811,10 @@ function renderDataTableView() {
 
   const groupedContainer = document.getElementById('anaGroupedTablesContainer');
   if (groupedContainer) {
+    const savedAnaScrolls = new Map();
+    groupedContainer.querySelectorAll('[data-ana-scroll]').forEach((el) => {
+      savedAnaScrolls.set(el.getAttribute('data-ana-scroll'), el.scrollTop || 0);
+    });
     anaGroupedDataStore.clear();
     if (data.length === 0) {
       const sLabel = activeSensor ? `${activeSensor.sensorName} (${activeSensor.protocol || '-'} • ${activeSensor.addressPort || 'NIL'})` : activeSensorId;
@@ -890,7 +911,7 @@ function renderDataTableView() {
             </div>
             ${olderRows.length > 0 ? `<button type="button" class="button button--secondary" onclick="openAnaOlderHistoryModal('${pName.replace(/'/g, "\\'")}')" style="padding:5px 12px;font-size:0.76rem;">Show More (${olderRows.length} Older)</button>` : ''}
           </div>
-          <div style="max-height:360px;overflow-y:auto;overflow-x:auto;border:1px solid rgba(148,163,184,0.25);border-radius:10px;">
+          <div data-ana-scroll="${escCell(pName)}" style="max-height:360px;overflow-y:auto;overflow-x:auto;border:1px solid rgba(148,163,184,0.25);border-radius:10px;">
             <table class="data-table" style="width:100%;border-collapse:collapse;">
               <thead style="position:sticky;top:0;z-index:3;">
                 <tr>
@@ -909,6 +930,10 @@ function renderDataTableView() {
         </div>
       `;
     }).join('');
+    groupedContainer.querySelectorAll('[data-ana-scroll]').forEach((el) => {
+      const st = savedAnaScrolls.get(el.getAttribute('data-ana-scroll'));
+      if (st) el.scrollTop = st;
+    });
     return;
   }
 
@@ -1446,8 +1471,71 @@ async function recordAudit(activity, module, user = appState.session?.user || 's
   } catch (err) {
     console.error('Failed to record audit entry:', err);
   }
-} function openModal(title, contentHtml, onSubmitLabel, onSubmit) {
-  selectors.modalPanel.innerHTML = `<h3>${title}</h3>${contentHtml}`;
+} window.toggleModalFullscreen = function toggleModalFullscreen(panelId = 'modalPanel', btnEl = null) {
+  const panel = document.getElementById(panelId);
+  if (!panel) return;
+  const isFull = panel.classList.toggle('modal--fullscreen');
+  if (btnEl) {
+    btnEl.textContent = isFull ? 'Exit Full Screen' : 'Full Screen';
+  } else {
+    const btn = panel.querySelector('[data-modal-fs-btn]');
+    if (btn) btn.textContent = isFull ? 'Exit Full Screen' : 'Full Screen';
+  }
+};
+
+window.openModalInNewTab = function openModalInNewTab(panelId = 'modalPanel') {
+  const panel = document.getElementById(panelId);
+  if (!panel) return;
+  const clone = panel.cloneNode(true);
+  clone.classList.remove('hidden', 'modal', 'modal--wide', 'modal--large', 'modal--fullscreen');
+  clone.style.cssText = 'position:static;transform:none;width:100%;max-width:1400px;margin:0 auto;padding:24px;background:#fff;border:none;box-shadow:none;max-height:none;overflow:visible;';
+  clone.querySelectorAll('.modal-title-actions').forEach((el) => el.remove());
+  clone.querySelectorAll('[style*="max-height"]').forEach((el) => {
+    el.style.maxHeight = 'none';
+    el.style.overflowY = 'visible';
+  });
+
+  const titleText = panel.querySelector('h3')?.textContent?.trim() || 'SIP Platform View';
+  const styleLinks = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
+    .map((l) => `<link rel="stylesheet" href="${l.href}">`)
+    .join('\n');
+
+  const win = window.open('', '_blank');
+  if (!win) {
+    alert('Please allow pop-ups to open this view in a new tab.');
+    return;
+  }
+  win.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${titleText}</title>
+  ${styleLinks}
+  <style>
+    body { background: #f8fafc; margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; }
+    .tab-shell { max-width: 1400px; margin: 0 auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 4px 20px rgba(15,23,42,0.06); overflow: hidden; }
+  </style>
+</head>
+<body>
+  <div class="tab-shell">${clone.outerHTML}</div>
+</body>
+</html>`);
+  win.document.close();
+};
+
+function openModal(title, contentHtml, onSubmitLabel, onSubmit) {
+  selectors.modalPanel.classList.remove('modal--fullscreen');
+  selectors.modalPanel.innerHTML = `
+    <div class="modal-title-bar">
+      <h3>${title}</h3>
+      <div class="modal-title-actions">
+        <button type="button" class="modal-win-btn" data-modal-fs-btn onclick="toggleModalFullscreen('modalPanel', this)">Full Screen</button>
+        <button type="button" class="modal-win-btn" onclick="openModalInNewTab('modalPanel')">Open in Tab</button>
+        <button type="button" class="modal-win-btn" onclick="closeModal()" title="Close">&times;</button>
+      </div>
+    </div>
+    ${contentHtml}
+  `;
   if (onSubmitLabel && onSubmit) {
     const actions = document.createElement('div');
     actions.className = 'form-actions';
@@ -1471,7 +1559,7 @@ async function recordAudit(activity, module, user = appState.session?.user || 's
 function closeModal() {
   selectors.modalBackdrop.classList.add('hidden');
   selectors.modalPanel.classList.add('hidden');
-  selectors.modalPanel.classList.remove('modal--wide');
+  selectors.modalPanel.classList.remove('modal--wide', 'modal--fullscreen');
 }
 
 function generateId() {

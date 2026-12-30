@@ -5,9 +5,21 @@ if (typeof window !== 'undefined') {
   window.BACKEND_URL = BACKEND_URL;
 }
 
+function setHtmlIfChanged(el, nextHtml) {
+  if (!el) return false;
+  if (el.__lastHtml === nextHtml) return false;
+  el.__lastHtml = nextHtml;
+  el.innerHTML = nextHtml;
+  return true;
+}
+
+let refreshDashboardBusy = false;
+let lastDashRefreshSig = '';
+
 async function refreshDashboard() {
   const metricsElement = document.getElementById('metricProjects');
-  if (!metricsElement) return;
+  if (!metricsElement || refreshDashboardBusy) return;
+  refreshDashboardBusy = true;
 
   try {
     const backend = (typeof BACKEND_URL !== 'undefined' && BACKEND_URL)
@@ -32,24 +44,28 @@ async function refreshDashboard() {
     renderSetupProgress(state, safeMedicines, safeFlows, safeSensors);
     updateDashScadaData(state, safeMedicines, safeFlows, safeSensors, safeManualParams);
 
-    const batches = state.projects || state.batches || [];
-    metricsElement.textContent = safeMedicines.length > 0 ? safeMedicines.length : batches.length;
+    const hasOverviewScope = typeof window.__isOverviewMedSelected === 'function' && window.__isOverviewMedSelected();
+
+    if (!hasOverviewScope) {
+      const batches = state.projects || state.batches || [];
+      metricsElement.textContent = safeMedicines.length > 0 ? safeMedicines.length : batches.length;
+
+      const connectedSensors = safeSensors.filter(s => s.connectionStatus === 'Connected').length;
+      const sessionsEl = document.getElementById('metricSessions');
+      if (sessionsEl) {
+        sessionsEl.textContent = safeSensors.length;
+        sessionsEl.title = `${connectedSensors} Connected`;
+      }
+
+      const totalSteps = safeFlows.reduce((sum, f) => sum + ((f.steps && f.steps.length) || 0), 0);
+      const complianceEl = document.getElementById('metricCompliance');
+      if (complianceEl) {
+        complianceEl.textContent = safeFlows.length;
+        complianceEl.title = `${totalSteps} configured step(s)`;
+      }
+    }
 
     const connectedSensors = safeSensors.filter(s => s.connectionStatus === 'Connected').length;
-    const sessionsEl = document.getElementById('metricSessions');
-    if (sessionsEl) {
-      sessionsEl.textContent = safeSensors.length;
-      sessionsEl.title = `${connectedSensors} Connected`;
-    }
-
-    const totalSteps = safeFlows.reduce((sum, f) => sum + ((f.steps && f.steps.length) || 0), 0);
-    const approvedSteps = safeFlows.reduce((sum, f) => sum + ((f.steps || []).filter(s => s.manualApproved).length), 0);
-    const complianceEl = document.getElementById('metricCompliance');
-    if (complianceEl) {
-      complianceEl.textContent = safeFlows.length;
-      complianceEl.title = `${totalSteps} configured step(s)`;
-    }
-
     const dashReadyBadgeEl = document.getElementById('dashReadinessBadge');
     if (dashReadyBadgeEl) {
       dashReadyBadgeEl.textContent = `${connectedSensors} / ${safeSensors.length} Active`;
@@ -62,10 +78,9 @@ async function refreshDashboard() {
 
     const sensorListEl = document.getElementById('dashSensorConnectivityList');
     if (sensorListEl) {
-      if (safeSensors.length === 0) {
-        sensorListEl.innerHTML = `<div style="font-size:0.85rem;color:#64748b;padding:10px 0;">No sensors registered yet.</div>`;
-      } else {
-        sensorListEl.innerHTML = safeSensors
+      const nextSensorHtml = safeSensors.length === 0
+        ? `<div style="font-size:0.85rem;color:#64748b;padding:10px 0;">No sensors registered yet.</div>`
+        : safeSensors
           .map((s) => {
             const st = s.connectionStatus || 'Not Tested';
             const isConn = st === 'Connected';
@@ -84,7 +99,7 @@ async function refreshDashboard() {
             `;
           })
           .join('');
-      }
+      setHtmlIfChanged(sensorListEl, nextSensorHtml);
     }
 
     const analytical = state.analyticalData || [];
@@ -107,51 +122,49 @@ async function refreshDashboard() {
     }
 
     const devEl = document.getElementById('metricDeviations');
-    if (devEl) devEl.textContent = criticalCount;
+    if (devEl && !hasOverviewScope) devEl.textContent = criticalCount;
 
     const alertsEl = document.getElementById('criticalAlerts');
-    if (alertsEl) {
-      if (criticalCount > 0) {
-        alertsEl.innerHTML = `<span style="color:#ef4444; font-weight:600;">${criticalCount} Deviation${criticalCount === 1 ? '' : 's'}</span>`;
-      } else if (analytical.length === 0 && compResults.length === 0) {
-        alertsEl.innerHTML = `<span style="color:#64748b; font-weight:500;">No evaluations yet</span>`;
-      } else {
-        alertsEl.innerHTML = `<span style="color:#16a34a; font-weight:600;">Optimal • 0 Deviations</span>`;
-      }
+    if (alertsEl && !hasOverviewScope) {
+      const nextAlertHtml = criticalCount > 0
+        ? `<span style="color:#ef4444; font-weight:600;">${criticalCount} Deviation${criticalCount === 1 ? '' : 's'}</span>`
+        : (analytical.length === 0 && compResults.length === 0)
+          ? `<span style="color:#64748b; font-weight:500;">No evaluations yet</span>`
+          : `<span style="color:#16a34a; font-weight:600;">Optimal • 0 Deviations</span>`;
+      setHtmlIfChanged(alertsEl, nextAlertHtml);
     }
 
     const reportsList = document.getElementById('dashboardReports');
     if (reportsList) {
-      reportsList.innerHTML = '';
       const recentAudits = (state.auditTrail || []).slice(0, 4);
+      let nextReportsHtml = '';
       if (recentAudits.length === 0) {
-        reportsList.innerHTML = '<li style="color:#64748b; font-size:0.9rem;">No audit logs recorded yet.</li>';
+        nextReportsHtml = '<li style="color:#64748b; font-size:0.9rem;">No audit logs recorded yet.</li>';
       } else {
         const escAud = (v) => String(v === null || v === undefined ? '' : v)
           .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        recentAudits.forEach((entry) => {
-          const item = document.createElement('li');
-          item.style.cssText = 'display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:8px 0; border-bottom:1px solid rgba(148,163,184,0.2);';
+        nextReportsHtml = recentAudits.map((entry) => {
           let timeStr = '-';
           if (entry.timestamp) {
-            const d = new Date(entry.timestamp);
-            timeStr = !isNaN(d.getTime())
-              ? `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+            timeStr = (typeof window.formatSipDateTime === 'function')
+              ? window.formatSipDateTime(entry.timestamp, true)
               : String(entry.timestamp);
           }
-          item.innerHTML = `
-            <div style="min-width:0; flex:1;">
-              <div style="font-size:0.86rem; font-weight:600; color:var(--text, #0f172a); line-height:1.35;">${escAud(entry.activity || '-')}</div>
-              <div style="font-size:0.74rem; color:#64748b; margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                <span class="badge" style="background:rgba(99,102,241,0.12); color:#4f46e5; padding:1px 7px; border-radius:5px; font-weight:600;">${escAud(entry.module || 'QMS Core')}</span>
-                <span>${escAud(entry.user || 'System')}</span>
+          return `
+            <li style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:8px 0; border-bottom:1px solid rgba(148,163,184,0.2);">
+              <div style="min-width:0; flex:1;">
+                <div style="font-size:0.86rem; font-weight:600; color:var(--text, #0f172a); line-height:1.35;">${escAud(entry.activity || '-')}</div>
+                <div style="font-size:0.74rem; color:#64748b; margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span class="badge" style="background:rgba(99,102,241,0.12); color:#4f46e5; padding:1px 7px; border-radius:5px; font-weight:600;">${escAud(entry.module || 'QMS Core')}</span>
+                  <span>${escAud(entry.user || 'System')}</span>
+                </div>
               </div>
-            </div>
-            <span style="font-size:0.74rem; color:#64748b; white-space:nowrap; font-family:monospace;">${escAud(timeStr)}</span>
+              <span style="font-size:0.74rem; color:#64748b; white-space:nowrap; font-family:monospace;">${escAud(timeStr)}</span>
+            </li>
           `;
-          reportsList.appendChild(item);
-        });
+        }).join('');
       }
+      setHtmlIfChanged(reportsList, nextReportsHtml);
     }
 
     // Maintenance & PM Scheduler summary (prefer live /api/maintenance/overview, fallback to state.maintenanceSchedules)
@@ -194,11 +207,17 @@ async function refreshDashboard() {
         dashBadgeEl.textContent = 'All Operational';
       }
     }
-    if (typeof window.__applyOverviewMedicineScope === 'function') {
-      window.__applyOverviewMedicineScope();
+    const nextRefreshSig = `${safeMedicines.length}|${safeFlows.length}|${safeSensors.map(s => `${s.id}:${s.connectionStatus}`).join(',')}|${analytical.length}|${criticalCount}|${overdueMaint}|${dueSoonMaint}`;
+    if (nextRefreshSig !== lastDashRefreshSig) {
+      lastDashRefreshSig = nextRefreshSig;
+      if (typeof window.__applyOverviewMedicineScope === 'function') {
+        window.__applyOverviewMedicineScope();
+      }
     }
   } catch (err) {
     console.error('Failed to load dashboard data:', err);
+  } finally {
+    refreshDashboardBusy = false;
   }
 }
 
@@ -223,9 +242,10 @@ function renderSetupProgress(state, medicines = [], flows = [], sensors = []) {
 
   const checklistEl = document.getElementById('setupChecklist');
   if (checklistEl) {
-    checklistEl.innerHTML = steps
+    const nextChecklistHtml = steps
       .map((s) => `<div class="setup-checklist-item ${s.done ? 'done' : ''}" style="cursor:pointer;" onclick="window.location.href='${s.href}'">${s.done ? '✓' : '○'} ${s.label}</div>`)
       .join('');
+    setHtmlIfChanged(checklistEl, nextChecklistHtml);
   }
 
   // Once all initial setup steps are completed (100%), cleanly dismiss setup card
@@ -270,8 +290,15 @@ if (typeof window !== 'undefined') {
   await refreshDashboard();
 };
 
-// Periodic poll to keep live metrics always up-to-date
-  setInterval(refreshDashboard, 10000);
+// Periodic poll using configured Refresh Rate setting
+  let dashRefreshTimer = null;
+  function scheduleDashboardRefresh() {
+    if (dashRefreshTimer) clearInterval(dashRefreshTimer);
+    const ms = (typeof window.getSipSettings === 'function' && Number(window.getSipSettings().refreshRate)) || 10000;
+    dashRefreshTimer = setInterval(refreshDashboard, Math.max(3000, ms));
+  }
+  scheduleDashboardRefresh();
+  window.addEventListener('sip-settings-updated', scheduleDashboardRefresh);
 }
 
 // ============================================================================
@@ -1454,6 +1481,13 @@ function renderDashScadaInspector(step, flow) {
   };
 
   window.openFlowTelemetryPopup = function openFlowTelemetryPopup(flowId, targetSensorId = '', targetParam = '') {
+    window.__activePlantSensorPopup = null;
+    const modalEl = document.getElementById('modalPanel');
+    if (modalEl) {
+      modalEl.style.width = '';
+      modalEl.style.maxWidth = '';
+      modalEl.style.maxHeight = '';
+    }
     const flow = exFlows.find((f) => f.id === flowId);
     if (!flow) return;
     const flowSensors = getFlowSensorsWithSteps(flow);
@@ -1717,7 +1751,8 @@ function renderDashScadaInspector(step, flow) {
     const maxTsAll = allPts.length > 0 ? allPts[allPts.length - 1].tsMs : Date.now();
     let viewStartMs = minTsAll;
     let viewEndMs = maxTsAll;
-    let activeDateFilter = '';
+    let activeFromDate = '';
+    let activeToDate = '';
 
     function buildSmoothCurvePath(cList) {
       if (cList.length === 0) return '';
@@ -1744,16 +1779,17 @@ function renderDashScadaInspector(step, flow) {
     const critLabel = (matchedCond && matchedCond.critical) ? matchedCond.critical : 'Out of Limit';
 
     function getBaseFilteredPts() {
-      if (!activeDateFilter) return allPts;
-      const targetDay = activeDateFilter; // YYYY-MM-DD
-      const matched = allPts.filter((p) => {
+      if (!activeFromDate && !activeToDate) return allPts;
+      return allPts.filter((p) => {
         const d = new Date(p.tsMs);
         const y = d.getFullYear();
         const m = String(d.getMonth() + 1).padStart(2, '0');
         const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}` === targetDay;
+        const dayKey = `${y}-${m}-${day}`;
+        if (activeFromDate && dayKey < activeFromDate) return false;
+        if (activeToDate && dayKey > activeToDate) return false;
+        return true;
       });
-      return matched;
     }
 
     function formatSpanBadge(spanMs) {
@@ -1777,8 +1813,10 @@ function renderDashScadaInspector(step, flow) {
 
       const basePts = getBaseFilteredPts();
       if (basePts.length === 0) {
-        if (titleEl) titleEl.textContent = `Compliance Evaluation Curve (0 readings for ${activeDateFilter})`;
-        svg.innerHTML = `<text x="340" y="100" text-anchor="middle" font-size="12" fill="#64748b">No readings recorded on ${exEsc(activeDateFilter)}.</text>`;
+        const rangeTxt = (activeFromDate || activeToDate) ? `${activeFromDate || 'Start'} to ${activeToDate || 'Latest'}` : 'selected range';
+        if (titleEl) titleEl.textContent = `Compliance Evaluation Curve (0 readings for ${rangeTxt})`;
+        if (resetBtn) resetBtn.style.display = (activeFromDate || activeToDate) ? 'inline-flex' : 'none';
+        svg.innerHTML = `<text x="340" y="100" text-anchor="middle" font-size="12" fill="#64748b">No readings recorded for ${exEsc(rangeTxt)}.</text>`;
         return;
       }
 
@@ -1788,7 +1826,7 @@ function renderDashScadaInspector(step, flow) {
       if (viewEndMs > bMax || viewEndMs <= viewStartMs) viewEndMs = bMax;
       const spanMs = Math.max(5000, viewEndMs - viewStartMs);
       const isZoomed = spanMs < (bMax - bMin) * 0.96;
-      if (resetBtn) resetBtn.style.display = isZoomed ? 'inline-flex' : 'none';
+      if (resetBtn) resetBtn.style.display = (isZoomed || activeFromDate || activeToDate) ? 'inline-flex' : 'none';
 
       let viewPts = basePts.filter((p) => p.tsMs >= viewStartMs && p.tsMs <= viewEndMs);
       // Include 1 neighbor before and after the visible window so the curve slides smoothly across edges while dragging
@@ -1893,8 +1931,9 @@ function renderDashScadaInspector(step, flow) {
       `;
     };
 
-    window.onScadaDateSearchChange = function onScadaDateSearchChange(dateVal) {
-      activeDateFilter = dateVal || '';
+    window.onScadaDateSearchChange = function onScadaDateSearchChange() {
+      activeFromDate = (document.getElementById('scadaGraphDateFrom')?.value || '').trim();
+      activeToDate = (document.getElementById('scadaGraphDateTo')?.value || '').trim();
       const basePts = getBaseFilteredPts();
       if (basePts.length > 0) {
         viewStartMs = basePts[0].tsMs;
@@ -1904,11 +1943,12 @@ function renderDashScadaInspector(step, flow) {
     };
 
     window.resetScadaZoom = function resetScadaZoom() {
-      const dateInput = document.getElementById('scadaGraphDateSearch');
-      if (dateInput && activeDateFilter) {
-        activeDateFilter = '';
-        dateInput.value = '';
-      }
+      const fromEl = document.getElementById('scadaGraphDateFrom');
+      const toEl = document.getElementById('scadaGraphDateTo');
+      activeFromDate = '';
+      activeToDate = '';
+      if (fromEl) fromEl.value = '';
+      if (toEl) toEl.value = '';
       const basePts = getBaseFilteredPts();
       if (basePts.length > 0) {
         viewStartMs = basePts[0].tsMs;
@@ -2135,8 +2175,11 @@ function renderDashScadaInspector(step, flow) {
       <div id="scadaComplianceGraphBox" style="position:relative;padding:16px 18px;background:#ffffff;border:1px solid #cbd5e1;border-radius:14px;display:flex;flex-direction:column;justify-content:space-between;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:0.78rem;gap:10px;flex-wrap:wrap;">
           <strong id="scadaComplianceTitle" style="color:#0f172a;font-size:0.86rem;">Compliance Evaluation Curve (${allPts.length} readings)</strong>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;">
-            <input type="date" id="scadaGraphDateSearch" title="Filter by Date" onchange="onScadaDateSearchChange(this.value)" style="width:136px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.74rem;background:#f8fafc;color:#0f172a;" />
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <label style="font-size:0.72rem;font-weight:600;color:#475569;margin:0;white-space:nowrap;">From</label>
+            <input type="date" id="scadaGraphDateFrom" title="From Date" onchange="onScadaDateSearchChange()" style="width:128px;padding:4px 7px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.73rem;background:#f8fafc;color:#0f172a;" />
+            <label style="font-size:0.72rem;font-weight:600;color:#475569;margin:0;white-space:nowrap;">To</label>
+            <input type="date" id="scadaGraphDateTo" title="To Date" onchange="onScadaDateSearchChange()" style="width:128px;padding:4px 7px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.73rem;background:#f8fafc;color:#0f172a;" />
             <button type="button" id="scadaResetZoomBtn" onclick="resetScadaZoom()" style="display:none;padding:4px 10px;border-radius:7px;font-size:0.72rem;font-weight:700;cursor:pointer;border:1px solid #cbd5e1;background:#fff;color:#0f172a;">Reset</button>
             <button type="button" id="scadaExpandGraphBtn" class="button button--secondary btn-xs" onclick="toggleScadaGraphFullscreen()" style="padding:4px 10px;font-size:0.72rem;white-space:nowrap;">⛶ Full Screen</button>
           </div>
@@ -2440,6 +2483,10 @@ function renderDashScadaInspector(step, flow) {
 
     return { med, flows, sensors, activeSensors, stageFlow, stageObj, targetSensors, pts, passCount, warnCount, critCount, devsForScope, isPreview };
   }
+
+  window.__isOverviewMedSelected = function () {
+    return Boolean(overviewMedId);
+  };
 
   window.__applyOverviewMedicineScope = function () {
     if (overviewMedId) updateOverviewMetrics();
@@ -3336,7 +3383,7 @@ function renderDashScadaInspector(step, flow) {
 
     const tablesHtml = byParam.size === 0
       ? `<div style="text-align:center;padding:28px;border:1px dashed #cbd5e1;border-radius:12px;color:#64748b;">No analytical readings received for <strong>${exEsc(sens.sensorName)}</strong> yet.</div>`
-      : Array.from(byParam.entries()).map(([pn, list]) => {
+      : Array.from(byParam.entries()).map(([pn, list], pIdx) => {
           const rows50 = list.slice(0, 50);
           return `
             <div style="border:1px solid #cbd5e1;border-radius:12px;padding:12px 14px;background:#ffffff;">
@@ -3344,10 +3391,15 @@ function renderDashScadaInspector(step, flow) {
                 <strong style="font-size:0.9rem;color:#0f172a;">${exEsc(pn)}</strong>
                 <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:0.72rem;padding:2px 9px;border-radius:999px;">Last ${rows50.length} of ${list.length}</span>
               </div>
-              <div style="max-height:230px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:8px;">
-                <table class="data-table" style="width:100%;border-collapse:collapse;">
+              <div id="dashParamScroll_${pIdx}" style="max-height:260px;overflow-y:auto;overflow-x:hidden;border:1px solid #e2e8f0;border-radius:8px;">
+                <table class="data-table" style="width:100%;table-layout:auto;border-collapse:collapse;">
                   <thead style="position:sticky;top:0;z-index:2;">
-                    <tr><th>Value</th><th>Unit</th><th>Timestamp</th><th>Result</th></tr>
+                    <tr>
+                      <th style="padding:10px 14px;">Value</th>
+                      <th style="padding:10px 14px;">Unit</th>
+                      <th style="padding:10px 14px;">Timestamp</th>
+                      <th style="padding:10px 14px;text-align:right;">Result</th>
+                    </tr>
                   </thead>
                   <tbody>
                     ${rows50.map((r) => {
@@ -3358,7 +3410,7 @@ function renderDashScadaInspector(step, flow) {
                       const valCell = r.dataType === 'image'
                         ? `<a href="${exEsc(r.imageUrl || r.value || '#')}" target="_blank" style="color:#0284c7;font-weight:600;">📷 View Image</a>`
                         : `<strong>${exEsc(r.value ?? '-')}</strong>`;
-                      return `<tr><td>${valCell}</td><td>${exEsc((r._cfg && r._cfg.unit) || r.unit || '')}</td><td style="font-family:monospace;font-size:0.78rem;">${exEsc(r.timestamp || r.receivedAt || '-')}</td><td><span class="badge" style="background:${bBg};color:${bCol};font-weight:700;">${exEsc(r._evalRes)}</span></td></tr>`;
+                      return `<tr><td style="padding:9px 14px;">${valCell}</td><td style="padding:9px 14px;">${exEsc((r._cfg && r._cfg.unit) || r.unit || '')}</td><td style="padding:9px 14px;font-family:monospace;font-size:0.8rem;">${exEsc(r.timestamp || r.receivedAt || '-')}</td><td style="padding:9px 14px;text-align:right;"><span class="badge" style="background:${bBg};color:${bCol};font-weight:700;">${exEsc(r._evalRes)}</span></td></tr>`;
                     }).join('')}
                   </tbody>
                 </table>
@@ -3367,29 +3419,641 @@ function renderDashScadaInspector(step, flow) {
           `;
         }).join('');
 
-    document.getElementById('modalPanel')?.classList.add('modal--wide');
+    const modalEl = document.getElementById('modalPanel');
+    const isSameSensorOpen = Boolean(
+      modalEl && !modalEl.classList.contains('hidden') && document.getElementById('dashSensorModalScroll')
+    );
+    const savedOuterScroll = isSameSensorOpen ? (document.getElementById('dashSensorModalScroll')?.scrollTop || 0) : 0;
+    const savedInnerScrolls = [];
+    if (isSameSensorOpen) {
+      for (let i = 0; i < byParam.size; i++) {
+        savedInnerScrolls.push(document.getElementById(`dashParamScroll_${i}`)?.scrollTop || 0);
+      }
+    }
+
+    if (modalEl) {
+      modalEl.classList.add('modal--wide');
+      modalEl.style.width = 'min(1140px, 94vw)';
+      modalEl.style.maxWidth = '94vw';
+      modalEl.style.maxHeight = '90vh';
+    }
     openModal(
       `Sensor Analytical Data — ${exEsc(sens.sensorName)} (${exEsc(sens.sensorCode || '-')})`,
       `
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:14px;font-size:0.8rem;">
-          <div>
-            <strong>${exEsc(medLabel)}</strong> • ${exEsc(stageLabel)} • Protocol: <strong>${exEsc(sens.protocol || '-')}</strong>
+        <div id="dashSensorModalScroll" style="max-height:calc(86vh - 130px);overflow-y:auto;padding-right:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:14px;font-size:0.84rem;">
+            <div>
+              <strong>${exEsc(medLabel)}</strong> • ${exEsc(stageLabel)} • Protocol: <strong>${exEsc(sens.protocol || '-')}</strong>
+            </div>
+            <span style="padding:4px 12px;border-radius:999px;font-weight:700;font-size:0.76rem;background:${isOn ? '#dcfce7' : '#f1f5f9'};color:${isOn ? '#166534' : '#475569'};">${isOn ? '● Connected' : '○ Inactive'}</span>
           </div>
-          <span style="padding:3px 10px;border-radius:999px;font-weight:700;font-size:0.74rem;background:${isOn ? '#dcfce7' : '#f1f5f9'};color:${isOn ? '#166534' : '#475569'};">${isOn ? '● Connected' : '○ Inactive'}</span>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px;">
+            <div style="padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;"><div style="font-size:0.74rem;color:#475569;font-weight:700;">TOTAL READINGS</div><div style="font-size:1.35rem;font-weight:800;color:#0f172a;">${readings.length}</div></div>
+            <div style="padding:12px 14px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;"><div style="font-size:0.74rem;color:#166534;font-weight:700;">PASS</div><div style="font-size:1.35rem;font-weight:800;color:#15803d;">${passCnt}</div></div>
+            <div style="padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;"><div style="font-size:0.74rem;color:#991b1b;font-weight:700;">DEVIATIONS</div><div style="font-size:1.35rem;font-weight:800;color:#b91c1c;">${devCnt}</div></div>
+          </div>
+          ${latestTilesHtml ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px;">${latestTilesHtml}</div>` : ''}
+          <div style="display:flex;flex-direction:column;gap:16px;">${tablesHtml}</div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;">
-          <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;"><div style="font-size:0.72rem;color:#475569;font-weight:700;">TOTAL READINGS</div><div style="font-size:1.25rem;font-weight:800;color:#0f172a;">${readings.length}</div></div>
-          <div style="padding:10px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;"><div style="font-size:0.72rem;color:#166534;font-weight:700;">PASS</div><div style="font-size:1.25rem;font-weight:800;color:#15803d;">${passCnt}</div></div>
-          <div style="padding:10px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;"><div style="font-size:0.72rem;color:#991b1b;font-weight:700;">DEVIATIONS</div><div style="font-size:1.25rem;font-weight:800;color:#b91c1c;">${devCnt}</div></div>
-        </div>
-        ${latestTilesHtml ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:14px;">${latestTilesHtml}</div>` : ''}
-        <div style="display:flex;flex-direction:column;gap:14px;max-height:46vh;overflow-y:auto;">${tablesHtml}</div>
-        <div class="form-actions" style="margin-top:14px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-          ${flow ? `<button type="button" class="button button--secondary" onclick="openFlowTelemetryPopup('${exEsc(flow.id)}', '${exEsc(sens.id)}')">📈 View Compliance Graph</button>` : '<span></span>'}
+        <div class="form-actions" style="margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${flow ? `<button type="button" class="button button--sidebar-theme" onclick="openFlowTelemetryPopup('${exEsc(flow.id)}', '${exEsc(sens.id)}')">📈 View Compliance Graph</button>` : ''}
+            <button type="button" class="button button--sidebar-theme" onclick="openDashboardSensorCloudModal('${exEsc(sens.id)}', '${exEsc(flow ? flow.id : '')}', '${exEsc(stepId || '')}')">☁️ Cloud Data View</button>
+          </div>
           <button type="button" class="button button--primary" onclick="closeModal()">Close</button>
         </div>
       `
     );
+    if (isSameSensorOpen) {
+      const outerEl = document.getElementById('dashSensorModalScroll');
+      if (outerEl) outerEl.scrollTop = savedOuterScroll;
+      savedInnerScrolls.forEach((st, i) => {
+        const el = document.getElementById(`dashParamScroll_${i}`);
+        if (el) el.scrollTop = st;
+      });
+    }
+  };
+
+  let dashCloudSamples = [];
+  let dashCloudMode = 'table';
+  let dashCloudSensorMeta = { name: '', code: '' };
+
+  window.openDashboardSensorCloudModal = function openDashboardSensorCloudModal(sensorId, flowId = '', stepId = '') {
+    window.__activePlantSensorPopup = null;
+    const sens = exSensors.find((s) => s.id === sensorId);
+    if (!sens || typeof openModal !== 'function') return;
+    dashCloudSensorMeta = { name: sens.sensorName || 'Sensor', code: sens.sensorCode || '-' };
+    const modalEl = document.getElementById('modalPanel');
+    if (modalEl) {
+      modalEl.classList.add('modal--wide');
+      modalEl.style.width = 'min(1140px, 94vw)';
+      modalEl.style.maxWidth = '94vw';
+      modalEl.style.maxHeight = '90vh';
+    }
+    dashCloudSamples = [];
+    openModal(
+      `Cloud Data View — ${exEsc(sens.sensorName)} (${exEsc(sens.sensorCode || '-')})`,
+      `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <label style="font-size:0.76rem;font-weight:600;color:#475569;margin:0;white-space:nowrap;">From</label>
+            <input type="date" id="dashCloudDateFrom" onchange="renderDashCloudSamples()" style="width:132px;display:inline-block;padding:4px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.76rem;" />
+            <label style="font-size:0.76rem;font-weight:600;color:#475569;margin:0;white-space:nowrap;">To</label>
+            <input type="date" id="dashCloudDateTo" onchange="renderDashCloudSamples()" style="width:132px;display:inline-block;padding:4px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.76rem;" />
+            <button type="button" class="button button--secondary btn-xs" onclick="clearDashCloudDateFilter()">All</button>
+            <button type="button" id="dashCloudModeTableBtn" class="button ${dashCloudMode === 'table' ? 'button--primary' : 'button--secondary'} btn-xs" onclick="setDashCloudMode('table')">Table</button>
+            <button type="button" id="dashCloudModeGraphBtn" class="button ${dashCloudMode === 'graph' ? 'button--primary' : 'button--secondary'} btn-xs" onclick="setDashCloudMode('graph')">Graph</button>
+          </div>
+          <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="button button--secondary btn-xs" onclick="downloadDashCloudAs('png')">Download PNG</button>
+            <button type="button" class="button button--secondary btn-xs" onclick="downloadDashCloudAs('pdf')">Download PDF</button>
+            <button type="button" class="button button--primary btn-xs" onclick="fetchDashSensorCloudNow('${exEsc(sens.id)}')">Refresh Cloud Data</button>
+          </div>
+        </div>
+        <div id="dashCloudStatus" style="font-size:0.8rem;color:#475569;margin-bottom:8px;">Loading cloud data...</div>
+        <div id="dashCloudBody"></div>
+        <div class="form-actions" style="margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          ${flowId ? `<button type="button" class="button button--secondary" onclick="openPlantSensorLiveMonitoring('${exEsc(flowId)}', '${exEsc(stepId)}', '${exEsc(sens.id)}')">&larr; Back to Analytical Data</button>` : '<span></span>'}
+          <button type="button" class="button button--primary" onclick="closeModal()">Close</button>
+        </div>
+      `
+    );
+    window.fetchDashSensorCloudNow(sens.id);
+  };
+
+  window.setDashCloudMode = function setDashCloudMode(mode) {
+    dashCloudMode = mode === 'graph' ? 'graph' : 'table';
+    const tBtn = document.getElementById('dashCloudModeTableBtn');
+    const gBtn = document.getElementById('dashCloudModeGraphBtn');
+    if (tBtn) tBtn.className = `button ${dashCloudMode === 'table' ? 'button--primary' : 'button--secondary'} btn-xs`;
+    if (gBtn) gBtn.className = `button ${dashCloudMode === 'graph' ? 'button--primary' : 'button--secondary'} btn-xs`;
+    window.renderDashCloudSamples();
+  };
+
+  window.clearDashCloudDateFilter = function clearDashCloudDateFilter() {
+    const f = document.getElementById('dashCloudDateFrom');
+    const t = document.getElementById('dashCloudDateTo');
+    if (f) f.value = '';
+    if (t) t.value = '';
+    window.renderDashCloudSamples();
+  };
+
+  function getFilteredDashCloudSamples() {
+    const fromVal = (document.getElementById('dashCloudDateFrom')?.value || '').trim();
+    const toVal = (document.getElementById('dashCloudDateTo')?.value || '').trim();
+    const getDayKey = (sp) => {
+      const raw = sp.captured_at || '';
+      const d = raw ? new Date(String(raw).replace(' ', 'T') + (String(raw).includes('Z') ? '' : 'Z')) : null;
+      return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+    };
+    const filtered = dashCloudSamples.filter((sp) => {
+      const dk = getDayKey(sp);
+      if (fromVal && (dk === 'Undated' || dk < fromVal)) return false;
+      if (toVal && (dk === 'Undated' || dk > toVal)) return false;
+      return true;
+    });
+    return { filtered, fromVal, toVal };
+  }
+
+  function buildPdfBlobFromCanvases(canvases) {
+    const enc = new TextEncoder();
+    const parts = [];
+    let offset = 0;
+    const offsets = [0]; // obj 0
+
+    const pushBytes = (bytes) => {
+      parts.push(bytes);
+      offset += bytes.length;
+    };
+    const pushStr = (str) => pushBytes(enc.encode(str));
+
+    pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+
+    const pageW = 841.89;
+    const pageH = 595.28;
+    const margin = 20;
+
+    // Obj 1: Catalog, Obj 2: Pages
+    const pageCount = canvases.length;
+    const pageObjIds = [];
+    for (let i = 0; i < pageCount; i++) {
+      pageObjIds.push(3 + i * 3);
+    }
+
+    offsets[1] = offset;
+    pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+    offsets[2] = offset;
+    pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageCount} >>\nendobj\n`);
+
+    canvases.forEach((c, idx) => {
+      const pageId = 3 + idx * 3;
+      const contentId = pageId + 1;
+      const imgId = pageId + 2;
+
+      const dataUrl = c.toDataURL('image/jpeg', 0.92);
+      const b64 = dataUrl.split(',')[1];
+      const bin = atob(b64);
+      const jpegBytes = new Uint8Array(bin.length);
+      for (let j = 0; j < bin.length; j++) jpegBytes[j] = bin.charCodeAt(j);
+
+      const scale = Math.min((pageW - margin * 2) / c.width, (pageH - margin * 2) / c.height);
+      const drawW = (c.width * scale).toFixed(2);
+      const drawH = (c.height * scale).toFixed(2);
+      const drawX = ((pageW - c.width * scale) / 2).toFixed(2);
+      const drawY = (pageH - margin - c.height * scale).toFixed(2);
+      const streamStr = `q ${drawW} 0 0 ${drawH} ${drawX} ${drawY} cm /Im0 Do Q`;
+
+      offsets[pageId] = offset;
+      pushStr(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`);
+
+      offsets[contentId] = offset;
+      pushStr(`${contentId} 0 obj\n<< /Length ${streamStr.length} >>\nstream\n${streamStr}\nendstream\nendobj\n`);
+
+      offsets[imgId] = offset;
+      pushStr(`${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`);
+      pushBytes(jpegBytes);
+      pushStr('\nendstream\nendobj\n');
+    });
+
+    const xrefStart = offset;
+    const totalObjs = 3 + pageCount * 3;
+    pushStr(`xref\n0 ${totalObjs}\n0000000000 65535 f \n`);
+    for (let id = 1; id < totalObjs; id++) {
+      pushStr(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
+    }
+    pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+
+  function renderTablePageCanvas(rowsSlice, title, subtitle, width = 1200) {
+    const pad = 32;
+    const rowH = 30;
+    const headerH = 116;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = headerH + rowsSlice.length * rowH + pad;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillText(title, pad, 40);
+    ctx.fillStyle = '#475569';
+    ctx.font = '14px system-ui, sans-serif';
+    ctx.fillText(subtitle, pad, 66);
+
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(pad, 84, width - pad * 2, 32);
+    ctx.fillStyle = '#334155';
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.fillText('ID', pad + 10, 105);
+    ctx.fillText('Sample', pad + 80, 105);
+    ctx.fillText('Parameters', pad + 310, 105);
+    ctx.fillText('Captured', pad + 940, 105);
+
+    ctx.font = '12px system-ui, sans-serif';
+    rowsSlice.forEach((sp, i) => {
+      const y = headerH + i * rowH;
+      if (i % 2 === 1) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(pad, y, width - pad * 2, rowH);
+      }
+      const vals = sp.values && typeof sp.values === 'object' ? sp.values : {};
+      const paramText = Object.entries(vals)
+        .filter(([k]) => !['device_id', 'stage', 'batch_id', 'sample_name'].includes(k) && !k.endsWith('_status'))
+        .map(([k, v]) => `${k}: ${typeof v === 'number' ? Number(v.toFixed(2)) : v}`)
+        .join(' • ');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(`#${sp.id || ''}`, pad + 10, y + 20);
+      ctx.fillText(String(sp.sample_name || '').slice(0, 28), pad + 80, y + 20);
+      ctx.fillText((paramText || '-').slice(0, 82), pad + 310, y + 20);
+      ctx.fillText(String(sp.captured_at || '').slice(0, 24), pad + 940, y + 20);
+    });
+    return canvas;
+  }
+
+  function renderGraphPageCanvas(itemsSlice, title, subtitle, width = 1200) {
+    const pad = 32;
+    const cardH = 310;
+    const headerH = 88;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = headerH + itemsSlice.length * cardH + pad;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillText(title, pad, 40);
+    ctx.fillStyle = '#475569';
+    ctx.font = '14px system-ui, sans-serif';
+    ctx.fillText(subtitle, pad, 66);
+
+    itemsSlice.forEach((item, idx) => {
+      const y0 = headerH + idx * cardH;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(pad, y0, width - pad * 2, cardH - 16);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.fillText(item.heading, pad + 16, y0 + 26);
+      ctx.fillStyle = '#475569';
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.fillText(item.stats, pad + 16, y0 + 46);
+      ctx.drawImage(item.img, pad + 14, y0 + 56, width - pad * 2 - 28, cardH - 82);
+    });
+    return canvas;
+  }
+
+  window.downloadDashCloudAs = async function downloadDashCloudAs(format) {
+    const { filtered, fromVal, toVal } = getFilteredDashCloudSamples();
+    if (!filtered.length) {
+      alert('No cloud data available to download for the selected filter.');
+      return;
+    }
+    const title = `Cloud Data View — ${dashCloudSensorMeta.name} (${dashCloudSensorMeta.code})`;
+    const rangeLabel = (fromVal || toVal) ? `Date Range: ${fromVal || 'Start'} to ${toVal || 'Latest'}` : 'Date Range: All Dates';
+    const safeFileBase = `cloud-data-${(dashCloudSensorMeta.code || dashCloudSensorMeta.name || 'sensor').replace(/[^a-z0-9_-]+/gi, '_')}-${dashCloudMode}`;
+    const exportedAt = new Date().toLocaleString();
+
+    let canvases = [];
+    if (dashCloudMode === 'graph') {
+      const box = document.getElementById('dashCloudBody');
+      const svgs = box ? Array.from(box.querySelectorAll('svg')) : [];
+      if (!svgs.length) { alert('No graph available to export.'); return; }
+      const serializer = new XMLSerializer();
+      const loadedImgs = await Promise.all(svgs.map((svg) => new Promise((resolve) => {
+        const card = svg.closest('div');
+        const heading = card?.querySelector('strong')?.textContent || 'Parameter';
+        const stats = card?.querySelector('span')?.textContent || '';
+        const svgStr = serializer.serializeToString(svg);
+        const img = new Image();
+        img.onload = () => resolve({ img, heading, stats });
+        img.onerror = () => resolve(null);
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+      })));
+      const valid = loadedImgs.filter(Boolean);
+      if (!valid.length) { alert('Could not render graph for export.'); return; }
+      if (format === 'pdf') {
+        for (let i = 0; i < valid.length; i += 2) {
+          const slice = valid.slice(i, i + 2);
+          const pageNo = Math.floor(i / 2) + 1;
+          const totalPages = Math.ceil(valid.length / 2);
+          canvases.push(renderGraphPageCanvas(slice, title, `${rangeLabel} • ${filtered.length} reading(s) • Page ${pageNo}/${totalPages} • ${exportedAt}`));
+        }
+      } else {
+        canvases.push(renderGraphPageCanvas(valid, title, `${rangeLabel} • ${filtered.length} reading(s) • Exported ${exportedAt}`));
+      }
+    } else {
+      if (format === 'pdf') {
+        const rowsPerPage = 22;
+        const totalPages = Math.ceil(filtered.length / rowsPerPage);
+        for (let i = 0; i < filtered.length; i += rowsPerPage) {
+          const slice = filtered.slice(i, i + rowsPerPage);
+          const pageNo = Math.floor(i / rowsPerPage) + 1;
+          canvases.push(renderTablePageCanvas(slice, title, `${rangeLabel} • ${filtered.length} reading(s) • Page ${pageNo}/${totalPages} • ${exportedAt}`));
+        }
+      } else {
+        const exportRows = filtered.slice(0, 80);
+        canvases.push(renderTablePageCanvas(exportRows, title, `${rangeLabel} • Showing ${exportRows.length} of ${filtered.length} reading(s) • Exported ${exportedAt}`));
+      }
+    }
+
+    const a = document.createElement('a');
+    if (format === 'pdf') {
+      const pdfBlob = buildPdfBlobFromCanvases(canvases);
+      const url = URL.createObjectURL(pdfBlob);
+      a.href = url;
+      a.download = `${safeFileBase}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } else {
+      a.href = canvases[0].toDataURL('image/png');
+      a.download = `${safeFileBase}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  };
+
+  window.fetchDashSensorCloudNow = async function fetchDashSensorCloudNow(sensorId) {
+    const stEl = document.getElementById('dashCloudStatus');
+    if (stEl) { stEl.style.color = '#475569'; stEl.textContent = 'Syncing from sensor cloud gateway...'; }
+    try {
+      const sens = exSensors.find((s) => s.id === sensorId) || {};
+      const cfg = sens.apiSettings || {};
+      const res = await fetch(`${BACKEND_URL}/api/cloud/deepspectrum/sync?sensorId=${encodeURIComponent(sensorId)}&limit=200`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cloudApiKey: cfg.cloudApiKey || '',
+          cloudUrl: cfg.cloudUrl || '',
+          cloudTableName: cfg.cloudTableName || '',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (stEl) { stEl.style.color = '#dc2626'; stEl.textContent = data.error || `Sync failed (HTTP ${res.status})`; }
+        return;
+      }
+      dashCloudSamples = Array.isArray(data.previewSamples) ? data.previewSamples : [];
+      if (stEl) {
+        stEl.style.color = '#059669';
+        stEl.style.fontWeight = '700';
+        stEl.textContent = `Synced ${data.synced || 0} new reading(s) (${data.totalCloudSamples || 0} total in cloud).`;
+      }
+      window.renderDashCloudSamples();
+    } catch (e) {
+      if (stEl) { stEl.style.color = '#dc2626'; stEl.textContent = 'Sync failed: ' + e.message; }
+    }
+  };
+
+  window.renderDashCloudSamples = function renderDashCloudSamples() {
+    const box = document.getElementById('dashCloudBody');
+    if (!box) return;
+    const fromVal = (document.getElementById('dashCloudDateFrom')?.value || '').trim();
+    const toVal = (document.getElementById('dashCloudDateTo')?.value || '').trim();
+    const getDayKey = (sp) => {
+      const raw = sp.captured_at || '';
+      const d = raw ? new Date(String(raw).replace(' ', 'T') + (String(raw).includes('Z') ? '' : 'Z')) : null;
+      return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+    };
+    const filtered = dashCloudSamples.filter((sp) => {
+      const dk = getDayKey(sp);
+      if (fromVal && (dk === 'Undated' || dk < fromVal)) return false;
+      if (toVal && (dk === 'Undated' || dk > toVal)) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      box.innerHTML = '<div style="color:#64748b;font-size:0.84rem;padding:24px;text-align:center;border:1px dashed #cbd5e1;border-radius:10px;">No cloud samples found for this date range / gateway.</div>';
+      return;
+    }
+
+    if (dashCloudMode === 'graph') {
+      const sortedAsc = filtered.slice().reverse();
+      const paramSeries = new Map();
+      sortedAsc.forEach((sp) => {
+        const vals = sp.values && typeof sp.values === 'object' ? sp.values : {};
+        const tsRaw = sp.captured_at || '';
+        const d = tsRaw ? new Date(String(tsRaw).replace(' ', 'T') + (String(tsRaw).includes('Z') ? '' : 'Z')) : null;
+        const tsLabel = (d && !isNaN(d.getTime())) ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
+        Object.entries(vals).forEach(([k, v]) => {
+          if (['device_id', 'stage', 'batch_id', 'sample_name'].includes(k) || k.endsWith('_status')) return;
+          if (k === 'Temperature' && vals.ChipTemp !== undefined) return;
+          const num = Number(v);
+          if (!Number.isFinite(num)) return;
+          if (!paramSeries.has(k)) paramSeries.set(k, []);
+          paramSeries.get(k).push({ v: num, ts: tsLabel, status: vals[`${k}_status`] || 'PASS' });
+        });
+      });
+
+      const curvesHtml = Array.from(paramSeries.entries()).map(([pName, pts]) => {
+        const slicePts = pts.slice(-80);
+        const vals = slicePts.map((p) => p.v);
+        const minV = Math.min(...vals);
+        const maxV = Math.max(...vals);
+        const avgV = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const pad = Math.max(0.5, (maxV - minV) * 0.15);
+        const yMin = Math.floor((minV - pad) * 10) / 10;
+        const yMax = Math.ceil((maxV + pad) * 10) / 10;
+        const ySpan = Math.max(0.1, yMax - yMin);
+        const cw = 640, ch = 150, pL = 46, pR = 16, pT = 14, pB = 28, pw = cw - pL - pR, ph = ch - pT - pB;
+
+        const coords = slicePts.map((p, i) => {
+          const x = pL + (slicePts.length === 1 ? pw / 2 : (i / (slicePts.length - 1)) * pw);
+          const y = pT + ph - ((p.v - yMin) / ySpan) * ph;
+          const col = p.status === 'CRITICAL' ? '#ef4444' : (p.status === 'WARNING' ? '#f59e0b' : '#10b981');
+          return { x, y, v: p.v, ts: p.ts, col, status: p.status };
+        });
+        const pathD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+        const tickIdx = coords.length <= 1 ? [0] : [0, Math.floor((coords.length - 1) / 2), coords.length - 1];
+        const xTicks = Array.from(new Set(tickIdx)).map((idx) => {
+          const c = coords[idx];
+          if (!c) return '';
+          const anchor = idx === 0 ? 'start' : (idx === coords.length - 1 ? 'end' : 'middle');
+          return `<text x="${c.x.toFixed(1)}" y="${pT + ph + 15}" text-anchor="${anchor}" font-size="9" fill="#475569">${exEsc(c.ts)}</text>`;
+        }).join('');
+
+        return `
+          <div style="padding:12px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+              <strong style="font-size:0.9rem;color:#0f172a;">${exEsc(pName)}</strong>
+              <span style="font-size:0.78rem;color:#475569;">${pts.length} pts &bull; Min: ${minV.toFixed(2)} &bull; Avg: ${avgV.toFixed(2)} &bull; Max: ${maxV.toFixed(2)}</span>
+            </div>
+            <svg viewBox="0 0 ${cw} ${ch}" style="width:100%;height:145px;display:block;background:#fff;border-radius:8px;border:1px solid #e2e8f0;">
+              <line x1="${pL}" y1="${pT}" x2="${pL}" y2="${pT + ph}" stroke="#cbd5e1" stroke-width="1"/>
+              <line x1="${pL}" y1="${pT + ph}" x2="${cw - pR}" y2="${pT + ph}" stroke="#cbd5e1" stroke-width="1"/>
+              <text x="${pL - 5}" y="${pT + 8}" text-anchor="end" font-size="9" fill="#64748b">${yMax}</text>
+              <text x="${pL - 5}" y="${pT + ph}" text-anchor="end" font-size="9" fill="#64748b">${yMin}</text>
+              ${xTicks}
+              ${pathD ? `<path d="${pathD}" fill="none" stroke="#2563eb" stroke-width="1.8"/>` : ''}
+              ${coords.map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.4" fill="${c.col}" stroke="#fff" stroke-width="0.8"><title>${exEsc(pName)}: ${c.v} (${exEsc(c.status)}) at ${exEsc(c.ts)}</title></circle>`).join('')}
+            </svg>
+          </div>
+        `;
+      }).join('');
+
+      box.innerHTML = `<div style="max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">${curvesHtml}</div>`;
+      return;
+    }
+
+    const latest50 = filtered.slice(0, 50);
+    const older = filtered.slice(50);
+    const byDay = new Map();
+    latest50.forEach((sp) => {
+      const k = getDayKey(sp);
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(sp);
+    });
+
+    const rowsHtml = Array.from(byDay.entries()).map(([dayKey, dayRows]) => {
+      const hdr = `<tr style="background:#f8fafc;"><td colspan="4" style="padding:7px 12px;font-weight:700;font-size:0.78rem;color:#334155;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">📅 ${exEsc(dayKey)} (${dayRows.length} reading${dayRows.length === 1 ? '' : 's'})</td></tr>`;
+      const body = dayRows.map((sp) => {
+        const vals = sp.values && typeof sp.values === 'object' ? sp.values : {};
+        const paramText = Object.entries(vals)
+          .filter(([k]) => !['device_id', 'stage', 'batch_id', 'sample_name'].includes(k) && !k.endsWith('_status'))
+          .map(([k, v]) => `<strong>${exEsc(k)}</strong>: ${exEsc(typeof v === 'number' ? Number(v.toFixed(2)) : v)}`)
+          .join(' &bull; ');
+        return `<tr><td style="padding:8px 12px;font-family:monospace;">#${exEsc(sp.id)}</td><td style="padding:8px 12px;">${exEsc(sp.sample_name)}</td><td style="padding:8px 12px;">${paramText || '-'}</td><td style="padding:8px 12px;font-family:monospace;">${exEsc(sp.captured_at)}</td></tr>`;
+      }).join('');
+      return hdr + body;
+    }).join('');
+
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:0.8rem;color:#475569;font-weight:600;">Showing ${latest50.length} of ${filtered.length}</span>
+        ${older.length > 0 ? `<button type="button" class="button button--secondary btn-xs" onclick="openDashCloudOlderModal()">Show List (${older.length} Older)</button>` : ''}
+      </div>
+      <div style="max-height:48vh;overflow:auto;border:1px solid #cbd5e1;border-radius:10px;background:#fff;">
+        <table class="data-table" style="width:100%;font-size:0.8rem;border-collapse:collapse;">
+          <thead style="position:sticky;top:0;background:#f1f5f9;">
+            <tr><th style="padding:8px 12px;text-align:left;">ID</th><th style="padding:8px 12px;text-align:left;">Sample</th><th style="padding:8px 12px;text-align:left;">Parameters</th><th style="padding:8px 12px;text-align:left;">Captured</th></tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  };
+
+  window.openDashCloudOlderModal = function openDashCloudOlderModal() {
+    const fromVal = (document.getElementById('dashCloudDateFrom')?.value || '').trim();
+    const toVal = (document.getElementById('dashCloudDateTo')?.value || '').trim();
+    const getDayKey = (sp) => {
+      const raw = sp.captured_at || '';
+      const d = raw ? new Date(String(raw).replace(' ', 'T') + (String(raw).includes('Z') ? '' : 'Z')) : null;
+      return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+    };
+    const filtered = dashCloudSamples.filter((sp) => {
+      const dk = getDayKey(sp);
+      if (fromVal && (dk === 'Undated' || dk < fromVal)) return false;
+      if (toVal && (dk === 'Undated' || dk > toVal)) return false;
+      return true;
+    });
+    const older = filtered.slice(50);
+    if (older.length === 0 || typeof openModal !== 'function') return;
+    const rowsHtml = older.map((sp) => {
+      const vals = sp.values && typeof sp.values === 'object' ? sp.values : {};
+      const paramText = Object.entries(vals)
+        .filter(([k]) => !['device_id', 'stage', 'batch_id', 'sample_name'].includes(k) && !k.endsWith('_status'))
+        .map(([k, v]) => `<strong>${exEsc(k)}</strong>: ${exEsc(typeof v === 'number' ? Number(v.toFixed(2)) : v)}`)
+        .join(' &bull; ');
+      return `<tr><td style="padding:7px 10px;font-family:monospace;">#${exEsc(sp.id)}</td><td style="padding:7px 10px;">${exEsc(sp.sample_name)}</td><td style="padding:7px 10px;">${paramText || '-'}</td><td style="padding:7px 10px;font-family:monospace;">${exEsc(sp.captured_at)}</td></tr>`;
+    }).join('');
+    openModal(
+      `Previous Cloud Readings (${older.length} Older)`,
+      `<div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-bottom:8px;">
+         <input type="date" id="dashCloudOlderDate" onchange="filterDashCloudOlderRows(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.78rem;" />
+         <button type="button" class="button button--secondary btn-xs" onclick="document.getElementById('dashCloudOlderDate').value='';filterDashCloudOlderRows('')">All</button>
+       </div>
+       <div id="dashCloudOlderBox" style="max-height:60vh;overflow:auto;border:1px solid #cbd5e1;border-radius:8px;"></div>`,
+      'Close',
+      () => closeModal()
+    );
+    window.__dashCloudOlderList = older;
+    window.filterDashCloudOlderRows('');
+  };
+
+  window.filterDashCloudOlderRows = function filterDashCloudOlderRows(dayFilter) {
+    const box = document.getElementById('dashCloudOlderBox');
+    if (!box) return;
+    const getDk = (sp) => {
+      const raw = sp.captured_at || '';
+      const d = raw ? new Date(String(raw).replace(' ', 'T') + (String(raw).includes('Z') ? '' : 'Z')) : null;
+      return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+    };
+    const list = (window.__dashCloudOlderList || []).filter((sp) => !dayFilter || getDk(sp) === dayFilter);
+    const byDay = new Map();
+    list.forEach((sp) => {
+      const k = getDk(sp);
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(sp);
+    });
+    const html = Array.from(byDay.entries()).map(([dk, rows]) => `
+      <tr style="background:#f8fafc;"><td colspan="4" style="padding:6px 10px;font-weight:700;font-size:0.76rem;color:#334155;">📅 ${exEsc(dk)} (${rows.length})</td></tr>
+      ${rows.map((sp) => {
+        const vals = sp.values && typeof sp.values === 'object' ? sp.values : {};
+        const paramText = Object.entries(vals)
+          .filter(([k]) => !['device_id', 'stage', 'batch_id', 'sample_name'].includes(k) && !k.endsWith('_status'))
+          .map(([k, v]) => `<strong>${exEsc(k)}</strong>: ${exEsc(typeof v === 'number' ? Number(v.toFixed(2)) : v)}`)
+          .join(' &bull; ');
+        return `<tr><td style="padding:7px 10px;font-family:monospace;">#${exEsc(sp.id)}</td><td style="padding:7px 10px;">${exEsc(sp.sample_name)}</td><td style="padding:7px 10px;">${paramText || '-'}</td><td style="padding:7px 10px;font-family:monospace;">${exEsc(sp.captured_at)}</td></tr>`;
+      }).join('')}
+    `).join('');
+    box.innerHTML = `<table class="data-table" style="width:100%;font-size:0.8rem;border-collapse:collapse;"><thead style="position:sticky;top:0;background:#f1f5f9;"><tr><th style="padding:7px 10px;text-align:left;">ID</th><th style="padding:7px 10px;text-align:left;">Sample</th><th style="padding:7px 10px;text-align:left;">Parameters</th><th style="padding:7px 10px;text-align:left;">Captured</th></tr></thead><tbody>${html || '<tr><td colspan="4" style="text-align:center;padding:16px;color:#64748b;">No records for this date.</td></tr>'}</tbody></table>`;
+  };
+
+  window.openCriticalAlertsShowListModal = function openCriticalAlertsShowListModal() {
+    if (typeof openModal !== 'function') return;
+    const allPts = (window.__ovAllPtsCache || []).filter((p) => p.kind === 'crit' || p.kind === 'warn').slice().reverse();
+    window.__dashCritShowList = allPts;
+    openModal(
+      `Critical Line Alerts (${allPts.length})`,
+      `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+         <span style="font-size:0.82rem;color:#64748b;">All active Critical &amp; Warning deviations</span>
+         <div style="display:flex;align-items:center;gap:6px;">
+           <input type="date" id="dashCritDateFilter" onchange="renderDashCritShowList(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.78rem;" />
+           <button type="button" class="button button--secondary btn-xs" onclick="document.getElementById('dashCritDateFilter').value='';renderDashCritShowList('')">All</button>
+         </div>
+       </div>
+       <div id="dashCritShowListBox" style="max-height:60vh;overflow:auto;border:1px solid #cbd5e1;border-radius:10px;"></div>`,
+      'Close',
+      () => closeModal()
+    );
+    window.renderDashCritShowList('');
+  };
+
+  window.renderDashCritShowList = function renderDashCritShowList(dayFilter) {
+    const box = document.getElementById('dashCritShowListBox');
+    if (!box) return;
+    const getDk = (p) => {
+      const d = p.tsMs ? new Date(p.tsMs) : null;
+      return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+    };
+    const list = (window.__dashCritShowList || []).filter((p) => !dayFilter || getDk(p) === dayFilter);
+    const byDay = new Map();
+    list.forEach((p) => {
+      const k = getDk(p);
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(p);
+    });
+    const html = Array.from(byDay.entries()).map(([dk, rows]) => `
+      <tr style="background:#f8fafc;"><td colspan="4" style="padding:6px 12px;font-weight:700;font-size:0.76rem;color:#334155;">📅 ${exEsc(dk)} (${rows.length})</td></tr>
+      ${rows.map((d) => {
+        const isC = d.kind === 'crit';
+        return `<tr>
+          <td style="padding:7px 12px;"><span class="badge" style="background:${isC ? '#fee2e2' : '#fef3c7'};color:${isC ? '#dc2626' : '#d97706'};font-weight:700;">${isC ? 'CRITICAL' : 'WARNING'}</span></td>
+          <td style="padding:7px 12px;"><strong>${exEsc(d.param)}</strong>: ${exEsc(d.val)}</td>
+          <td style="padding:7px 12px;">${exEsc(d.inst)}</td>
+          <td style="padding:7px 12px;font-family:monospace;font-size:0.78rem;">${exEsc(d.tLabel)}</td>
+        </tr>`;
+      }).join('')}
+    `).join('');
+    box.innerHTML = `<table class="data-table" style="width:100%;font-size:0.82rem;border-collapse:collapse;"><thead style="position:sticky;top:0;background:#f1f5f9;"><tr><th style="padding:8px 12px;text-align:left;">Severity</th><th style="padding:8px 12px;text-align:left;">Parameter &amp; Value</th><th style="padding:8px 12px;text-align:left;">Sensor</th><th style="padding:8px 12px;text-align:left;">Time</th></tr></thead><tbody>${html || '<tr><td colspan="4" style="text-align:center;padding:20px;color:#64748b;">No deviations for this date.</td></tr>'}</tbody></table>`;
   };
 
   window.selectPlantStation = function selectPlantStation(idx) {
@@ -4495,8 +5159,19 @@ function renderDashScadaInspector(step, flow) {
       updateOverviewMetrics();
     }
 
-    // Keep Overview Compliance Graph & Sensor Connectivity synced with live incoming sensor data
+    // Keep Overview Compliance Graph & Sensor Connectivity synced with live incoming sensor data (zero-flicker diff check)
     let dashLiveSyncBusy = false;
+    let lastLiveSig = '';
+    function computeLiveSig() {
+      const aLen = exAnalyticalData.length;
+      const aLast = aLen > 0 ? (exAnalyticalData[0]?.timestamp || exAnalyticalData[aLen - 1]?.timestamp || '') : '';
+      const dLen = exDeviations.length;
+      const dLast = dLen > 0 ? (exDeviations[0]?.id || exDeviations[dLen - 1]?.id || '') : '';
+      const sSig = exSensors.map((s) => `${s.id}:${s.connectionStatus || ''}:${s.lastSeen || ''}`).join(',');
+      return `${aLen}|${aLast}|${dLen}|${dLast}|${sSig}`;
+    }
+    lastLiveSig = computeLiveSig();
+
     async function syncDashboardLiveState() {
       if (dashLiveSyncBusy) return;
       dashLiveSyncBusy = true;
@@ -4514,16 +5189,16 @@ function renderDashScadaInspector(step, flow) {
           const smData = await smRes.json();
           if (Array.isArray(smData)) exSensors = smData;
         }
+        const nextSig = computeLiveSig();
+        if (nextSig === lastLiveSig) return;
+        lastLiveSig = nextSig;
+
         if (overviewMedId) updateOverviewMetrics();
         if (overviewComplianceOpen) renderOverviewComplianceChart();
         const modalPanelEl = document.getElementById('modalPanel');
         if (window.__activePlantSensorPopup && modalPanelEl && !modalPanelEl.classList.contains('hidden')) {
           const { flowId, stepId, sensorId } = window.__activePlantSensorPopup;
-          const scrollBox = modalPanelEl.querySelector('div[style*="max-height:46vh"]');
-          const prevScroll = scrollBox ? scrollBox.scrollTop : 0;
           window.openPlantSensorLiveMonitoring(flowId, stepId, sensorId);
-          const nextScrollBox = modalPanelEl.querySelector('div[style*="max-height:46vh"]');
-          if (nextScrollBox && prevScroll > 0) nextScrollBox.scrollTop = prevScroll;
         } else if (modalPanelEl && modalPanelEl.classList.contains('hidden')) {
           window.__activePlantSensorPopup = null;
         }
@@ -4544,7 +5219,15 @@ function renderDashScadaInspector(step, flow) {
       } catch (e) {}
     }
 
-    setInterval(syncDashboardLiveState, 5000);
+    let dashLiveSyncTimer = null;
+    function scheduleDashLiveSync() {
+      if (dashLiveSyncTimer) clearInterval(dashLiveSyncTimer);
+      const cfgMs = (typeof window.getSipSettings === 'function' && Number(window.getSipSettings().refreshRate)) || 10000;
+      const liveMs = Math.max(3000, Math.min(cfgMs, 30000));
+      dashLiveSyncTimer = setInterval(syncDashboardLiveState, liveMs);
+    }
+    scheduleDashLiveSync();
+    window.addEventListener('sip-settings-updated', scheduleDashLiveSync);
   }
 
   if (document.readyState === 'loading') {

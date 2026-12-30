@@ -348,10 +348,15 @@
       .concat(dpState.flows.map((f) => `<option value="${dpEsc(f.flowName)}">${dpEsc(f.flowName)}</option>`))
       .join('');
 
+    panel.classList.remove('modal--fullscreen');
     panel.innerHTML = `
-      <div class="modal-header">
+      <div class="modal-title-bar">
         <h3>Log Deviation</h3>
-        <button type="button" class="modal-close" onclick="closeDpModal()">&times;</button>
+        <div class="modal-title-actions">
+          <button type="button" class="modal-win-btn" data-modal-fs-btn onclick="toggleModalFullscreen('cgmpModalPanel', this)">Full Screen</button>
+          <button type="button" class="modal-win-btn" onclick="openModalInNewTab('cgmpModalPanel')">Open in Tab</button>
+          <button type="button" class="modal-win-btn" onclick="closeDpModal()">&times;</button>
+        </div>
       </div>
       <div class="modal-body">
         <form id="dpDevForm" class="panel-form" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
@@ -392,7 +397,11 @@
 
   window.closeDpModal = function closeDpModal() {
     document.getElementById('cgmpModalBackdrop')?.classList.add('hidden');
-    document.getElementById('cgmpModalPanel')?.classList.add('hidden');
+    const panel = document.getElementById('cgmpModalPanel');
+    if (panel) {
+      panel.classList.add('hidden');
+      panel.classList.remove('modal--fullscreen');
+    }
   };
 
   window.submitDpDeviation = async function submitDpDeviation() {
@@ -429,16 +438,21 @@
     const startLiveSync = () => {
       loadRealDeviationsHub();
       const base = getApiBase();
+      const safeRefreshDeviations = async () => {
+        const y = window.scrollY;
+        await loadRealDeviationsHub();
+        if (y > 0) window.scrollTo(0, y);
+      };
       if (typeof EventSource !== 'undefined') {
         try {
           const dpSse = new EventSource(`${base}/api/telemetry/stream`);
-          dpSse.addEventListener('telemetry', () => loadRealDeviationsHub());
-          dpSse.addEventListener('stage-telemetry', () => loadRealDeviationsHub());
-          dpSse.onmessage = () => loadRealDeviationsHub();
+          dpSse.addEventListener('telemetry', safeRefreshDeviations);
+          dpSse.addEventListener('stage-telemetry', safeRefreshDeviations);
+          dpSse.onmessage = safeRefreshDeviations;
         } catch (e) {}
       }
       setInterval(() => {
-        if (!document.hidden) loadRealDeviationsHub();
+        if (!document.hidden) safeRefreshDeviations();
       }, 5000);
     };
     if (document.readyState === 'loading') {

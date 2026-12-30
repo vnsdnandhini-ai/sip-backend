@@ -155,9 +155,12 @@
         </article>
 
         <div class="grid grid--2cols">
-          <article class="card card--chart">
-            <div class="card-header">Critical Line Alerts</div>
-            <div class="card-note" id="criticalAlerts" style="font-size:0.95rem; line-height:1.6; padding:8px 0; color:#16a34a; font-weight:500;">No critical alerts at the moment.</div>
+          <article class="card card--chart" style="justify-content:flex-start;gap:10px;">
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Critical Line Alerts</span>
+              <button type="button" onclick="openCriticalAlertsShowListModal()" style="background:none;border:none;padding:0;font-size:0.78rem;font-weight:600;color:#2563eb;cursor:pointer;">Show List &rarr;</button>
+            </div>
+            <div class="card-note" id="criticalAlerts" style="font-size:0.95rem; line-height:1.6; padding:4px 0; color:#16a34a; font-weight:500;">No critical alerts at the moment.</div>
           </article>
           <article class="card card--chart">
             <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
@@ -265,7 +268,7 @@
   <div id="modalPanel" class="modal hidden"></div>
 
   <script src="js/app.js?v=2.6"></script>
-  <script src="js/dashboard.js?v=11.8"></script>
+  <script src="js/dashboard.js?v=11.21"></script>
   <script src="js/nav.js?v=2.8"></script>
   <script src="js/conveyor-alerts.js?v=2.6"></script>
 </body>

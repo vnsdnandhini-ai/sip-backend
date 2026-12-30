@@ -819,10 +819,15 @@ function openModal(title, contentHtml, onSubmitLabel, onSubmit) {
   const backdrop = document.getElementById('modalBackdrop');
   if (!panel || !backdrop) return;
 
+  panel.classList.remove('modal--fullscreen');
   panel.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; border-bottom:1px solid #e2e8f0; padding-bottom:10px;">
+    <div class="modal-title-bar">
       <h3 style="margin:0; font-size:1.15rem; color:#0f172a; font-weight:700;">${title}</h3>
-      <button type="button" onclick="closeModal()" style="background:none; border:none; font-size:1.4rem; line-height:1; cursor:pointer; color:#94a3b8; padding:2px 8px; border-radius:6px;" title="Close">&times;</button>
+      <div class="modal-title-actions">
+        <button type="button" class="modal-win-btn" data-modal-fs-btn onclick="toggleModalFullscreen('modalPanel', this)">Full Screen</button>
+        <button type="button" class="modal-win-btn" onclick="openModalInNewTab('modalPanel')">Open in Tab</button>
+        <button type="button" class="modal-win-btn" onclick="closeModal()" title="Close">&times;</button>
+      </div>
     </div>
     <div style="max-height: calc(85vh - 130px); overflow-y: auto; padding-right: 4px;">
       ${contentHtml}
@@ -859,7 +864,10 @@ function closeModal() {
   const panel = document.getElementById('modalPanel');
   const backdrop = document.getElementById('modalBackdrop');
   if (backdrop) backdrop.classList.add('hidden');
-  if (panel) panel.classList.add('hidden');
+  if (panel) {
+    panel.classList.add('hidden');
+    panel.classList.remove('modal--fullscreen', 'modal--wide');
+  }
 }
 
 // Manual trigger for 3-Day Due Alert Scan

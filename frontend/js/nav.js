@@ -571,4 +571,91 @@
       window.location.href = 'index.html?login=true';
     });
   }
+
+  // --- Global Settings Runtime (Date/Time Format, Timezone, Auto-Logout) ---
+  window.getSipSettings = function getSipSettings() {
+    const defaults = {
+      theme: 'light',
+      dateFormat: 'DD/MM/YYYY',
+      timezone: 'Asia/Kolkata',
+      landingPage: 'dashboard.html',
+      sessionTimeout: '15',
+      refreshRate: 10000,
+      confirmStageAdvance: true
+    };
+    try {
+      const saved = localStorage.getItem('sipGeneralSettings');
+      return saved ? Object.assign({}, defaults, JSON.parse(saved)) : defaults;
+    } catch (e) {
+      return defaults;
+    }
+  };
+
+  window.formatSipDateTime = function formatSipDateTime(rawDate, includeTime = true) {
+    if (!rawDate) return '-';
+    const d = rawDate instanceof Date ? rawDate : new Date(rawDate);
+    if (isNaN(d.getTime())) return String(rawDate);
+    const cfg = window.getSipSettings();
+    const tz = cfg.timezone || 'Asia/Kolkata';
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: tz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      }).formatToParts(d);
+      const map = {};
+      parts.forEach((p) => { map[p.type] = p.value; });
+      const dd = map.day || '01';
+      const mm = map.month || '01';
+      const yyyy = map.year || '2026';
+      let dateStr = `${dd}/${mm}/${yyyy}`;
+      if (cfg.dateFormat === 'YYYY-MM-DD') dateStr = `${yyyy}-${mm}-${dd}`;
+      else if (cfg.dateFormat === 'MM/DD/YYYY') dateStr = `${mm}/${dd}/${yyyy}`;
+      if (!includeTime) return dateStr;
+      const dayPeriod = map.dayPeriod ? ` ${map.dayPeriod.toLowerCase()}` : '';
+      return `${dateStr} ${map.hour || '00'}:${map.minute || '00'}${dayPeriod}`;
+    } catch (e) {
+      return includeTime ? d.toLocaleString() : d.toLocaleDateString();
+    }
+  };
+
+  window.formatSipDate = function formatSipDate(rawDate) {
+    return window.formatSipDateTime(rawDate, false);
+  };
+
+  let sipIdleTimer = null;
+  function resetSipAutoLogoutTimer() {
+    if (sipIdleTimer) {
+      clearTimeout(sipIdleTimer);
+      sipIdleTimer = null;
+    }
+    const cfg = window.getSipSettings();
+    const mins = parseInt(cfg.sessionTimeout, 10);
+    if (!mins || mins <= 0) return;
+    sipIdleTimer = setTimeout(() => {
+      try {
+        const persisted = localStorage.getItem('sipState');
+        if (persisted) {
+          const st = JSON.parse(persisted);
+          delete st.session;
+          localStorage.setItem('sipState', JSON.stringify(st));
+        }
+        localStorage.removeItem('sip_session');
+        localStorage.removeItem('app_session');
+        localStorage.removeItem('sip_auth_token');
+        sessionStorage.clear();
+      } catch (e) {}
+      window.location.href = 'index.html?login=true&reason=timeout';
+    }, mins * 60 * 1000);
+  }
+
+  ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach((evt) => {
+    document.addEventListener(evt, resetSipAutoLogoutTimer, { passive: true });
+  });
+  window.addEventListener('sip-settings-updated', resetSipAutoLogoutTimer);
+  resetSipAutoLogoutTimer();
 })();

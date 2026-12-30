@@ -154,6 +154,7 @@ function getScopedComplianceResults() {
         measuredValue: valDisplay,
         reason: limText,
         result: outcome,
+        timestamp: r.timestamp || r.receivedAt || r.createdAt || '',
         recommendedAction: outcome === 'PASS' ? 'Within Spec' : (ia.conveyorAction || 'Inspect & Verify Step'),
       };
     });
@@ -189,7 +190,19 @@ function refreshComplianceView() {
   if (reportWrap) reportWrap.style.display = 'block';
   if (promptMsg) promptMsg.style.display = 'none';
 
-  const scoped = getScopedComplianceResults();
+  const rawScoped = getScopedComplianceResults();
+  const ceDateVal = (document.getElementById('ceDateFilter')?.value || '').trim();
+  const ceClearBtn = document.getElementById('ceDateClearBtn');
+  if (ceClearBtn) ceClearBtn.style.display = ceDateVal ? 'inline-flex' : 'none';
+
+  const scoped = ceDateVal
+    ? rawScoped.filter((r) => {
+        const ts = r.timestamp || r.receivedAt || r.createdAt || '';
+        const d = ts ? new Date(ts) : null;
+        const dayStr = (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : '';
+        return dayStr === ceDateVal;
+      })
+    : rawScoped;
   const statusEl = document.getElementById('complianceStatus');
   const passRateEl = document.getElementById('compliancePassRate');
   const deviationsEl = document.getElementById('complianceDeviations');
@@ -279,6 +292,16 @@ function renderCompliancePieChart(scopedList) {
   `;
 }
 
+window.onComplianceDateChange = function onComplianceDateChange() {
+  refreshComplianceView();
+};
+
+window.clearComplianceDateFilter = function clearComplianceDateFilter() {
+  const inp = document.getElementById('ceDateFilter');
+  if (inp) inp.value = '';
+  refreshComplianceView();
+};
+
 function setComplianceFilter(filter) {
   complianceFilter = filter;
   document.querySelectorAll('#complianceTable').forEach(() => {});
@@ -295,30 +318,53 @@ window.openCeOlderHistoryModal = function openCeOlderHistoryModal(paramKey) {
   if (olderRows.length === 0 || typeof openModal !== 'function') return;
   const escC = (v) => String(v === null || v === undefined ? '' : v)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  window.__ceOlderModalRows = olderRows;
   openModal(`
-    <div style="margin-bottom:12px;">
-      <h3 style="margin:0;">${escC(paramKey)} — Older Compliance Evaluations</h3>
-      <div style="font-size:0.82rem;color:#64748b;">Showing ${olderRows.length} older record${olderRows.length !== 1 ? 's' : ''}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+      <div>
+        <h3 style="margin:0;">${escC(paramKey)} — Older Compliance Evaluations</h3>
+        <div style="font-size:0.82rem;color:#64748b;">Showing ${olderRows.length} older record${olderRows.length !== 1 ? 's' : ''}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input type="date" id="ceOlderDateFilter" onchange="renderCeOlderRows(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.78rem;" />
+        <button type="button" class="button button--secondary btn-xs" onclick="document.getElementById('ceOlderDateFilter').value='';renderCeOlderRows('')">All</button>
+      </div>
     </div>
-    <div style="max-height:60vh;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;">
-      <table class="data-table" style="width:100%;border-collapse:collapse;">
-        <thead style="position:sticky;top:0;z-index:2;">
-          <tr><th>Monitoring Point</th><th>Value</th><th>Limit Status</th><th>Result</th><th>Corrective Action</th></tr>
-        </thead>
-        <tbody>
-          ${olderRows.map((r) => `
-            <tr>
-              <td>${escC(r.monitoringPointName || '-')}</td>
-              <td><strong>${escC(r.measuredValue ?? '-')}</strong></td>
-              <td>${escC(r.reason || '-')}</td>
-              <td><span class="badge ${r.result === 'PASS' ? 'badge--pass' : r.result === 'WARNING' ? 'badge--warning' : 'badge--critical'}">${escC(r.result || 'PASS')}</span></td>
-              <td>${escC(r.recommendedAction || '-')}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>
+    <div id="ceOlderModalBox" style="max-height:60vh;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;"></div>
   `);
+  window.renderCeOlderRows('');
+};
+
+window.renderCeOlderRows = function renderCeOlderRows(dayFilter) {
+  const box = document.getElementById('ceOlderModalBox');
+  if (!box) return;
+  const escC = (v) => String(v === null || v === undefined ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const getDk = (r) => {
+    const ts = r.timestamp || r.receivedAt || r.createdAt || '';
+    const d = ts ? new Date(ts) : null;
+    return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+  };
+  const list = (window.__ceOlderModalRows || []).filter((r) => !dayFilter || getDk(r) === dayFilter);
+  const byDay = new Map();
+  list.forEach((r) => {
+    const k = getDk(r);
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(r);
+  });
+  const rowsHtml = Array.from(byDay.entries()).map(([dk, rows]) => `
+    <tr style="background:#f8fafc;"><td colspan="5" style="padding:6px 10px;font-weight:700;font-size:0.76rem;color:#334155;">📅 ${escC(dk)} (${rows.length})</td></tr>
+    ${rows.map((r) => `
+      <tr>
+        <td>${escC(r.monitoringPointName || '-')}</td>
+        <td><strong>${escC(r.measuredValue ?? '-')}</strong></td>
+        <td>${escC(r.reason || '-')}</td>
+        <td><span class="badge ${r.result === 'PASS' ? 'badge--pass' : r.result === 'WARNING' ? 'badge--warning' : 'badge--critical'}">${escC(r.result || 'PASS')}</span></td>
+        <td>${escC(r.recommendedAction || '-')}</td>
+      </tr>
+    `).join('')}
+  `).join('');
+  box.innerHTML = `<table class="data-table" style="width:100%;border-collapse:collapse;"><thead style="position:sticky;top:0;z-index:2;"><tr><th>Monitoring Point</th><th>Value</th><th>Limit Status</th><th>Result</th><th>Corrective Action</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="5" style="text-align:center;padding:16px;color:#64748b;">No records for this date.</td></tr>'}</tbody></table>`;
 };
 
 function renderComplianceTable(scopedList) {
@@ -337,6 +383,10 @@ function renderComplianceTable(scopedList) {
       groupedHost.style.cssText = 'display:flex;flex-direction:column;gap:18px;margin-top:8px;';
       tableEl.parentNode.insertBefore(groupedHost, tableEl);
     }
+    const savedCeScrolls = new Map();
+    groupedHost.querySelectorAll('[data-ce-scroll]').forEach((el) => {
+      savedCeScrolls.set(el.getAttribute('data-ce-scroll'), el.scrollTop || 0);
+    });
     tableEl.style.display = 'none';
     ceOlderDataStore.clear();
 
@@ -361,27 +411,50 @@ function renderComplianceTable(scopedList) {
       if (older.length > 0) ceOlderDataStore.set(pName, older);
       const sampleLim = latest50[0] ? (latest50[0].acceptanceCriteria ? `Accept: ${latest50[0].acceptanceCriteria}` : (latest50[0].reason || '')) : '';
 
-      const rowsHtml = latest50.map((r) => {
-        const limitStatus = r.acceptanceCriteria
-          ? `Accept: ${r.acceptanceCriteria} | Warn: ${r.warningCriteria || '-'} | Crit: ${r.criticalCriteria || '-'}`
-          : (r.reason || '-');
-        const mp = monitoringPointsCache.find((m) => m.id === r.monitoringPointId);
-        const mpDisplay = r.monitoringPointName
-          ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${escC(r.monitoringPointName)}</span>`
-          : (mp
-              ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${escC(mp.name)}</span>`
-              : `<span style="color:#94a3b8;font-size:0.8rem;">Unassigned</span>`);
-        const resultBadgeClass = r.result === 'PASS' ? 'badge--pass' : r.result === 'WARNING' ? 'badge--warning' : r.result === 'CRITICAL' ? 'badge--critical' : 'badge--pending';
-        return `
-          <tr>
-            <td>${escC(r.parameter || '-')}</td>
-            <td>${mpDisplay}</td>
-            <td><strong>${escC(r.measuredValue !== undefined ? r.measuredValue : '-')}</strong></td>
-            <td>${escC(limitStatus)}</td>
-            <td><span class="badge ${resultBadgeClass}">${escC(r.result)}</span></td>
-            <td>${escC(r.recommendedAction || '-')}</td>
+      // Group latest 50 rows by date (day-wise separation)
+      const byDay = new Map();
+      latest50.forEach((r) => {
+        const ts = r.timestamp || r.receivedAt || r.createdAt || '';
+        const d = ts ? new Date(ts) : null;
+        const dayKey = (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+        if (!byDay.has(dayKey)) byDay.set(dayKey, []);
+        byDay.get(dayKey).push(r);
+      });
+
+      const rowsHtml = Array.from(byDay.entries()).map(([dayKey, dayRows]) => {
+        const dayHeader = `
+          <tr style="background:#f8fafc;">
+            <td colspan="7" style="font-weight:700;font-size:0.78rem;color:#334155;padding:7px 12px;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">
+              📅 ${escC(dayKey)} <span style="font-weight:500;color:#64748b;margin-left:6px;">(${dayRows.length} reading${dayRows.length === 1 ? '' : 's'})</span>
+            </td>
           </tr>
         `;
+        const dayBody = dayRows.map((r) => {
+          const limitStatus = r.acceptanceCriteria
+            ? `Accept: ${r.acceptanceCriteria} | Warn: ${r.warningCriteria || '-'} | Crit: ${r.criticalCriteria || '-'}`
+            : (r.reason || '-');
+          const mp = monitoringPointsCache.find((m) => m.id === r.monitoringPointId);
+          const mpDisplay = r.monitoringPointName
+            ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${escC(r.monitoringPointName)}</span>`
+            : (mp
+                ? `<span style="background:#2563eb1a;color:#2563eb;padding:2px 10px;border-radius:999px;font-size:0.8rem;">${escC(mp.name)}</span>`
+                : `<span style="color:#94a3b8;font-size:0.8rem;">Unassigned</span>`);
+          const resultBadgeClass = r.result === 'PASS' ? 'badge--pass' : r.result === 'WARNING' ? 'badge--warning' : r.result === 'CRITICAL' ? 'badge--critical' : 'badge--pending';
+          const ts = r.timestamp || r.receivedAt || r.createdAt || '';
+          const timeStr = ts && !isNaN(new Date(ts).getTime()) ? new Date(ts).toLocaleTimeString() : '-';
+          return `
+            <tr>
+              <td>${escC(r.parameter || '-')}</td>
+              <td>${mpDisplay}</td>
+              <td><strong>${escC(r.measuredValue !== undefined ? r.measuredValue : '-')}</strong></td>
+              <td>${escC(limitStatus)}</td>
+              <td><span class="badge ${resultBadgeClass}">${escC(r.result)}</span></td>
+              <td style="font-family:monospace;font-size:0.78rem;color:#475569;">${escC(timeStr)}</td>
+              <td>${escC(r.recommendedAction || '-')}</td>
+            </tr>
+          `;
+        }).join('');
+        return dayHeader + dayBody;
       }).join('');
 
       return `
@@ -394,7 +467,7 @@ function renderComplianceTable(scopedList) {
             </div>
             ${older.length > 0 ? `<button type="button" class="button button--secondary" onclick="openCeOlderHistoryModal('${pName.replace(/'/g, "\\'")}')" style="padding:5px 12px;font-size:0.76rem;">Show More (${older.length} Older)</button>` : ''}
           </div>
-          <div style="max-height:340px;overflow-y:auto;overflow-x:auto;border:1px solid rgba(148,163,184,0.25);border-radius:10px;">
+          <div data-ce-scroll="${escC(pName)}" style="max-height:340px;overflow-y:auto;overflow-x:auto;border:1px solid rgba(148,163,184,0.25);border-radius:10px;">
             <table class="data-table" style="width:100%;border-collapse:collapse;">
               <thead style="position:sticky;top:0;z-index:2;">
                 <tr>
@@ -403,6 +476,7 @@ function renderComplianceTable(scopedList) {
                   <th>Value</th>
                   <th>Limit Status</th>
                   <th>Result</th>
+                  <th>Time</th>
                   <th>Corrective Action</th>
                 </tr>
               </thead>
@@ -412,6 +486,10 @@ function renderComplianceTable(scopedList) {
         </div>
       `;
     }).join('');
+    groupedHost.querySelectorAll('[data-ce-scroll]').forEach((el) => {
+      const st = savedCeScrolls.get(el.getAttribute('data-ce-scroll'));
+      if (st) el.scrollTop = st;
+    });
     return;
   }
 

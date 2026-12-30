@@ -567,7 +567,8 @@ function initSettingsPage() {
   if (imageCacheLimitSelect && settings.imageCacheLimit) imageCacheLimitSelect.value = String(settings.imageCacheLimit);
 
   // Sync backend storage settings
-  fetch('http://localhost:3001/api/settings')
+  const apiBase = (typeof getBackendUrl === 'function') ? getBackendUrl() : 'http://localhost:3001';
+  fetch(`${apiBase}/api/settings`)
     .then(res => res.json())
     .then(data => {
       if (storeOnlyAnomaliesSelect && data.storeOnlyAnomalies !== undefined) {
@@ -576,63 +577,74 @@ function initSettingsPage() {
     })
     .catch(err => console.log('Backend settings API optional/offline:', err.message));
 
-  // Handle Save Settings
+  function persistGeneralSettings(showBanner = true, withAudit = false) {
+    const updatedSettings = {
+      theme: themeModeSelect ? themeModeSelect.value : settings.theme,
+      palette: document.getElementById('colorPaletteSelect')?.value || localStorage.getItem('sipPalette') || '',
+      dateFormat: dateFormatSelect ? dateFormatSelect.value : settings.dateFormat,
+      timezone: timezoneSelect ? timezoneSelect.value : settings.timezone,
+      landingPage: defaultLandingPage ? defaultLandingPage.value : settings.landingPage,
+      sessionTimeout: sessionTimeoutSelect ? sessionTimeoutSelect.value : settings.sessionTimeout,
+      refreshRate: refreshRateSelect ? parseInt(refreshRateSelect.value, 10) : settings.refreshRate,
+      confirmStageAdvance: confirmStageAdvanceToggle ? confirmStageAdvanceToggle.checked : true,
+      toastAlert: toastAlertToggle ? toastAlertToggle.checked : true,
+      audioAlert: audioAlertToggle ? audioAlertToggle.checked : false,
+      emailSummary: emailSummaryToggle ? emailSummaryToggle.checked : true,
+      storeOnlyAnomalies: storeOnlyAnomaliesSelect ? storeOnlyAnomaliesSelect.checked : false,
+      imageCacheLimit: imageCacheLimitSelect ? parseInt(imageCacheLimitSelect.value, 10) : 50
+    };
+
+    try {
+      localStorage.setItem('sipGeneralSettings', JSON.stringify(updatedSettings));
+      localStorage.setItem('sipTheme', updatedSettings.theme);
+      if (updatedSettings.palette) localStorage.setItem('sipPalette', updatedSettings.palette);
+
+      const currentSip = JSON.parse(localStorage.getItem('sipSettings') || '{}');
+      currentSip.refreshInterval = updatedSettings.refreshRate;
+      currentSip.storeOnlyAnomalies = updatedSettings.storeOnlyAnomalies;
+      localStorage.setItem('sipSettings', JSON.stringify(currentSip));
+      window.dispatchEvent(new CustomEvent('sip-settings-updated', { detail: updatedSettings }));
+    } catch (e) {
+      console.error('Error saving settings to localStorage:', e);
+    }
+
+    if (storeOnlyAnomaliesSelect) {
+      fetch(`${apiBase}/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeOnlyAnomalies: storeOnlyAnomaliesSelect.checked })
+      }).catch(err => console.warn('Backend sync error:', err.message));
+    }
+
+    if (withAudit && typeof recordAudit === 'function') {
+      recordAudit('General system & storage settings updated', 'System Settings');
+    }
+
+    if (showBanner && notifBanner) {
+      if (notifMsg) notifMsg.textContent = '✓ Settings saved and applied.';
+      notifBanner.classList.remove('hidden');
+      clearTimeout(window.__sipNotifTimer);
+      window.__sipNotifTimer = setTimeout(() => {
+        notifBanner.classList.add('hidden');
+      }, 3500);
+    }
+  }
+
+  // Apply Display & Time + Session & Telemetry controls immediately on change
+  [
+    dateFormatSelect,
+    timezoneSelect,
+    defaultLandingPage,
+    sessionTimeoutSelect,
+    refreshRateSelect,
+    confirmStageAdvanceToggle
+  ].forEach((el) => {
+    if (el) el.addEventListener('change', () => persistGeneralSettings(true, false));
+  });
+
+  // Handle Save Settings button
   if (saveBtn) {
-    saveBtn.addEventListener('click', () => {
-      const updatedSettings = {
-        theme: themeModeSelect ? themeModeSelect.value : settings.theme,
-        palette: document.getElementById('colorPaletteSelect')?.value || localStorage.getItem('sipPalette') || '',
-        dateFormat: dateFormatSelect ? dateFormatSelect.value : settings.dateFormat,
-        timezone: timezoneSelect ? timezoneSelect.value : settings.timezone,
-        landingPage: defaultLandingPage ? defaultLandingPage.value : settings.landingPage,
-        sessionTimeout: sessionTimeoutSelect ? sessionTimeoutSelect.value : settings.sessionTimeout,
-        refreshRate: refreshRateSelect ? parseInt(refreshRateSelect.value, 10) : settings.refreshRate,
-        confirmStageAdvance: confirmStageAdvanceToggle ? confirmStageAdvanceToggle.checked : true,
-        toastAlert: toastAlertToggle ? toastAlertToggle.checked : true,
-        audioAlert: audioAlertToggle ? audioAlertToggle.checked : false,
-        emailSummary: emailSummaryToggle ? emailSummaryToggle.checked : true,
-        storeOnlyAnomalies: storeOnlyAnomaliesSelect ? storeOnlyAnomaliesSelect.checked : false,
-        imageCacheLimit: imageCacheLimitSelect ? parseInt(imageCacheLimitSelect.value, 10) : 50
-      };
-
-      // Persist to localStorage
-      try {
-        localStorage.setItem('sipGeneralSettings', JSON.stringify(updatedSettings));
-        localStorage.setItem('sipTheme', updatedSettings.theme);
-        if (updatedSettings.palette) localStorage.setItem('sipPalette', updatedSettings.palette);
-        
-        // Also update sipSettings for any backward compatibility
-        const currentSip = JSON.parse(localStorage.getItem('sipSettings') || '{}');
-        currentSip.refreshInterval = updatedSettings.refreshRate;
-        currentSip.storeOnlyAnomalies = updatedSettings.storeOnlyAnomalies;
-        localStorage.setItem('sipSettings', JSON.stringify(currentSip));
-      } catch (e) {
-        console.error('Error saving settings to localStorage:', e);
-      }
-
-      // Sync backend settings if server is available
-      if (storeOnlyAnomaliesSelect) {
-        fetch('http://localhost:3001/api/settings', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ storeOnlyAnomalies: storeOnlyAnomaliesSelect.checked })
-        }).catch(err => console.warn('Backend sync error:', err.message));
-      }
-
-      // Audit trail record if available
-      if (typeof recordAudit === 'function') {
-        recordAudit('General system & storage settings updated', 'System Settings');
-      }
-
-      // Show clean non-blocking notification banner
-      if (notifBanner) {
-        if (notifMsg) notifMsg.textContent = '✓ General system and storage settings have been successfully saved and applied.';
-        notifBanner.classList.remove('hidden');
-        setTimeout(() => {
-          notifBanner.classList.add('hidden');
-        }, 4000);
-      }
-    });
+    saveBtn.addEventListener('click', () => persistGeneralSettings(true, true));
   }
 }
 

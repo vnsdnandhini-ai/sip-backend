@@ -93,11 +93,13 @@ async function renderReportPanel() {
   // Live auto-refresh every 5s and on SSE telemetry updates
   if (!window.__reportsLiveSyncAttached) {
     window.__reportsLiveSyncAttached = true;
-    const refreshActiveReportSilently = () => {
+    const refreshActiveReportSilently = async () => {
       if (document.hidden) return;
-      if (activeReportType === 'compliance') generateComplianceReport(true);
-      else if (activeReportType === 'batch') showBatchReport(true);
-      else if (activeReportType === 'audit') showAuditReport(true);
+      const prevY = window.scrollY;
+      if (activeReportType === 'compliance') await generateComplianceReport(true);
+      else if (activeReportType === 'batch') await showBatchReport(true);
+      else if (activeReportType === 'audit') await showAuditReport(true);
+      if (prevY > 0) window.scrollTo(0, prevY);
     };
     setInterval(refreshActiveReportSilently, 5000);
     window.addEventListener('sip:telemetry', refreshActiveReportSilently);

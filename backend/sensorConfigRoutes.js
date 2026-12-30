@@ -480,6 +480,10 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
       pollIntervalSec: Math.max(1, parseInt(body.pollIntervalSec, 10) || 5),
       authHeaderName: String(body.authHeaderName || '').trim(),
       authHeaderValue: String(body.authHeaderValue || '').trim(),
+      cloudSyncEnabled: body.cloudSyncEnabled !== false,
+      cloudUrl: String(body.cloudUrl || '').trim(),
+      cloudApiKey: String(body.cloudApiKey || '').trim(),
+      cloudTableName: String(body.cloudTableName || '').trim(),
       updatedAt: new Date().toISOString(),
     };
     const now = new Date().toISOString();
@@ -614,8 +618,15 @@ module.exports = function sensorConfigRoutes(pool, generateId, realTimeEvents) {
 
       const addr = String(sensor.addressPort || '').trim();
       const proto = String(sensor.protocol || '').trim();
+      const lastPushMs = (latestTelemetry && (latestTelemetry.timestamp || latestTelemetry.receivedAt))
+        ? new Date(latestTelemetry.timestamp || latestTelemetry.receivedAt).getTime()
+        : (sensor.lastSeenAt ? new Date(sensor.lastSeenAt).getTime() : 0);
+      const isRecentlyPushing = lastPushMs > 0 && (Date.now() - lastPushMs) <= 60000;
 
-      if ((proto === 'HTTP REST' || proto === 'SSE Stream') && addr) {
+      if (isRecentlyPushing) {
+        connectionStatus = 'Connected';
+        lastError = '';
+      } else if ((proto === 'HTTP REST' || proto === 'SSE Stream') && addr) {
         const normalizedUrl =
           addr.startsWith('http://') || addr.startsWith('https://') ? addr : `http://${addr}`;
         try {

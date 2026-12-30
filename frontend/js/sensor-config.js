@@ -1365,7 +1365,12 @@
 
     openModal(
       `API Settings — ${esc(s.sensorName)} (${esc(s.sensorCode)})`,
-      `<form id="scSensorApiForm" class="panel-form" style="display:flex;flex-direction:column;gap:12px;">
+      `<div style="display:flex;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px;">
+        <button type="button" id="scApiTabConfigBtn" class="button button--primary btn-xs" onclick="switchScApiModalTab('config')">1. API &amp; Gateway Config</button>
+        <button type="button" id="scApiTabCloudBtn" class="button button--secondary btn-xs" onclick="switchScApiModalTab('cloud', '${esc(s.id)}')">2. Cloud Data View</button>
+      </div>
+      <div id="scApiTabConfigPane">
+      <form id="scSensorApiForm" class="panel-form" style="display:flex;flex-direction:column;gap:12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;flex-wrap:wrap;gap:10px;">
           <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.86rem;cursor:pointer;margin:0;">
             <input type="checkbox" id="scApiEnabled" ${enabled ? 'checked' : ''} />
@@ -1428,10 +1433,57 @@
             <input id="scApiAuthHeaderValue" type="text" placeholder="Bearer ..." value="${esc(cfg.authHeaderValue || '')}" />
           </div>
         </div>
-      </form>`,
+
+        <div style="border-top:1px solid #e2e8f0;padding-top:10px;margin-top:4px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.84rem;cursor:pointer;margin:0;">
+              <input type="checkbox" id="scCloudSyncEnabled" ${cfg.cloudSyncEnabled !== false ? 'checked' : ''} />
+              Per-Sensor Cloud Gateway (Write &amp; Fetch)
+            </label>
+            <button type="button" class="button button--secondary btn-xs" onclick="syncSensorCloudNow('${esc(s.id)}')">Sync Cloud Now</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="form-group">
+              <label>Cloud API Key (dsk_...)</label>
+              <input id="scCloudApiKey" type="text" placeholder="dsk_... (unique key for this sensor)" value="${esc(cfg.cloudApiKey || '')}" style="font-family:monospace;font-size:0.8rem;" />
+            </div>
+            <div class="form-group">
+              <label>Cloud Table Name</label>
+              <input id="scCloudTableName" type="text" placeholder="sip_platform or sensor_table" value="${esc(cfg.cloudTableName || '')}" style="font-family:monospace;font-size:0.8rem;" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Cloud Samples Endpoint URL</label>
+            <input id="scCloudUrl" type="text" placeholder="https://deepspectrum.cloud/deepspectrum/public/api/samples" value="${esc(cfg.cloudUrl || 'https://deepspectrum.cloud/deepspectrum/public/api/samples')}" style="font-family:monospace;font-size:0.8rem;" />
+          </div>
+        </div>
+      </form>
+      </div>
+      <div id="scApiTabCloudPane" style="display:none;flex-direction:column;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <strong style="font-size:0.9rem;color:#0f172a;">Fetched Cloud Data — ${esc(s.sensorName)}</strong>
+          <button type="button" class="button button--primary btn-xs" onclick="syncSensorCloudNow('${esc(s.id)}')">Refresh Cloud Data</button>
+        </div>
+        <div id="scCloudSyncResult" style="font-size:0.8rem;color:#475569;">Click <strong>Refresh Cloud Data</strong> to load readings from this sensor's cloud gateway.</div>
+      </div>`,
       'Save API Settings',
       () => saveSensorApiSettings(sensorId)
     );
+  };
+
+  window.switchScApiModalTab = function switchScApiModalTab(tab, sensorId) {
+    const cfgPane = document.getElementById('scApiTabConfigPane');
+    const cldPane = document.getElementById('scApiTabCloudPane');
+    const cfgBtn = document.getElementById('scApiTabConfigBtn');
+    const cldBtn = document.getElementById('scApiTabCloudBtn');
+    const isCloud = tab === 'cloud';
+    if (cfgPane) cfgPane.style.display = isCloud ? 'none' : 'block';
+    if (cldPane) cldPane.style.display = isCloud ? 'flex' : 'none';
+    if (cfgBtn) cfgBtn.className = `button ${isCloud ? 'button--secondary' : 'button--primary'} btn-xs`;
+    if (cldBtn) cldBtn.className = `button ${isCloud ? 'button--primary' : 'button--secondary'} btn-xs`;
+    if (isCloud && sensorId && scCloudSyncedSamples.length === 0) {
+      syncSensorCloudNow(sensorId);
+    }
   };
 
   window.toggleSensorApiModeFields = function toggleSensorApiModeFields(mode) {
@@ -1454,6 +1506,274 @@
     navigator.clipboard?.writeText(el.value || '').catch(() => {});
   };
 
+  let scCloudSyncedSamples = [];
+  let scCloudViewMode = 'table';
+
+  window.setScCloudViewMode = function setScCloudViewMode(mode) {
+    scCloudViewMode = mode === 'graph' ? 'graph' : 'table';
+    const tBtn = document.getElementById('scCloudModeTableBtn');
+    const gBtn = document.getElementById('scCloudModeGraphBtn');
+    if (tBtn) tBtn.className = `button ${scCloudViewMode === 'table' ? 'button--primary' : 'button--secondary'} btn-xs`;
+    if (gBtn) gBtn.className = `button ${scCloudViewMode === 'graph' ? 'button--primary' : 'button--secondary'} btn-xs`;
+    renderScCloudSamplesTable();
+  };
+
+  function getFilteredScCloudSamples() {
+    const fromVal = (document.getElementById('scCloudDateFrom')?.value || '').trim();
+    const toVal = (document.getElementById('scCloudDateTo')?.value || '').trim();
+    const getDayKey = (sp) => {
+      const raw = sp.captured_at || '';
+      const d = raw ? new Date(String(raw).replace(' ', 'T') + (String(raw).includes('Z') ? '' : 'Z')) : null;
+      return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+    };
+    return scCloudSyncedSamples.filter((sp) => {
+      const dk = getDayKey(sp);
+      if (fromVal && (dk === 'Undated' || dk < fromVal)) return false;
+      if (toVal && (dk === 'Undated' || dk > toVal)) return false;
+      return true;
+    });
+  }
+
+  window.renderScCloudSamplesTable = function renderScCloudSamplesTable() {
+    const tableBox = document.getElementById('scCloudSyncTableBox');
+    if (!tableBox) return;
+    const getDayKey = (sp) => {
+      const raw = sp.captured_at || '';
+      const d = raw ? new Date(String(raw).replace(' ', 'T') + (String(raw).includes('Z') ? '' : 'Z')) : null;
+      return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+    };
+
+    const filtered = getFilteredScCloudSamples();
+    if (filtered.length === 0) {
+      tableBox.innerHTML = '<div style="color:#64748b;font-size:0.8rem;padding:14px;text-align:center;border:1px dashed #cbd5e1;border-radius:8px;">No samples found for this date range.</div>';
+      return;
+    }
+
+    if (scCloudViewMode === 'graph') {
+      const sortedAsc = filtered.slice().reverse();
+      const paramSeries = new Map();
+      sortedAsc.forEach((sp) => {
+        const vals = sp.values && typeof sp.values === 'object' ? sp.values : {};
+        const tsRaw = sp.captured_at || '';
+        const d = tsRaw ? new Date(String(tsRaw).replace(' ', 'T') + (String(tsRaw).includes('Z') ? '' : 'Z')) : null;
+        const tsLabel = (d && !isNaN(d.getTime())) ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
+        Object.entries(vals).forEach(([k, v]) => {
+          if (['device_id', 'stage', 'batch_id', 'sample_name'].includes(k) || k.endsWith('_status')) return;
+          if (k === 'Temperature' && vals.ChipTemp !== undefined) return;
+          const num = Number(v);
+          if (!Number.isFinite(num)) return;
+          if (!paramSeries.has(k)) paramSeries.set(k, []);
+          paramSeries.get(k).push({ v: num, ts: tsLabel, status: vals[`${k}_status`] || 'PASS' });
+        });
+      });
+
+      const curvesHtml = Array.from(paramSeries.entries()).map(([pName, pts]) => {
+        const slicePts = pts.slice(-80);
+        const vals = slicePts.map((p) => p.v);
+        const minV = Math.min(...vals);
+        const maxV = Math.max(...vals);
+        const avgV = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const pad = Math.max(0.5, (maxV - minV) * 0.15);
+        const yMin = Math.floor((minV - pad) * 10) / 10;
+        const yMax = Math.ceil((maxV + pad) * 10) / 10;
+        const ySpan = Math.max(0.1, yMax - yMin);
+        const cw = 580, ch = 140, pL = 44, pR = 14, pT = 12, pB = 26, pw = cw - pL - pR, ph = ch - pT - pB;
+
+        const coords = slicePts.map((p, i) => {
+          const x = pL + (slicePts.length === 1 ? pw / 2 : (i / (slicePts.length - 1)) * pw);
+          const y = pT + ph - ((p.v - yMin) / ySpan) * ph;
+          const col = p.status === 'CRITICAL' ? '#ef4444' : (p.status === 'WARNING' ? '#f59e0b' : '#10b981');
+          return { x, y, v: p.v, ts: p.ts, col, status: p.status };
+        });
+        const pathD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+        const tickIdx = coords.length <= 1 ? [0] : [0, Math.floor((coords.length - 1) / 2), coords.length - 1];
+        const xTicks = Array.from(new Set(tickIdx)).map((idx) => {
+          const c = coords[idx];
+          if (!c) return '';
+          const anchor = idx === 0 ? 'start' : (idx === coords.length - 1 ? 'end' : 'middle');
+          return `<text x="${c.x.toFixed(1)}" y="${pT + ph + 14}" text-anchor="${anchor}" font-size="8.5" fill="#475569">${esc(c.ts)}</text>`;
+        }).join('');
+
+        return `
+          <div style="padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+              <strong style="font-size:0.86rem;color:#0f172a;">${esc(pName)}</strong>
+              <span style="font-size:0.74rem;color:#475569;">${pts.length} pts &bull; Min: ${minV.toFixed(2)} &bull; Avg: ${avgV.toFixed(2)} &bull; Max: ${maxV.toFixed(2)}</span>
+            </div>
+            <svg viewBox="0 0 ${cw} ${ch}" style="width:100%;height:130px;display:block;background:#fff;border-radius:6px;border:1px solid #e2e8f0;">
+              <line x1="${pL}" y1="${pT}" x2="${pL}" y2="${pT + ph}" stroke="#cbd5e1" stroke-width="1"/>
+              <line x1="${pL}" y1="${pT + ph}" x2="${cw - pR}" y2="${pT + ph}" stroke="#cbd5e1" stroke-width="1"/>
+              <text x="${pL - 5}" y="${pT + 8}" text-anchor="end" font-size="8.5" fill="#64748b">${yMax}</text>
+              <text x="${pL - 5}" y="${pT + ph}" text-anchor="end" font-size="8.5" fill="#64748b">${yMin}</text>
+              ${xTicks}
+              ${pathD ? `<path d="${pathD}" fill="none" stroke="#2563eb" stroke-width="1.8"/>` : ''}
+              ${coords.map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2" fill="${c.col}" stroke="#fff" stroke-width="0.8"><title>${esc(pName)}: ${c.v} (${esc(c.status)}) at ${esc(c.ts)}</title></circle>`).join('')}
+            </svg>
+          </div>
+        `;
+      }).join('');
+
+      tableBox.innerHTML = `
+        <div style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;">
+          ${curvesHtml || '<div style="color:#64748b;font-size:0.8rem;">No numeric parameters to graph.</div>'}
+        </div>
+      `;
+      return;
+    }
+
+    const latest50 = filtered.slice(0, 50);
+    const older = filtered.slice(50);
+
+    const byDay = new Map();
+    latest50.forEach((sp) => {
+      const k = getDayKey(sp);
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(sp);
+    });
+
+    const rowsHtml = Array.from(byDay.entries()).map(([dayKey, dayRows]) => {
+      const dayHdr = `
+        <tr style="background:#f8fafc;">
+          <td colspan="4" style="padding:5px 8px;font-weight:700;font-size:0.74rem;color:#334155;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">
+            📅 ${esc(dayKey)} (${dayRows.length} reading${dayRows.length === 1 ? '' : 's'})
+          </td>
+        </tr>
+      `;
+      const dayBody = dayRows.map((sp) => {
+        const vals = sp.values && typeof sp.values === 'object' ? sp.values : {};
+        const paramText = Object.entries(vals)
+          .filter(([k]) => !['device_id', 'stage', 'batch_id', 'sample_name'].includes(k) && !k.endsWith('_status'))
+          .map(([k, v]) => `<strong>${esc(k)}</strong>: ${esc(typeof v === 'number' ? Number(v.toFixed(2)) : v)}`)
+          .join(' &bull; ');
+        return `
+          <tr>
+            <td style="padding:5px 8px;font-family:monospace;">#${esc(sp.id)}</td>
+            <td style="padding:5px 8px;">${esc(sp.sample_name)}</td>
+            <td style="padding:5px 8px;">${paramText || '-'}</td>
+            <td style="padding:5px 8px;font-family:monospace;">${esc(sp.captured_at)}</td>
+          </tr>
+        `;
+      }).join('');
+      return dayHdr + dayBody;
+    }).join('');
+
+    tableBox.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:0.75rem;color:#475569;font-weight:600;">Showing ${latest50.length} of ${filtered.length}</span>
+        ${older.length > 0 ? `<button type="button" class="button button--secondary btn-xs" onclick="openScCloudOlderModal()">Show List (${older.length} Older)</button>` : ''}
+      </div>
+      <div style="max-height:340px;overflow:auto;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+        <table class="data-table" style="width:100%;font-size:0.75rem;border-collapse:collapse;">
+          <thead style="position:sticky;top:0;background:#f1f5f9;">
+            <tr>
+              <th style="padding:5px 8px;text-align:left;">ID</th>
+              <th style="padding:5px 8px;text-align:left;">Sample</th>
+              <th style="padding:5px 8px;text-align:left;">Parameters</th>
+              <th style="padding:5px 8px;text-align:left;">Captured</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  };
+
+  window.clearScCloudDateFilter = function clearScCloudDateFilter() {
+    const f = document.getElementById('scCloudDateFrom');
+    const t = document.getElementById('scCloudDateTo');
+    if (f) f.value = '';
+    if (t) t.value = '';
+    renderScCloudSamplesTable();
+  };
+
+  window.openScCloudOlderModal = function openScCloudOlderModal() {
+    const getDayKey = (sp) => {
+      const raw = sp.captured_at || '';
+      const d = raw ? new Date(String(raw).replace(' ', 'T') + (String(raw).includes('Z') ? '' : 'Z')) : null;
+      return (d && !isNaN(d.getTime())) ? d.toISOString().slice(0, 10) : 'Undated';
+    };
+    const filtered = getFilteredScCloudSamples();
+    const older = filtered.slice(50);
+    if (older.length === 0 || typeof openModal !== 'function') return;
+
+    const byDay = new Map();
+    older.forEach((sp) => {
+      const k = getDayKey(sp);
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(sp);
+    });
+    const rowsHtml = Array.from(byDay.entries()).map(([dayKey, dayRows]) => {
+      const hdr = `<tr style="background:#f8fafc;"><td colspan="4" style="padding:6px 10px;font-weight:700;font-size:0.78rem;color:#334155;">📅 ${esc(dayKey)} (${dayRows.length})</td></tr>`;
+      const body = dayRows.map((sp) => {
+        const vals = sp.values && typeof sp.values === 'object' ? sp.values : {};
+        const paramText = Object.entries(vals)
+          .filter(([k]) => !['device_id', 'stage', 'batch_id', 'sample_name'].includes(k) && !k.endsWith('_status'))
+          .map(([k, v]) => `<strong>${esc(k)}</strong>: ${esc(typeof v === 'number' ? Number(v.toFixed(2)) : v)}`)
+          .join(' &bull; ');
+        return `<tr><td style="padding:6px 10px;font-family:monospace;">#${esc(sp.id)}</td><td style="padding:6px 10px;">${esc(sp.sample_name)}</td><td style="padding:6px 10px;">${paramText || '-'}</td><td style="padding:6px 10px;font-family:monospace;">${esc(sp.captured_at)}</td></tr>`;
+      }).join('');
+      return hdr + body;
+    }).join('');
+
+    openModal(
+      `Previous Cloud Readings (${older.length} Older)`,
+      `<div style="max-height:60vh;overflow:auto;border:1px solid #cbd5e1;border-radius:8px;">
+        <table class="data-table" style="width:100%;font-size:0.8rem;border-collapse:collapse;">
+          <thead style="position:sticky;top:0;background:#f1f5f9;">
+            <tr><th style="padding:6px 10px;text-align:left;">ID</th><th style="padding:6px 10px;text-align:left;">Sample</th><th style="padding:6px 10px;text-align:left;">Parameters</th><th style="padding:6px 10px;text-align:left;">Captured</th></tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`,
+      'Close',
+      () => closeModal()
+    );
+  };
+
+  window.syncSensorCloudNow = async function syncSensorCloudNow(sensorId) {
+    switchScApiModalTab('cloud');
+    const out = document.getElementById('scCloudSyncResult');
+    if (out) out.innerHTML = '<span style="color:#475569;">Syncing from sensor cloud gateway...</span>';
+    try {
+      const base = getApiBase();
+      const cloudApiKey = document.getElementById('scCloudApiKey')?.value.trim() || '';
+      const cloudUrl = document.getElementById('scCloudUrl')?.value.trim() || '';
+      const cloudTableName = document.getElementById('scCloudTableName')?.value.trim() || '';
+      const res = await fetch(`${base}/api/cloud/deepspectrum/sync?sensorId=${encodeURIComponent(sensorId)}&limit=200`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cloudApiKey, cloudUrl, cloudTableName }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!out) return;
+      if (!res.ok) {
+        out.innerHTML = `<span style="color:#dc2626;">${esc(data.error || `Sync failed (HTTP ${res.status}). Restart backend if needed.`)}</span>`;
+        return;
+      }
+      scCloudSyncedSamples = Array.isArray(data.previewSamples) ? data.previewSamples : [];
+      out.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <span style="color:#059669;font-weight:700;">Synced ${data.synced || 0} new reading(s) (${data.totalCloudSamples || 0} total in cloud).</span>
+          <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <label style="font-size:0.74rem;font-weight:600;color:#475569;margin:0;white-space:nowrap;">From</label>
+            <input type="date" id="scCloudDateFrom" onchange="renderScCloudSamplesTable()" style="width:130px;display:inline-block;padding:3px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.74rem;" />
+            <label style="font-size:0.74rem;font-weight:600;color:#475569;margin:0;white-space:nowrap;">To</label>
+            <input type="date" id="scCloudDateTo" onchange="renderScCloudSamplesTable()" style="width:130px;display:inline-block;padding:3px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.74rem;" />
+            <button type="button" class="button button--secondary btn-xs" onclick="clearScCloudDateFilter()">All</button>
+            <button type="button" id="scCloudModeTableBtn" class="button ${scCloudViewMode === 'table' ? 'button--primary' : 'button--secondary'} btn-xs" onclick="setScCloudViewMode('table')">Table</button>
+            <button type="button" id="scCloudModeGraphBtn" class="button ${scCloudViewMode === 'graph' ? 'button--primary' : 'button--secondary'} btn-xs" onclick="setScCloudViewMode('graph')">Graph</button>
+          </div>
+        </div>
+        <div id="scCloudSyncTableBox"></div>
+      `;
+      renderScCloudSamplesTable();
+    } catch (e) {
+      if (out) {
+        out.innerHTML = `<span style="color:#dc2626;">Sync failed: ${esc(e.message)}</span>`;
+      }
+    }
+  };
+
   async function saveSensorApiSettings(sensorId) {
     const base = getApiBase();
     const payload = {
@@ -1465,6 +1785,10 @@
       pollIntervalSec: parseInt(document.getElementById('scApiPollInterval')?.value || '5', 10) || 5,
       authHeaderName: document.getElementById('scApiAuthHeaderName')?.value.trim() || '',
       authHeaderValue: document.getElementById('scApiAuthHeaderValue')?.value.trim() || '',
+      cloudSyncEnabled: Boolean(document.getElementById('scCloudSyncEnabled')?.checked),
+      cloudApiKey: document.getElementById('scCloudApiKey')?.value.trim() || '',
+      cloudTableName: document.getElementById('scCloudTableName')?.value.trim() || '',
+      cloudUrl: document.getElementById('scCloudUrl')?.value.trim() || '',
     };
 
     const res = await fetch(`${base}/api/sensor-master/${encodeURIComponent(sensorId)}/api-settings`, {

@@ -2437,6 +2437,7 @@ app.post('/api/telemetry/ingest', async (req, res) => {
     let resolvedStage = stage;
     let deviceName = 'In-Line Sensor Unit';
     let dbAvailable = true;
+    let matchedDbApiSettings = null;
 
     try {
       const smRes = await pool.query(
@@ -2445,6 +2446,7 @@ app.post('/api/telemetry/ingest', async (req, res) => {
       );
       if (smRes.rows.length > 0) {
         const sApi = smRes.rows[0].api_settings || null;
+        matchedDbApiSettings = sApi;
         if (sApi && sApi.enabled === false) {
           return res.status(403).json({ error: `Sensor API for ${activeDeviceId} is currently disabled.` });
         }
@@ -2729,6 +2731,24 @@ app.post('/api/telemetry/ingest', async (req, res) => {
       });
     }
 
+    const activeSensorApi = (matchedLocalSensor && matchedLocalSensor.apiSettings) || matchedDbApiSettings || null;
+    const hasCloudGateway = Boolean(
+      (activeSensorApi && activeSensorApi.cloudSyncEnabled !== false && activeSensorApi.cloudApiKey) ||
+      process.env.DEEPSPECTRUM_API_KEY
+    );
+    if (savedRecords.length > 0 && (!activeSensorApi || activeSensorApi.cloudSyncEnabled !== false) && hasCloudGateway) {
+      forwardToDeepSpectrumCloud({
+        batchId: targetBatchId,
+        stage: canonicalStage,
+        deviceId: activeDeviceId,
+        deviceName,
+        operator,
+        records: savedRecords,
+        timestamp: now,
+        apiSettings: activeSensorApi,
+      }).catch((cloudErr) => console.warn('DeepSpectrum Cloud forward warning:', cloudErr.message));
+    }
+
     res.json({
       success: true,
       storageMode: dbAvailable ? 'postgresql' : 'local-isolated',
@@ -2744,6 +2764,263 @@ app.post('/api/telemetry/ingest', async (req, res) => {
     res.status(500).json({ error: 'Database error ingesting telemetry.' });
   }
 });
+
+async function forwardToDeepSpectrumCloud({ batchId, stage, deviceId, deviceName, operator, records, timestamp, apiSettings }) {
+  const sCfg = apiSettings || {};
+  if (sCfg.cloudSyncEnabled === false) return { skipped: true, reason: 'Sensor cloud sync disabled' };
+  const apiKey = String(sCfg.cloudApiKey || process.env.DEEPSPECTRUM_API_KEY || '').trim();
+  const cloudUrl = String(sCfg.cloudUrl || process.env.DEEPSPECTRUM_CLOUD_URL || 'https://deepspectrum.cloud/deepspectrum/public/api/samples').trim();
+  const tableName = String(sCfg.cloudTableName || process.env.DEEPSPECTRUM_TABLE_NAME || 'sip_platform').trim();
+  if (!apiKey || !cloudUrl) return { skipped: true, reason: 'Missing Cloud API key' };
+
+  const values = {};
+  (records || []).forEach((r) => {
+    if (!r || !r.parameter) return;
+    const num = Number(r.value);
+    const val = Number.isFinite(num) ? num : r.value;
+    values[r.parameter] = val;
+    const pLow = String(r.parameter).trim().toLowerCase();
+    if (pLow === 'chiptemp' || pLow === 'temp') {
+      values.Temperature = val;
+    }
+    if (r.result) values[`${r.parameter}_status`] = r.result;
+  });
+
+  if (Object.keys(values).length === 0) return { skipped: true, reason: 'No values to forward' };
+
+  values.device_id = deviceId || 'SIP-SENSOR';
+  values.stage = stage || 'Production';
+  if (batchId) values.batch_id = batchId;
+
+  const payload = {
+    table_name: tableName,
+    sample_name: `${deviceId || 'SIP-SENSOR'} • ${stage || 'Stage'} • ${new Date(timestamp || Date.now()).toLocaleTimeString()}`,
+    author: operator || deviceName || 'SIP Platform',
+    sample_type: stage || 'pharmaceutical',
+    captured_at: timestamp || new Date().toISOString(),
+    values,
+  };
+
+  const resp = await fetch(cloudUrl, {
+    method: 'POST',
+    headers: {
+      'X-API-Key': apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status}: ${JSON.stringify(data)}`);
+  }
+  return data;
+}
+
+app.get('/api/cloud/deepspectrum/samples', async (req, res) => {
+  const apiKey = (process.env.DEEPSPECTRUM_API_KEY || '').trim();
+  const cloudUrl = (process.env.DEEPSPECTRUM_CLOUD_URL || 'https://deepspectrum.cloud/deepspectrum/public/api/samples').trim();
+  if (!apiKey) return res.status(400).json({ error: 'DEEPSPECTRUM_API_KEY is not configured.' });
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit || '5', 10) || 5));
+  try {
+    const resp = await fetch(`${cloudUrl}?limit=${limit}`, {
+      headers: { 'X-API-Key': apiKey },
+    });
+    const data = await resp.json().catch(() => ({}));
+    return res.status(resp.status).json(data);
+  } catch (err) {
+    return res.status(502).json({ error: 'Failed to reach DeepSpectrum Cloud: ' + err.message });
+  }
+});
+
+app.post('/api/cloud/deepspectrum/push', async (req, res) => {
+  try {
+    const result = await forwardToDeepSpectrumCloud(req.body || {});
+    return res.json({ success: true, cloudResponse: result });
+  } catch (err) {
+    return res.status(502).json({ success: false, error: err.message });
+  }
+});
+
+let isDeepSpectrumSyncRunning = false;
+async function syncFromDeepSpectrumCloud(limit = 50, targetSensorId = null, overrideGateway = null) {
+  if (isDeepSpectrumSyncRunning) return { synced: 0 };
+
+  isDeepSpectrumSyncRunning = true;
+  try {
+    const fs = require('fs');
+    const backupPath = path.join(__dirname, 'local_state_backup.json');
+    const dataPath = path.join(__dirname, 'data.json');
+    const targetPath = fs.existsSync(backupPath) ? backupPath : dataPath;
+    if (!fs.existsSync(targetPath)) return { synced: 0 };
+
+    const store = JSON.parse(fs.readFileSync(targetPath, 'utf8') || '{}');
+    if (!Array.isArray(store.analyticalData)) store.analyticalData = [];
+    if (!Array.isArray(store.sensorMaster)) store.sensorMaster = [];
+    if (!Array.isArray(store.sensorParameters)) store.sensorParameters = [];
+
+    // Build per-sensor cloud gateways + optional global fallback gateway
+    const gateways = [];
+    const seenGatewayKey = new Set();
+    const defaultCloudUrl = (process.env.DEEPSPECTRUM_CLOUD_URL || 'https://deepspectrum.cloud/deepspectrum/public/api/samples').trim();
+    const defaultApiKey = (process.env.DEEPSPECTRUM_API_KEY || '').trim();
+
+    if (overrideGateway && overrideGateway.cloudApiKey) {
+      const u = String(overrideGateway.cloudUrl || defaultCloudUrl).trim();
+      const k = String(overrideGateway.cloudApiKey || '').trim();
+      const owner = targetSensorId ? (store.sensorMaster.find((sm) => sm.id === targetSensorId) || null) : null;
+      if (u && k) gateways.push({ cloudUrl: u, apiKey: k, ownerSensor: owner });
+    } else {
+      store.sensorMaster.forEach((sm) => {
+        if (targetSensorId && sm.id !== targetSensorId) return;
+        const cfg = sm.apiSettings || {};
+        if (cfg.cloudSyncEnabled === false) return;
+        const k = String(cfg.cloudApiKey || '').trim();
+        const u = String(cfg.cloudUrl || defaultCloudUrl).trim();
+        if (k && u) {
+          const gId = `${u}::${k}`;
+          if (!seenGatewayKey.has(gId)) {
+            seenGatewayKey.add(gId);
+            gateways.push({ cloudUrl: u, apiKey: k, ownerSensor: sm });
+          }
+        }
+      });
+    }
+
+    if (!targetSensorId && defaultApiKey && defaultCloudUrl) {
+      const gId = `${defaultCloudUrl}::${defaultApiKey}`;
+      if (!seenGatewayKey.has(gId)) {
+        seenGatewayKey.add(gId);
+        gateways.push({ cloudUrl: defaultCloudUrl, apiKey: defaultApiKey, ownerSensor: null });
+      }
+    }
+
+    if (gateways.length === 0) return { synced: 0, gateways: 0 };
+
+    const fetchResults = await Promise.allSettled(
+      gateways.map(async (gw) => {
+        const resp = await fetch(`${gw.cloudUrl}?limit=${limit}`, {
+          headers: { 'X-API-Key': gw.apiKey },
+        });
+        if (!resp.ok) return { gw, samples: [] };
+        const data = await resp.json().catch(() => ({}));
+        return { gw, samples: Array.isArray(data.samples) ? data.samples : [] };
+      })
+    );
+
+    const existingIds = new Set(store.analyticalData.map((r) => r.id));
+    const metaKeys = new Set(['device_id', 'stage', 'batch_id', 'sample_name']);
+    let added = 0;
+    let totalCloudSamples = 0;
+    const previewSamples = [];
+
+    for (const fr of fetchResults) {
+      if (fr.status !== 'fulfilled') continue;
+      const { gw, samples } = fr.value;
+      totalCloudSamples += samples.length;
+
+      for (const s of samples) {
+        if (previewSamples.length < 200) {
+          previewSamples.push({
+            id: s.id,
+            sample_name: s.sample_name || '-',
+            table_name: s.table_name || '-',
+            captured_at: s.captured_at || '-',
+            values: s.values || {},
+          });
+        }
+        const vals = s && s.values && typeof s.values === 'object' ? s.values : {};
+        const devHint = String(
+          vals.device_id ||
+          (gw.ownerSensor && (gw.ownerSensor.deviceId || gw.ownerSensor.sensorCode)) ||
+          s.author ||
+          (String(s.sample_name || '').split('•')[0] || '').trim() ||
+          'ESP32-01'
+        ).trim();
+        const devLow = devHint.toLowerCase();
+        const matchedSensor =
+          gw.ownerSensor ||
+          store.sensorMaster.find((sm) =>
+            String(sm.deviceId || '').toLowerCase() === devLow ||
+            String(sm.sensorCode || '').toLowerCase() === devLow ||
+            String(sm.sensorName || '').toLowerCase() === devLow
+          ) ||
+          null;
+        const sensorId = matchedSensor ? matchedSensor.id : null;
+        const instrumentName = matchedSensor ? matchedSensor.sensorName : devHint;
+        const stageName = vals.stage || s.sample_type || (matchedSensor && matchedSensor.processStage) || 'Production';
+        const batchId = vals.batch_id || 'LOT-PCM-2026-01';
+        const ts = s.captured_at ? new Date(String(s.captured_at).replace(' ', 'T') + (String(s.captured_at).includes('Z') ? '' : 'Z')).toISOString() : new Date().toISOString();
+
+        for (const [k, rawV] of Object.entries(vals)) {
+          if (metaKeys.has(k) || k.endsWith('_status')) continue;
+          if (k === 'Temperature' && vals.ChipTemp !== undefined) continue;
+          const recId = `ds-${s.id}-${k}`;
+          if (existingIds.has(recId)) continue;
+
+          const numVal = Number(rawV);
+          const paramCfg = matchedSensor
+            ? store.sensorParameters.find((sp) => sp.sensorId === matchedSensor.id && String(sp.parameterName || '').toLowerCase() === k.toLowerCase())
+            : null;
+          let status = vals[`${k}_status`] || 'PASS';
+          if (paramCfg && Number.isFinite(numVal)) {
+            const minL = paramCfg.minLimit !== null && paramCfg.minLimit !== undefined && paramCfg.minLimit !== '' ? Number(paramCfg.minLimit) : null;
+            const maxL = paramCfg.maxLimit !== null && paramCfg.maxLimit !== undefined && paramCfg.maxLimit !== '' ? Number(paramCfg.maxLimit) : null;
+            if ((minL !== null && numVal < minL) || (maxL !== null && numVal > maxL)) status = 'CRITICAL';
+            else status = 'PASS';
+          }
+
+          store.analyticalData.unshift({
+            id: recId,
+            projectId: batchId,
+            deviceId: devHint,
+            sensorId,
+            parameter: k,
+            instrument: instrumentName,
+            value: String(rawV),
+            unit: (paramCfg && paramCfg.unit) || '',
+            processStage: stageName,
+            dataType: Number.isFinite(numVal) ? 'number' : 'string',
+            result: status,
+            timestamp: ts,
+            receivedAt: ts,
+            source: 'deepspectrum-cloud',
+          });
+          existingIds.add(recId);
+          added++;
+        }
+      }
+    }
+
+    if (added > 0) {
+      fs.writeFileSync(targetPath, JSON.stringify(store, null, 2));
+      if (typeof invalidateStateCache === 'function') invalidateStateCache();
+      if (realTimeEvents) {
+        realTimeEvents.emit('telemetry', { type: 'cloud-sync', synced: added, timestamp: new Date().toISOString() });
+      }
+    }
+    return { synced: added, totalCloudSamples, gateways: gateways.length, previewSamples };
+  } catch (err) {
+    console.warn('DeepSpectrum Cloud sync warning:', err.message);
+    return { synced: 0, error: err.message };
+  } finally {
+    isDeepSpectrumSyncRunning = false;
+  }
+}
+
+app.post('/api/cloud/deepspectrum/sync', async (req, res) => {
+  const limit = Math.min(200, Math.max(1, parseInt(req.query.limit || '200', 10) || 200));
+  const sensorId = req.query.sensorId ? String(req.query.sensorId).trim() : null;
+  const overrideGw = req.body && req.body.cloudApiKey ? req.body : null;
+  const result = await syncFromDeepSpectrumCloud(limit, sensorId, overrideGw);
+  res.json({ success: true, ...result });
+});
+
+setTimeout(() => {
+  syncFromDeepSpectrumCloud(50).catch(() => {});
+}, 2000);
+setInterval(() => {
+  syncFromDeepSpectrumCloud(25).catch(() => {});
+}, 5000);
 
 // Integration & Database Diagnostics for Settings UI
 app.get('/api/settings/integration', async (req, res) => {

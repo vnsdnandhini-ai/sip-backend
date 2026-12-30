@@ -1,5 +1,5 @@
 // Service Worker for Spectroscopic Intelligence Platform (Version 2)
-const CACHE_NAME = 'sip-cache-v7';
+const CACHE_NAME = 'sip-cache-v30';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

@@ -15,7 +15,7 @@ require('dotenv').config();
 
 const DB_SCHEMA = process.env.DB_SCHEMA || 'public';
 const rawUrl = (process.env.DATABASE_URL || '').trim();
-const isV1SharedDb = rawUrl.includes('pkkybrufkepilpprcvph.supabase.co') && process.env.ALLOW_SHARED_V1_DB !== 'true';
+const isV1SharedDb = (rawUrl.includes('pkkybrufkepilpprcvph.supabase.co') || rawUrl.includes('supabase.co') || rawUrl.includes('supabase.com')) && process.env.ALLOW_SHARED_V1_DB !== 'true';
 
 let pool;
 

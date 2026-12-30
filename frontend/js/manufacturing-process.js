@@ -821,6 +821,16 @@ async function executeStageAdvance() {
   const operatorInput = document.getElementById('stageOperatorInput')?.value.trim() || 'Production Supervisor';
   const stationInput = document.getElementById('stageContainerId')?.value.trim() || `STATION-0${activeIdx + 1}`;
 
+  const needConfirm = (typeof window.getSipSettings === 'function')
+    ? (window.getSipSettings().confirmStageAdvance !== false)
+    : true;
+  if (needConfirm) {
+    const targetLabel = nextStageObj
+      ? `advance batch to Stage ${activeIdx + 2} (${nextStageObj.name})`
+      : 'submit Final QA Release for this batch';
+    if (!confirm(`Confirm Stage Advance: ${targetLabel}?`)) return;
+  }
+
   if (nextStageObj) {
     await advanceBatchToNextStage(nextStageObj.name, operatorInput, `Stage ${stageObj.name} verified at ${stationInput} by ${operatorInput}.`);
     showToast(`Batch advanced to Stage ${activeIdx + 2}: ${nextStageObj.name} by ${operatorInput}`, 'success');

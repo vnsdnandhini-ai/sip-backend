@@ -107,11 +107,18 @@
           Please select a <strong>Medicine</strong>, <strong>Process Flow</strong>, and <strong>Step</strong> above to evaluate compliance for that step's integrated sensors.
         </div>
         <div id="ceReportContentWrap" style="display:none;">
-        <div class="filter-buttons">
-          <button class="filter-button active" data-filter="all" onclick="setComplianceFilter('all')">All</button>
-          <button class="filter-button" data-filter="PASS" onclick="setComplianceFilter('PASS')">Pass</button>
-          <button class="filter-button" data-filter="WARNING" onclick="setComplianceFilter('WARNING')">Warning</button>
-          <button class="filter-button" data-filter="CRITICAL" onclick="setComplianceFilter('CRITICAL')">Critical</button>
+        <div class="filter-buttons" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button class="filter-button active" data-filter="all" onclick="setComplianceFilter('all')">All</button>
+            <button class="filter-button" data-filter="PASS" onclick="setComplianceFilter('PASS')">Pass</button>
+            <button class="filter-button" data-filter="WARNING" onclick="setComplianceFilter('WARNING')">Warning</button>
+            <button class="filter-button" data-filter="CRITICAL" onclick="setComplianceFilter('CRITICAL')">Critical</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <label for="ceDateFilter" style="font-size:0.82rem;font-weight:700;color:#475569;margin:0;">Date:</label>
+            <input type="date" id="ceDateFilter" onchange="onComplianceDateChange()" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.82rem;background:#fff;color:#0f172a;" />
+            <button type="button" id="ceDateClearBtn" class="button button--secondary" onclick="clearComplianceDateFilter()" style="display:none;padding:6px 12px;font-size:0.78rem;">All Dates</button>
+          </div>
         </div>
         <div class="grid grid--3cards">
           <div class="card card--metric">
@@ -184,7 +191,7 @@
   <div id="modalPanel" class="modal hidden"></div>
 
   <script src="js/app.js?v=2.2"></script>
-  <script src="js/compliance.js?v=2.8"></script>
+  <script src="js/compliance.js?v=2.11"></script>
   <script src="js/nav.js?v=2.8"></script>
 </body>
 </html>
